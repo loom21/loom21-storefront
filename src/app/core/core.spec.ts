@@ -10,6 +10,7 @@ import type { PageSummary } from './api/types';
 import { artworkFields, pagesIn, taglineLines, themeOf } from './gallery';
 import { clampQuantity, formatCountdown, formatPrice, priceDisplay, withVat } from './format';
 import { I18n } from './i18n/i18n.service';
+import { buildMessage, fieldErrors, isValidDeadline, todayIso } from './messages';
 import { plainText } from './seo/seo.service';
 import { TENANT, Tenant } from './tenant/tenant';
 import { isSafeImageUrl, renderMarkdown } from '../shared/markdown.pipe';
@@ -196,5 +197,58 @@ describe('the gallery theme', () => {
     const pages = [page('about', 'content'), page('terms', 'legal'), page('contact', 'content'), page('privacy', null)];
     expect(pagesIn(pages, 'content').map(p => p.type)).toEqual(['about', 'contact']);
     expect(pagesIn(pages, 'legal').map(p => p.type)).toEqual(['terms', 'privacy']);
+  });
+});
+
+describe('messages', () => {
+  const values = {
+    name: ' Maria ',
+    email: ' maria@example.com ',
+    message: ' A herbarium for my mother ',
+    occasion: 'birthday' as const,
+    plants: '  ',
+    size: '' as const,
+    budget: '60-120' as const,
+    deadline: '',
+    website: '',
+  };
+
+  it('a contact message has no details, whatever the form holds', () => {
+    const body = buildMessage('contact', values, null, 'bg');
+    expect('details' in body).toBe(false);
+    expect(body).toEqual({
+      type: 'contact',
+      name: 'Maria',
+      email: 'maria@example.com',
+      phone: null,
+      message: 'A herbarium for my mother',
+      productId: null,
+      language: 'bg',
+      consent: true,
+      website: '',
+    });
+  });
+
+  it('a commission sends only the details that are filled, or null', () => {
+    expect(buildMessage('commission', values, 200, 'en').details).toEqual({ occasion: 'birthday', budget: '60-120' });
+    const empty = { ...values, occasion: '' as const, budget: '' as const };
+    expect(buildMessage('commission', empty, null, 'en').details).toBeNull();
+  });
+
+  it('a deadline is a real day, today or later', () => {
+    expect(todayIso(new Date(2026, 10, 30))).toBe('2026-11-30');
+    expect(isValidDeadline('2026-11-30', '2026-11-30')).toBe(true);
+    expect(isValidDeadline('2026-11-29', '2026-11-30')).toBe(false);
+    expect(isValidDeadline('2027-02-30', '2026-11-30')).toBe(false);
+    expect(isValidDeadline('14.02.2027', '2026-11-30')).toBe(false);
+  });
+
+  it("a 422's errors name the form's fields", () => {
+    expect(fieldErrors({ errors: { Email: ['bad'], 'details.size': ['bad'], 'Details.Deadline': ['bad'], other: ['x'] } })).toEqual([
+      'email',
+      'size',
+      'deadline',
+    ]);
+    expect(fieldErrors(null)).toEqual([]);
   });
 });

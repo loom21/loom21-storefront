@@ -48,5 +48,6 @@ export const KNOWN_ERRORS = [
   'too_many_payment_attempts',
   'payment_method_unavailable',
   'payment_provider_error',
+  'form_unavailable',
   'network',
 ] as const;

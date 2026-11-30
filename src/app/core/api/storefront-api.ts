@@ -8,6 +8,8 @@ import type {
   Checkout,
   CheckoutRequest,
   CheckoutStatus,
+  MessageReceived,
+  MessageRequest,
   Page,
   PageSummary,
   PageType,
@@ -115,5 +117,10 @@ export class StorefrontApi {
 
   cancel(token: string): Observable<CheckoutStatus> {
     return this.post<CheckoutStatus>(`/checkouts/${encodeURIComponent(token)}/cancel`, {});
+  }
+
+  /** A contact or commission message (browser only, from a submit). The API answers 202, also to a filled honeypot. */
+  sendMessage(body: MessageRequest): Observable<MessageReceived> {
+    return this.post<MessageReceived>('/messages', body);
   }
 }

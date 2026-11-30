@@ -9,7 +9,10 @@
 //   POST /__test/config    { storeDisabled, checkoutAvailable, language, bitcoinOnly, hidePrices, stock: { [id]: n },
 //                            theme (the bee shop's; the artist's store is always "gallery"),
 //                            paymentSeconds (how long a payment lives, 600 when not set),
-//                            failPayments (that many POST …/payments answer 502 payment_provider_error) }
+//                            failPayments (that many POST …/payments answer 502 payment_provider_error),
+//                            forms: { contact, commission } (both stores; both off when not set),
+//                            rateLimitMessages (POST /messages answers 429 rate_limited) }
+//   GET  /__test/messages  the messages POST /messages kept (never a filled honeypot's)
 //   POST /__test/pay       pays every open checkout
 //   POST /__test/forget    forgets every checkout (their status is then 404, as after a long time)
 // loom21's internal host lookup for hosted mode (on the same port here; loom21 serves it on its internal port only):
@@ -134,6 +137,7 @@ const baseProducts = [
 
 const pages = [
   { type: 'about', group: 'content', title: 'About us', bodyMarkdown: '# About us\n\nBees since 1990.', updatedAt: now },
+  { type: 'contact', group: 'content', title: 'Contact', bodyMarkdown: '# Contact\n\nQuestions about bees?', updatedAt: now },
   {
     type: 'terms',
     group: 'legal',
@@ -212,6 +216,13 @@ const galleryPages = [
     updatedAt: now,
   },
   { type: 'contact', group: 'content', title: 'Contact', bodyMarkdown: '# Contact\n\nWrite to me.', updatedAt: now },
+  {
+    type: 'commissions',
+    group: 'content',
+    title: 'Commissions',
+    bodyMarkdown: '# Commissions\n\nA piece from your own flowers.',
+    updatedAt: now,
+  },
   { type: 'terms', group: 'legal', title: 'Terms', bodyMarkdown: '# Terms\n\nOriginals are one of a kind.', updatedAt: now },
 ];
 
@@ -250,6 +261,7 @@ function reset() {
     log: [],
     checkouts: new Map(),
     idempotency: new Map(),
+    messages: [],
     config: { storeDisabled: false, checkoutAvailable: true, language: 'en', bitcoinOnly: false, hidePrices: false, stock: {} },
   };
 }
@@ -304,6 +316,40 @@ function full(p) {
   };
 }
 
+const forms = () => ({ contact: false, commission: false, ...state.config.forms });
+
+// POST /messages: the codes and limits the real API takes.
+const DETAIL_CODES = {
+  occasion: ['birthday', 'wedding', 'anniversary', 'memorial', 'corporate', 'other'],
+  size: ['10x15', '13x18', '21x30', '30x40', 'larger', 'not-sure'],
+  budget: ['up-to-30', '30-60', '60-120', '120-plus', 'not-sure'],
+};
+const DETAIL_KEYS = ['occasion', 'plants', 'size', 'budget', 'deadline'];
+
+/** The 422's errors per field, or null when the message is fine. */
+function messageErrors(b) {
+  const errors = {};
+  const bad = (field, why) => (errors[field] ??= []).push(why);
+  const text = v => (typeof v === 'string' ? v.trim() : '');
+  if (text(b.name).length < 1 || text(b.name).length > 100) bad('name', 'length');
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(text(b.email)) || text(b.email).length > 254) bad('email', 'invalid');
+  if (text(b.message).length < 10 || text(b.message).length > 4000) bad('message', 'length');
+  if (b.consent !== true) bad('consent', 'required');
+  if (b.details != null) {
+    if (b.type === 'contact') bad('details', 'not for a contact message');
+    for (const [k, v] of Object.entries(b.details)) {
+      if (!DETAIL_KEYS.includes(k)) bad(`details.${k}`, 'unknown');
+      else if (typeof v !== 'string' || v.length > 200) bad(`details.${k}`, 'length');
+      else if (DETAIL_CODES[k] && !DETAIL_CODES[k].includes(v)) bad(`details.${k}`, 'unknown code');
+      // A day's grace either side of midnight: the shopper's today may be the API's yesterday.
+      else if (k === 'deadline' && (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Date.parse(v) < Date.now() - 2 * 86_400_000))
+        bad('details.deadline', 'past');
+    }
+  }
+  if (b.productId != null && !catalog().products.some(p => p.id === b.productId)) bad('productId', 'unknown');
+  return Object.keys(errors).length ? errors : null;
+}
+
 function store() {
   const c = state.config;
   if (isGallery())
@@ -328,7 +374,7 @@ function store() {
       theme: 'gallery',
       heroImage: art('hero', 16, 9),
       tagline: 'Pressed flowers from my own garden\nCyanotypes and glass\nMade slowly in Sofia',
-      forms: { contact: false, commission: false },
+      forms: forms(),
       journal: false,
     };
   return {
@@ -352,7 +398,7 @@ function store() {
     theme: c.theme ?? 'default',
     heroImage: null,
     tagline: null,
-    forms: { contact: false, commission: false },
+    forms: forms(),
     journal: false,
   };
 }
@@ -407,12 +453,13 @@ function quote(items, shippingMethodId) {
   };
 }
 
-const problem = (res, status, code, extra = {}) =>
+const problem = (res, status, code, extra = {}, headers = {}) =>
   send(
     res,
     status,
     { type: `https://loom21.com/docs/storefront-api/errors#${code}`, title: 'Error', status, detail: code, code, ...extra },
     'application/problem+json',
+    headers,
   );
 
 function send(res, status, body, type = 'application/json', headers = {}) {
@@ -478,6 +525,7 @@ const server = createServer(async (req, res) => {
       Object.assign(state.config, (await body(req)) ?? {});
       return send(res, 204);
     }
+    if (path === '/__test/messages') return send(res, 200, state.messages);
     if (path === '/__test/pay') {
       for (const c of state.checkouts.values()) if (c.status === 'awaiting_payment') c.status = 'paid';
       return send(res, 204);
@@ -594,6 +642,19 @@ const server = createServer(async (req, res) => {
     const b = await body(req);
     if (!b?.items?.length) return problem(res, 422, 'validation_failed', { errors: { items: ['required'] } });
     return send(res, 200, quote(b.items, b.shippingMethodId ?? null));
+  }
+
+  if (req.method === 'POST' && route === '/messages') {
+    const b = await body(req);
+    if (!b || typeof b !== 'object') return problem(res, 400, 'bad_request');
+    // The honeypot: answered like any message, kept nowhere.
+    if (typeof b.website === 'string' && b.website !== '') return send(res, 202, { received: true });
+    if (state.config.rateLimitMessages) return problem(res, 429, 'rate_limited', {}, { 'Retry-After': '600' });
+    if (!['contact', 'commission'].includes(b.type) || !forms()[b.type]) return problem(res, 409, 'form_unavailable');
+    const errors = messageErrors(b);
+    if (errors) return problem(res, 422, 'validation_failed', { errors });
+    state.messages.push({ store: isGallery() ? 'gallery' : 'bees', body: b });
+    return send(res, 202, { received: true });
   }
 
   if (req.method === 'POST' && route === '/checkouts') {

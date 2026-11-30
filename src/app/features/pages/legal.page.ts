@@ -1,29 +1,40 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute } from '@angular/router';
-import { catchError, map, of, startWith, switchMap, tap } from 'rxjs';
+import { ActivatedRoute, Router } from '@angular/router';
+import { catchError, combineLatest, distinctUntilChanged, map, of, startWith, switchMap, tap } from 'rxjs';
 import { StorefrontApi } from '../../core/api/storefront-api';
-import type { Page } from '../../core/api/types';
+import type { MessageType, Page } from '../../core/api/types';
 import { SeoService } from '../../core/seo/seo.service';
 import { StoreConfig } from '../../core/store/store-config';
 import { MarkdownPipe } from '../../shared/markdown.pipe';
+import { MessageFormComponent, MessageProduct } from '../../shared/message-form.component';
 import { NotFoundPage } from '../not-found/not-found.page';
 
 type State = { kind: 'loading' } | { kind: 'missing' } | { kind: 'ready'; page: Page };
 
+/** The page that carries each form. */
+const FORM_PAGES: Record<string, MessageType> = { contact: 'contact', commissions: 'commission' };
+
 /**
  * /pages/:type: a store page from its Markdown: a content page (about, process, commissions, workshops, contact) or a
  * legal one (terms, privacy, returns, shipping, seller details). Images in it load from https: or the store only.
+ * The contact and commissions pages add their message form when the store takes it (GET /store's forms); ?product=
+ * (a slug) puts that piece on the message.
  */
 @Component({
   selector: 'app-legal-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MarkdownPipe, NotFoundPage],
+  imports: [MarkdownPipe, MessageFormComponent, NotFoundPage],
   template: `
     @let s = state();
     @switch (s.kind) {
       @case ('ready') {
         <article class="container section prose prose--page" [innerHTML]="body(s.page) | markdown" data-testid="page-body"></article>
+        @if (formFor(s.page.type); as kind) {
+          <section class="container mform-section">
+            <app-message-form [kind]="kind" [product]="product()" (removeProduct)="clearProduct()" />
+          </section>
+        }
       }
       @case ('missing') {
         <app-not-found-page />
@@ -38,9 +49,11 @@ export class LegalPage {
   private readonly api = inject(StorefrontApi);
   private readonly seo = inject(SeoService);
   private readonly config = inject(StoreConfig);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
   readonly state = toSignal(
-    inject(ActivatedRoute).paramMap.pipe(
+    this.route.paramMap.pipe(
       map(params => params.get('type') ?? ''),
       switchMap(type =>
         this.api.page(type).pipe(
@@ -56,6 +69,43 @@ export class LegalPage {
     ),
     { initialValue: { kind: 'loading' } as State },
   );
+
+  private readonly forms = computed(() => this.config.store()?.forms ?? { contact: false, commission: false });
+
+  /** The form this page carries, when the store takes it. */
+  formFor(type: string): MessageType | null {
+    const kind = FORM_PAGES[type] ?? null;
+    return kind && this.forms()[kind] ? kind : null;
+  }
+
+  /** ?product= on a form page: the piece, or null when there is none or it isn't published. */
+  readonly product = toSignal(
+    combineLatest([this.route.paramMap, this.route.queryParamMap]).pipe(
+      map(([params, query]) => {
+        const slug = query.get('product')?.trim();
+        return slug && this.formFor(params.get('type') ?? '') ? slug : null;
+      }),
+      distinctUntilChanged(),
+      switchMap(slug =>
+        slug
+          ? this.api.product(slug).pipe(
+              map((p): MessageProduct => ({ id: p.id, name: p.name, thumb: p.images[0]?.thumb ?? null })),
+              catchError(() => of(null)),
+            )
+          : of(null),
+      ),
+    ),
+    { initialValue: null },
+  );
+
+  clearProduct(): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { product: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
 
   /** The page's own heading when its Markdown has none. */
   body(page: Page): string {

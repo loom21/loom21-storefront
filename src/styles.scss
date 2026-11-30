@@ -650,6 +650,77 @@ legend {
   margin-left: auto;
   color: var(--muted);
 }
+
+/* Contact and commission forms (MessageFormComponent), under the contact and commissions pages */
+.mform-section {
+  max-width: 760px;
+  padding-bottom: 48px;
+}
+.mform {
+  max-width: 560px;
+}
+.mform form {
+  display: block;
+}
+.mform .field textarea {
+  resize: vertical;
+}
+.mform__details {
+  margin: 16px 0 4px;
+}
+.mform__about {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.mform__about img {
+  width: 48px;
+  height: 60px;
+  object-fit: cover;
+  border-radius: 4px;
+}
+.mform__remove {
+  margin-left: auto;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 1.4rem;
+  line-height: 1;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+.mform__remove:hover {
+  color: var(--fg);
+}
+.mform__note {
+  margin: 8px 0 0;
+}
+.mform__consent {
+  align-items: flex-start;
+  margin-top: 8px;
+}
+.mform__consent input {
+  margin-top: 4px;
+}
+.mform__send {
+  margin-top: 16px;
+}
+.mform__alt {
+  margin-top: 16px;
+}
+/* The honeypot: off screen, not display:none (some bots skip hidden fields). */
+.hp {
+  position: absolute;
+  left: -10000px;
+  top: auto;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.ask {
+  margin: 0;
+}
 .summary-lines {
   list-style: none;
   padding: 0;
@@ -1218,5 +1289,68 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
   }
   .gbuy__details {
     font-size: 0.9rem;
+  }
+}
+
+/* Gallery forms: labels above, one bottom line per field, no boxes. */
+[data-theme='gallery'] {
+  .mform .field > span,
+  .mform legend {
+    font-size: 0.8rem;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+  .mform .field input,
+  .mform .field textarea,
+  .mform .field select {
+    border: none;
+    border-bottom: 1px solid var(--border);
+    border-radius: 0;
+    background: transparent;
+    padding: 10px 0;
+    color: var(--fg);
+  }
+  .mform .field input:focus,
+  .mform .field textarea:focus,
+  .mform .field select:focus {
+    outline: none;
+    border-bottom-color: var(--accent);
+  }
+  .mform .field input[aria-invalid='true'],
+  .mform .field textarea[aria-invalid='true'],
+  .mform .field select[aria-invalid='true'] {
+    border-bottom-color: var(--danger);
+  }
+  .mform fieldset {
+    border: none;
+    padding: 0;
+  }
+  .mform legend {
+    padding: 0;
+    margin-bottom: 4px;
+  }
+  .mform .row {
+    gap: var(--ggap);
+  }
+  .mform__about {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-size: 1.25rem;
+  }
+  .mform__about img {
+    border-radius: 0;
+  }
+  .mform__sent {
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    background: none;
+    border: none;
+    padding: 0;
+  }
+  .gbuy__ask a {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-size: 1.25rem;
   }
 }

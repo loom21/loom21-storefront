@@ -141,6 +141,13 @@ const NO_RELATED: Related = { prints: [], original: null, more: [] };
                     </p>
                   }
                 }
+                @if (messageLink(); as link) {
+                  <p class="ask gbuy__ask">
+                    <a [routerLink]="link.path" [queryParams]="{ product: link.product }" [attr.data-testid]="link.testid">{{
+                      link.text | t
+                    }}</a>
+                  </p>
+                }
 
                 @if (p.publicDescription) {
                   <div class="prose gbuy__text" [innerHTML]="p.publicDescription | markdown" data-testid="description"></div>
@@ -279,6 +286,13 @@ const NO_RELATED: Related = { prints: [], original: null, more: [] };
                     {{ 'product.added' | t }} · <a routerLink="/cart">{{ 'product.viewCart' | t }}</a>
                   </p>
                 }
+                @if (messageLink(); as link) {
+                  <p class="ask">
+                    <a [routerLink]="link.path" [queryParams]="{ product: link.product }" [attr.data-testid]="link.testid">{{
+                      link.text | t
+                    }}</a>
+                  </p>
+                }
 
                 @if (p.publicDescription) {
                   <div class="prose" [innerHTML]="p.publicDescription | markdown" data-testid="description"></div>
@@ -382,7 +396,24 @@ export class ProductPage {
     });
   }
 
-  /** What this line may still take: the per-line maximum less what the cart already has. */
+  /**
+   * "Ask about this piece" (available) or "Commission something similar" (sold), when the store takes that form and
+   * has the page that carries it.
+   */
+  readonly messageLink = computed(() => {
+    const p = this.product();
+    const forms = this.config.store()?.forms;
+    if (!p || !forms) return null;
+    const hasPage = (type: string) => this.config.pages().some(page => page.type === type);
+    const product = p.slug ?? String(p.id);
+    if (p.availability.status === 'out_of_stock')
+      return forms.commission && hasPage('commissions')
+        ? { path: '/pages/commissions', product, text: 'product.commissionSimilar', testid: 'commission-link' }
+        : null;
+    return forms.contact && hasPage('contact') ? { path: '/pages/contact', product, text: 'product.askAbout', testid: 'ask-link' } : null;
+  });
+
+  /** What this line may still take:the per-line maximum less what the cart already has. */
   readonly max = computed(() => {
     const p = this.product();
     return p ? Math.max(1, p.availability.maxQuantity - this.cart.quantityOf(p.id)) : 1;

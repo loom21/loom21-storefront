@@ -6,6 +6,9 @@ export const routes: Routes = [
   { path: 'c/:slug', loadComponent: () => import('./features/catalog/category.page').then(m => m.CategoryPage) },
   { path: 'p/:slug', loadComponent: () => import('./features/product/product.page').then(m => m.ProductPage) },
   { path: 'search', loadComponent: () => import('./features/catalog/search.page').then(m => m.SearchPage) },
+  // Short links for Instagram and cards; the query (?product=) goes along.
+  { path: 'contact', redirectTo: 'pages/contact', pathMatch: 'full' },
+  { path: 'commissions', redirectTo: 'pages/commissions', pathMatch: 'full' },
   { path: 'pages/:type', loadComponent: () => import('./features/pages/legal.page').then(m => m.LegalPage) },
   { path: 'cart', loadComponent: () => import('./features/cart/cart.page').then(m => m.CartPage) },
   { path: 'checkout', loadComponent: () => import('./features/checkout/checkout.page').then(m => m.CheckoutPage) },

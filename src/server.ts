@@ -86,6 +86,14 @@ export function createStoreServer({ env, resolver = createTenantResolver(env), f
     }
   });
 
+  // Short links for Instagram and cards, with their query (?product=): Angular's own server redirect drops it. The
+  // router has the same two redirects for links inside the app.
+  app.get(['/contact', '/commissions'], (req, res) => {
+    const at = req.originalUrl.indexOf('?');
+    const query = at >= 0 ? req.originalUrl.slice(at) : '';
+    res.redirect(302, `/pages/${req.path.replace(/\//g, '').toLowerCase()}${query}`);
+  });
+
   app.use(express.static(browserDistFolder, { maxAge: '1y', index: false, redirect: false }));
 
   app.use(async (req, res, next) => {

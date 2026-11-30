@@ -53,7 +53,7 @@ export interface Store {
   heroImage: ProductImage | null;
   /** Up to 3 lines, one per line break. */
   tagline: string | null;
-  /** The message forms the store takes (S6; not used yet). */
+  /** The message forms the store takes (POST /messages); both off unless the merchant turns them on. */
   forms: { contact: boolean; commission: boolean };
   /** The store has at least one published journal post (S7; not used yet). */
   journal: boolean;
@@ -269,4 +269,39 @@ export interface CheckoutStatus {
   buyerEmail: string | null;
   receiptUrl: string | null;
   hostedPaymentUrl: string | null;
+}
+
+export type MessageType = 'contact' | 'commission';
+export type Occasion = 'birthday' | 'wedding' | 'anniversary' | 'memorial' | 'corporate' | 'other';
+export type CommissionSize = '10x15' | '13x18' | '21x30' | '30x40' | 'larger' | 'not-sure';
+export type Budget = 'up-to-30' | '30-60' | '60-120' | '120-plus' | 'not-sure';
+
+/** A commission's details: only the filled ones are sent. A contact message has none. */
+export interface MessageDetails {
+  occasion?: Occasion;
+  plants?: string;
+  size?: CommissionSize;
+  budget?: Budget;
+  /** YYYY-MM-DD, not in the past. */
+  deadline?: string;
+}
+
+export interface MessageRequest {
+  type: MessageType;
+  name: string;
+  email: string;
+  phone?: string | null;
+  message: string;
+  details?: MessageDetails | null;
+  /** "Ask about this piece": a published product of this store. */
+  productId: number | null;
+  language: string;
+  /** Must be true. */
+  consent: boolean;
+  /** The honeypot: empty from people. When filled, the API answers 202 and keeps nothing. */
+  website: string;
+}
+
+export interface MessageReceived {
+  received: boolean;
 }
