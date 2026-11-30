@@ -4,945 +4,945 @@
  */
 
 export interface paths {
-    "/storefront/v1/checkouts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: {
-                    "Idempotency-Key"?: string;
-                };
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: {
-                content: {
-                    "application/json": components["schemas"]["CheckoutRequest"];
-                    "text/json": components["schemas"]["CheckoutRequest"];
-                    "application/*+json": components["schemas"]["CheckoutRequest"];
-                };
-            };
-            responses: {
-                /** @description Success */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CheckoutResponse"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
+  '/storefront/v1/checkouts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
     };
-    "/storefront/v1/checkouts/{token}/payments": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: {
+          'Idempotency-Key'?: string;
         };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    token: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: {
-                content: {
-                    "application/json": components["schemas"]["PaymentRequest"];
-                    "text/json": components["schemas"]["PaymentRequest"];
-                    "application/*+json": components["schemas"]["PaymentRequest"];
-                };
-            };
-            responses: {
-                /** @description Success */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["PaymentResponse"];
-                    };
-                };
-            };
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['CheckoutRequest'];
+          'text/json': components['schemas']['CheckoutRequest'];
+          'application/*+json': components['schemas']['CheckoutRequest'];
         };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
+      };
+      responses: {
+        /** @description Success */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CheckoutResponse'];
+          };
+        };
+      };
     };
-    "/storefront/v1/checkouts/{token}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    token: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Success */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/storefront/v1/checkouts/{token}/payments': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
     };
-    "/storefront/v1/checkouts/{token}/cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          token: string;
         };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    token: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Success */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CheckoutStatusResponse"];
-                    };
-                };
-            };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['PaymentRequest'];
+          'text/json': components['schemas']['PaymentRequest'];
+          'application/*+json': components['schemas']['PaymentRequest'];
         };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
+      };
+      responses: {
+        /** @description Success */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['PaymentResponse'];
+          };
+        };
+      };
     };
-    "/storefront/v1/messages": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: {
-                content: {
-                    "application/json": components["schemas"]["MessageRequest"];
-                    "text/json": components["schemas"]["MessageRequest"];
-                    "application/*+json": components["schemas"]["MessageRequest"];
-                };
-            };
-            responses: {
-                /** @description Accepted */
-                202: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["MessageReceivedResponse"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/storefront/v1/checkouts/{token}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
     };
-    "/storefront/v1/posts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          token: string;
         };
-        get: {
-            parameters: {
-                query?: {
-                    lang?: string;
-                    page?: number;
-                    pageSize?: number;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Success */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["PostSummaryResponsePagedResponse"];
-                    };
-                };
-            };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Success */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
         };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
+      };
     };
-    "/storefront/v1/posts/{slug}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: {
-                    lang?: string;
-                };
-                header?: never;
-                path: {
-                    slug: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Success */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["PostResponse"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/storefront/v1/checkouts/{token}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
     };
-    "/storefront/v1/products": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          token: string;
         };
-        get: {
-            parameters: {
-                query?: {
-                    category?: string;
-                    q?: string;
-                    sort?: string;
-                    soldLast?: boolean;
-                    available?: boolean;
-                    code?: string;
-                    field?: string;
-                    page?: number;
-                    pageSize?: number;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Success */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ProductSummaryResponsePagedResponse"];
-                    };
-                };
-            };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Success */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CheckoutStatusResponse'];
+          };
         };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
+      };
     };
-    "/storefront/v1/products/{idOrSlug}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    idOrSlug: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Success */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ProductResponse"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/storefront/v1/messages': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
     };
-    "/storefront/v1/quotes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['MessageRequest'];
+          'text/json': components['schemas']['MessageRequest'];
+          'application/*+json': components['schemas']['MessageRequest'];
         };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: {
-                content: {
-                    "application/json": components["schemas"]["QuoteRequest"];
-                    "text/json": components["schemas"]["QuoteRequest"];
-                    "application/*+json": components["schemas"]["QuoteRequest"];
-                };
-            };
-            responses: {
-                /** @description Success */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["QuoteResponse"];
-                    };
-                };
-            };
+      };
+      responses: {
+        /** @description Accepted */
+        202: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['MessageReceivedResponse'];
+          };
         };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
+      };
     };
-    "/storefront/v1/store": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Success */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["StoreResponse"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/storefront/v1/posts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
     };
-    "/storefront/v1/categories": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
+    get: {
+      parameters: {
+        query?: {
+          lang?: string;
+          page?: number;
+          pageSize?: number;
         };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Success */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CategoryResponse"][];
-                    };
-                };
-            };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Success */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['PostSummaryResponsePagedResponse'];
+          };
         };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
+      };
     };
-    "/storefront/v1/sitemap": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Success */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["SitemapResponse"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/storefront/v1/posts/{slug}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
     };
-    "/storefront/v1/pages": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
+    get: {
+      parameters: {
+        query?: {
+          lang?: string;
         };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Success */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["PageSummaryResponse"][];
-                    };
-                };
-            };
+        header?: never;
+        path: {
+          slug: string;
         };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Success */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['PostResponse'];
+          };
+        };
+      };
     };
-    "/storefront/v1/pages/{type}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    type: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Success */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["PageResponse"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/storefront/v1/products': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
     };
+    get: {
+      parameters: {
+        query?: {
+          category?: string;
+          q?: string;
+          sort?: string;
+          soldLast?: boolean;
+          available?: boolean;
+          code?: string;
+          field?: string;
+          page?: number;
+          pageSize?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Success */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ProductSummaryResponsePagedResponse'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/storefront/v1/products/{idOrSlug}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          idOrSlug: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Success */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ProductResponse'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/storefront/v1/quotes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['QuoteRequest'];
+          'text/json': components['schemas']['QuoteRequest'];
+          'application/*+json': components['schemas']['QuoteRequest'];
+        };
+      };
+      responses: {
+        /** @description Success */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['QuoteResponse'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/storefront/v1/store': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Success */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['StoreResponse'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/storefront/v1/categories': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Success */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CategoryResponse'][];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/storefront/v1/sitemap': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Success */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['SitemapResponse'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/storefront/v1/pages': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Success */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['PageSummaryResponse'][];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/storefront/v1/pages/{type}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          type: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Success */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['PageResponse'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
-    schemas: {
-        AvailabilityResponse: {
-            status?: string | null;
-            /** Format: double */
-            quantity?: number | null;
-            /** Format: int32 */
-            maxQuantity?: number;
-        };
-        BtcRateResponse: {
-            /** Format: double */
-            value?: number;
-            source?: string | null;
-            /** Format: date-time */
-            asOf?: string;
-        };
-        BuyerAddressRequest: {
-            line1: string;
-            line2?: string | null;
-            city: string;
-            region?: string | null;
-            postcode?: string | null;
-            country: string;
-        };
-        BuyerRequest: {
-            /** Format: email */
-            email: string;
-            name?: string | null;
-            phone?: string | null;
-            shippingAddress?: components["schemas"]["BuyerAddressRequest"];
-        };
-        CartItemRequest: {
-            /** Format: int32 */
-            productId?: number;
-            /** Format: int32 */
-            quantity?: number;
-        };
-        CategoryResponse: {
-            /** Format: uuid */
-            id?: string;
-            slug?: string | null;
-            name?: string | null;
-            pictureUrl?: string | null;
-            /** Format: date-time */
-            updatedAt?: string;
-        };
-        CheckoutRequest: {
-            items: components["schemas"]["CartItemRequest"][];
-            /** Format: int32 */
-            shippingMethodId?: number | null;
-            buyer: components["schemas"]["BuyerRequest"];
-            note?: string | null;
-        };
-        CheckoutResponse: {
-            checkoutToken?: string | null;
-            /** Format: uuid */
-            checkoutId?: string;
-            status?: string | null;
-            orderNumber?: string | null;
-            /** Format: date-time */
-            expiresAt?: string;
-            /** Format: double */
-            total?: number;
-            currency?: string | null;
-            paymentMethods?: string[] | null;
-        };
-        CheckoutStatusResponse: {
-            status?: string | null;
-            orderNumber?: string | null;
-            /** Format: date-time */
-            expiresAt?: string;
-            /** Format: date-time */
-            paidAt?: string | null;
-            method?: string | null;
-            /** Format: double */
-            total?: number;
-            currency?: string | null;
-            buyerEmail?: string | null;
-            receiptUrl?: string | null;
-            hostedPaymentUrl?: string | null;
-        };
-        CustomFieldResponse: {
-            name?: string | null;
-            label?: string | null;
-            value?: unknown;
-        };
-        MessageReceivedResponse: {
-            received?: boolean;
-        };
-        MessageRequest: {
-            type?: string | null;
-            name?: string | null;
-            email?: string | null;
-            phone?: string | null;
-            message?: string | null;
-            details?: {
-                [key: string]: string | null;
-            } | null;
-            /** Format: int32 */
-            productId?: number | null;
-            language?: string | null;
-            consent?: boolean;
-            website?: string | null;
-        };
-        PageResponse: {
-            type?: string | null;
-            group?: string | null;
-            title?: string | null;
-            bodyMarkdown?: string | null;
-            /** Format: date-time */
-            updatedAt?: string;
-        };
-        PageSummaryResponse: {
-            type?: string | null;
-            group?: string | null;
-            title?: string | null;
-            /** Format: date-time */
-            updatedAt?: string;
-        };
-        PaymentRequest: {
-            method: string;
-        };
-        PaymentResponse: {
-            paymentId?: string | null;
-            method?: string | null;
-            processor?: string | null;
-            /** Format: int64 */
-            amountSats?: number | null;
-            bolt11?: string | null;
-            onchainAddress?: string | null;
-            bip21?: string | null;
-            /** Format: date-time */
-            expiresAt?: string | null;
-            hostedPaymentUrl?: string | null;
-        };
-        PostAlternateResponse: {
-            language?: string | null;
-            slug?: string | null;
-        };
-        PostLinkResponse: {
-            slug?: string | null;
-            title?: string | null;
-        };
-        PostResponse: {
-            slug?: string | null;
-            language?: string | null;
-            title?: string | null;
-            excerpt?: string | null;
-            cover?: components["schemas"]["ProductImageResponse"];
-            /** Format: date-time */
-            publishedAt?: string;
-            /** Format: date-time */
-            updatedAt?: string;
-            bodyMarkdown?: string | null;
-            products?: components["schemas"]["ProductSummaryResponse"][] | null;
-            alternates?: components["schemas"]["PostAlternateResponse"][] | null;
-            previous?: components["schemas"]["PostLinkResponse"];
-            next?: components["schemas"]["PostLinkResponse"];
-        };
-        PostSummaryResponse: {
-            slug?: string | null;
-            language?: string | null;
-            title?: string | null;
-            excerpt?: string | null;
-            cover?: components["schemas"]["ProductImageResponse"];
-            /** Format: date-time */
-            publishedAt?: string;
-            /** Format: date-time */
-            updatedAt?: string;
-        };
-        PostSummaryResponsePagedResponse: {
-            items?: components["schemas"]["PostSummaryResponse"][] | null;
-            /** Format: int32 */
-            page?: number;
-            /** Format: int32 */
-            pageSize?: number;
-            /** Format: int32 */
-            totalCount?: number;
-        };
-        PriceTierResponse: {
-            /** Format: int32 */
-            minQuantity?: number;
-            /** Format: double */
-            unitPrice?: number;
-        };
-        ProductImageResponse: {
-            thumb?: string | null;
-            normal?: string | null;
-            large?: string | null;
-        };
-        ProductResponse: {
-            /** Format: int32 */
-            id?: number;
-            slug?: string | null;
-            name?: string | null;
-            /** Format: uuid */
-            categoryId?: string | null;
-            category?: string | null;
-            brand?: string | null;
-            model?: string | null;
-            measure?: string | null;
-            isService?: boolean;
-            /** Format: double */
-            price?: number;
-            /** Format: int64 */
-            priceSats?: number | null;
-            currency?: string | null;
-            priceTiers?: components["schemas"]["PriceTierResponse"][] | null;
-            images?: components["schemas"]["ProductImageResponse"][] | null;
-            customFields?: components["schemas"]["CustomFieldResponse"][] | null;
-            availability?: components["schemas"]["AvailabilityResponse"];
-            code?: string | null;
-            publicDescription?: string | null;
-            categorySlug?: string | null;
-            /** Format: date-time */
-            updatedAt?: string;
-        };
-        ProductSummaryResponse: {
-            /** Format: int32 */
-            id?: number;
-            slug?: string | null;
-            name?: string | null;
-            /** Format: uuid */
-            categoryId?: string | null;
-            brand?: string | null;
-            measure?: string | null;
-            isService?: boolean;
-            /** Format: double */
-            price?: number;
-            /** Format: int64 */
-            priceSats?: number | null;
-            currency?: string | null;
-            image?: components["schemas"]["ProductImageResponse"];
-            availability?: components["schemas"]["AvailabilityResponse"];
-            /** Format: date-time */
-            updatedAt?: string;
-        };
-        ProductSummaryResponsePagedResponse: {
-            items?: components["schemas"]["ProductSummaryResponse"][] | null;
-            /** Format: int32 */
-            page?: number;
-            /** Format: int32 */
-            pageSize?: number;
-            /** Format: int32 */
-            totalCount?: number;
-        };
-        QuoteLineResponse: {
-            /** Format: int32 */
-            productId?: number;
-            name?: string | null;
-            /** Format: int32 */
-            quantity?: number;
-            /** Format: double */
-            unitPrice?: number;
-            /** Format: double */
-            lineTotal?: number;
-            priceSource?: string | null;
-            availability?: string | null;
-            /** Format: int32 */
-            maxQuantity?: number;
-        };
-        QuoteRequest: {
-            items: components["schemas"]["CartItemRequest"][];
-            /** Format: int32 */
-            shippingMethodId?: number | null;
-        };
-        QuoteResponse: {
-            currency?: string | null;
-            lines?: components["schemas"]["QuoteLineResponse"][] | null;
-            /** Format: double */
-            subtotal?: number;
-            /** Format: double */
-            shipping?: number;
-            vat?: components["schemas"]["QuoteVatResponse"];
-            /** Format: double */
-            total?: number;
-            /** Format: int64 */
-            totalSats?: number | null;
-            btcRate?: components["schemas"]["BtcRateResponse"];
-            warnings?: components["schemas"]["QuoteWarningResponse"][] | null;
-        };
-        QuoteVatResponse: {
-            /** Format: double */
-            rate?: number;
-            /** Format: double */
-            amount?: number;
-        };
-        QuoteWarningResponse: {
-            code?: string | null;
-            /** Format: int32 */
-            productId?: number | null;
-            message?: string | null;
-        };
-        ShippingMethodResponse: {
-            /** Format: int32 */
-            id?: number;
-            name?: string | null;
-            /** Format: double */
-            price?: number;
-            requiresAddress?: boolean;
-        };
-        SitemapEntryResponse: {
-            slug?: string | null;
-            /** Format: date-time */
-            updatedAt?: string;
-        };
-        SitemapPostResponse: {
-            slug?: string | null;
-            language?: string | null;
-            /** Format: date-time */
-            updatedAt?: string;
-        };
-        SitemapResponse: {
-            categories?: components["schemas"]["SitemapEntryResponse"][] | null;
-            products?: components["schemas"]["SitemapEntryResponse"][] | null;
-            posts?: components["schemas"]["SitemapPostResponse"][] | null;
-        };
-        StoreBitcoinResponse: {
-            hidePrices?: boolean;
-            bitcoinOnly?: boolean;
-        };
-        StoreFormsResponse: {
-            contact?: boolean;
-            commission?: boolean;
-        };
-        StoreResponse: {
-            name?: string | null;
-            logoUrl?: string | null;
-            supportEmail?: string | null;
-            currency?: string | null;
-            paymentMethods?: string[] | null;
-            shippingMethods?: components["schemas"]["ShippingMethodResponse"][] | null;
-            bitcoin?: components["schemas"]["StoreBitcoinResponse"];
-            vat?: components["schemas"]["StoreVatResponse"];
-            stockDisplay?: string | null;
-            checkoutAvailable?: boolean;
-            showPoweredBy?: boolean;
-            language?: string | null;
-            seoTitle?: string | null;
-            seoDescription?: string | null;
-            accentColor?: string | null;
-            socialLinks?: string[] | null;
-            footerText?: string | null;
-            theme?: string | null;
-            heroImage?: components["schemas"]["ProductImageResponse"];
-            tagline?: string | null;
-            forms?: components["schemas"]["StoreFormsResponse"];
-            journal?: boolean;
-        };
-        StoreVatResponse: {
-            charged?: boolean;
-            /** Format: double */
-            rate?: number;
-        };
+  schemas: {
+    AvailabilityResponse: {
+      status?: string | null;
+      /** Format: double */
+      quantity?: number | null;
+      /** Format: int32 */
+      maxQuantity?: number;
     };
-    responses: never;
-    parameters: never;
-    requestBodies: never;
-    headers: never;
-    pathItems: never;
+    BtcRateResponse: {
+      /** Format: double */
+      value?: number;
+      source?: string | null;
+      /** Format: date-time */
+      asOf?: string;
+    };
+    BuyerAddressRequest: {
+      line1: string;
+      line2?: string | null;
+      city: string;
+      region?: string | null;
+      postcode?: string | null;
+      country: string;
+    };
+    BuyerRequest: {
+      /** Format: email */
+      email: string;
+      name?: string | null;
+      phone?: string | null;
+      shippingAddress?: components['schemas']['BuyerAddressRequest'];
+    };
+    CartItemRequest: {
+      /** Format: int32 */
+      productId?: number;
+      /** Format: int32 */
+      quantity?: number;
+    };
+    CategoryResponse: {
+      /** Format: uuid */
+      id?: string;
+      slug?: string | null;
+      name?: string | null;
+      pictureUrl?: string | null;
+      /** Format: date-time */
+      updatedAt?: string;
+    };
+    CheckoutRequest: {
+      items: components['schemas']['CartItemRequest'][];
+      /** Format: int32 */
+      shippingMethodId?: number | null;
+      buyer: components['schemas']['BuyerRequest'];
+      note?: string | null;
+    };
+    CheckoutResponse: {
+      checkoutToken?: string | null;
+      /** Format: uuid */
+      checkoutId?: string;
+      status?: string | null;
+      orderNumber?: string | null;
+      /** Format: date-time */
+      expiresAt?: string;
+      /** Format: double */
+      total?: number;
+      currency?: string | null;
+      paymentMethods?: string[] | null;
+    };
+    CheckoutStatusResponse: {
+      status?: string | null;
+      orderNumber?: string | null;
+      /** Format: date-time */
+      expiresAt?: string;
+      /** Format: date-time */
+      paidAt?: string | null;
+      method?: string | null;
+      /** Format: double */
+      total?: number;
+      currency?: string | null;
+      buyerEmail?: string | null;
+      receiptUrl?: string | null;
+      hostedPaymentUrl?: string | null;
+    };
+    CustomFieldResponse: {
+      name?: string | null;
+      label?: string | null;
+      value?: unknown;
+    };
+    MessageReceivedResponse: {
+      received?: boolean;
+    };
+    MessageRequest: {
+      type?: string | null;
+      name?: string | null;
+      email?: string | null;
+      phone?: string | null;
+      message?: string | null;
+      details?: {
+        [key: string]: string | null;
+      } | null;
+      /** Format: int32 */
+      productId?: number | null;
+      language?: string | null;
+      consent?: boolean;
+      website?: string | null;
+    };
+    PageResponse: {
+      type?: string | null;
+      group?: string | null;
+      title?: string | null;
+      bodyMarkdown?: string | null;
+      /** Format: date-time */
+      updatedAt?: string;
+    };
+    PageSummaryResponse: {
+      type?: string | null;
+      group?: string | null;
+      title?: string | null;
+      /** Format: date-time */
+      updatedAt?: string;
+    };
+    PaymentRequest: {
+      method: string;
+    };
+    PaymentResponse: {
+      paymentId?: string | null;
+      method?: string | null;
+      processor?: string | null;
+      /** Format: int64 */
+      amountSats?: number | null;
+      bolt11?: string | null;
+      onchainAddress?: string | null;
+      bip21?: string | null;
+      /** Format: date-time */
+      expiresAt?: string | null;
+      hostedPaymentUrl?: string | null;
+    };
+    PostAlternateResponse: {
+      language?: string | null;
+      slug?: string | null;
+    };
+    PostLinkResponse: {
+      slug?: string | null;
+      title?: string | null;
+    };
+    PostResponse: {
+      slug?: string | null;
+      language?: string | null;
+      title?: string | null;
+      excerpt?: string | null;
+      cover?: components['schemas']['ProductImageResponse'];
+      /** Format: date-time */
+      publishedAt?: string;
+      /** Format: date-time */
+      updatedAt?: string;
+      bodyMarkdown?: string | null;
+      products?: components['schemas']['ProductSummaryResponse'][] | null;
+      alternates?: components['schemas']['PostAlternateResponse'][] | null;
+      previous?: components['schemas']['PostLinkResponse'];
+      next?: components['schemas']['PostLinkResponse'];
+    };
+    PostSummaryResponse: {
+      slug?: string | null;
+      language?: string | null;
+      title?: string | null;
+      excerpt?: string | null;
+      cover?: components['schemas']['ProductImageResponse'];
+      /** Format: date-time */
+      publishedAt?: string;
+      /** Format: date-time */
+      updatedAt?: string;
+    };
+    PostSummaryResponsePagedResponse: {
+      items?: components['schemas']['PostSummaryResponse'][] | null;
+      /** Format: int32 */
+      page?: number;
+      /** Format: int32 */
+      pageSize?: number;
+      /** Format: int32 */
+      totalCount?: number;
+    };
+    PriceTierResponse: {
+      /** Format: int32 */
+      minQuantity?: number;
+      /** Format: double */
+      unitPrice?: number;
+    };
+    ProductImageResponse: {
+      thumb?: string | null;
+      normal?: string | null;
+      large?: string | null;
+    };
+    ProductResponse: {
+      /** Format: int32 */
+      id?: number;
+      slug?: string | null;
+      name?: string | null;
+      /** Format: uuid */
+      categoryId?: string | null;
+      category?: string | null;
+      brand?: string | null;
+      model?: string | null;
+      measure?: string | null;
+      isService?: boolean;
+      /** Format: double */
+      price?: number;
+      /** Format: int64 */
+      priceSats?: number | null;
+      currency?: string | null;
+      priceTiers?: components['schemas']['PriceTierResponse'][] | null;
+      images?: components['schemas']['ProductImageResponse'][] | null;
+      customFields?: components['schemas']['CustomFieldResponse'][] | null;
+      availability?: components['schemas']['AvailabilityResponse'];
+      code?: string | null;
+      publicDescription?: string | null;
+      categorySlug?: string | null;
+      /** Format: date-time */
+      updatedAt?: string;
+    };
+    ProductSummaryResponse: {
+      /** Format: int32 */
+      id?: number;
+      slug?: string | null;
+      name?: string | null;
+      /** Format: uuid */
+      categoryId?: string | null;
+      brand?: string | null;
+      measure?: string | null;
+      isService?: boolean;
+      /** Format: double */
+      price?: number;
+      /** Format: int64 */
+      priceSats?: number | null;
+      currency?: string | null;
+      image?: components['schemas']['ProductImageResponse'];
+      availability?: components['schemas']['AvailabilityResponse'];
+      /** Format: date-time */
+      updatedAt?: string;
+    };
+    ProductSummaryResponsePagedResponse: {
+      items?: components['schemas']['ProductSummaryResponse'][] | null;
+      /** Format: int32 */
+      page?: number;
+      /** Format: int32 */
+      pageSize?: number;
+      /** Format: int32 */
+      totalCount?: number;
+    };
+    QuoteLineResponse: {
+      /** Format: int32 */
+      productId?: number;
+      name?: string | null;
+      /** Format: int32 */
+      quantity?: number;
+      /** Format: double */
+      unitPrice?: number;
+      /** Format: double */
+      lineTotal?: number;
+      priceSource?: string | null;
+      availability?: string | null;
+      /** Format: int32 */
+      maxQuantity?: number;
+    };
+    QuoteRequest: {
+      items: components['schemas']['CartItemRequest'][];
+      /** Format: int32 */
+      shippingMethodId?: number | null;
+    };
+    QuoteResponse: {
+      currency?: string | null;
+      lines?: components['schemas']['QuoteLineResponse'][] | null;
+      /** Format: double */
+      subtotal?: number;
+      /** Format: double */
+      shipping?: number;
+      vat?: components['schemas']['QuoteVatResponse'];
+      /** Format: double */
+      total?: number;
+      /** Format: int64 */
+      totalSats?: number | null;
+      btcRate?: components['schemas']['BtcRateResponse'];
+      warnings?: components['schemas']['QuoteWarningResponse'][] | null;
+    };
+    QuoteVatResponse: {
+      /** Format: double */
+      rate?: number;
+      /** Format: double */
+      amount?: number;
+    };
+    QuoteWarningResponse: {
+      code?: string | null;
+      /** Format: int32 */
+      productId?: number | null;
+      message?: string | null;
+    };
+    ShippingMethodResponse: {
+      /** Format: int32 */
+      id?: number;
+      name?: string | null;
+      /** Format: double */
+      price?: number;
+      requiresAddress?: boolean;
+    };
+    SitemapEntryResponse: {
+      slug?: string | null;
+      /** Format: date-time */
+      updatedAt?: string;
+    };
+    SitemapPostResponse: {
+      slug?: string | null;
+      language?: string | null;
+      /** Format: date-time */
+      updatedAt?: string;
+    };
+    SitemapResponse: {
+      categories?: components['schemas']['SitemapEntryResponse'][] | null;
+      products?: components['schemas']['SitemapEntryResponse'][] | null;
+      posts?: components['schemas']['SitemapPostResponse'][] | null;
+    };
+    StoreBitcoinResponse: {
+      hidePrices?: boolean;
+      bitcoinOnly?: boolean;
+    };
+    StoreFormsResponse: {
+      contact?: boolean;
+      commission?: boolean;
+    };
+    StoreResponse: {
+      name?: string | null;
+      logoUrl?: string | null;
+      supportEmail?: string | null;
+      currency?: string | null;
+      paymentMethods?: string[] | null;
+      shippingMethods?: components['schemas']['ShippingMethodResponse'][] | null;
+      bitcoin?: components['schemas']['StoreBitcoinResponse'];
+      vat?: components['schemas']['StoreVatResponse'];
+      stockDisplay?: string | null;
+      checkoutAvailable?: boolean;
+      showPoweredBy?: boolean;
+      language?: string | null;
+      seoTitle?: string | null;
+      seoDescription?: string | null;
+      accentColor?: string | null;
+      socialLinks?: string[] | null;
+      footerText?: string | null;
+      theme?: string | null;
+      heroImage?: components['schemas']['ProductImageResponse'];
+      tagline?: string | null;
+      forms?: components['schemas']['StoreFormsResponse'];
+      journal?: boolean;
+    };
+    StoreVatResponse: {
+      charged?: boolean;
+      /** Format: double */
+      rate?: number;
+    };
+  };
+  responses: never;
+  parameters: never;
+  requestBodies: never;
+  headers: never;
+  pathItems: never;
 }
 export type $defs = Record<string, never>;
 export type operations = Record<string, never>;

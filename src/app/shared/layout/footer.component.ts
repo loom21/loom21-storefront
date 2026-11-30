@@ -1,9 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { pagesIn } from '../../core/gallery';
 import { TPipe } from '../../core/i18n/i18n.service';
 import { StoreConfig } from '../../core/store/store-config';
 
-/** The store's pages, contact, social links, footer text and, when the plan shows it, "Powered by Loom21". */
+/** The store's pages (a gallery store's legal ones only: its content pages are in the header), contact, social links, footer text and, when the plan shows it, "Powered by Loom21". */
 @Component({
   selector: 'app-footer',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -12,11 +13,11 @@ import { StoreConfig } from '../../core/store/store-config';
     @let store = config.store();
     <footer class="footer">
       <div class="container footer__inner">
-        @if (config.pages().length) {
+        @if (footerPages().length) {
           <nav [attr.aria-label]="'footer.pages' | t">
             <h2 class="footer__title">{{ 'footer.pages' | t }}</h2>
             <ul>
-              @for (p of config.pages(); track p.type) {
+              @for (p of footerPages(); track p.type) {
                 <li>
                   <a [routerLink]="['/pages', p.type]">{{ p.title }}</a>
                 </li>
@@ -58,6 +59,7 @@ import { StoreConfig } from '../../core/store/store-config';
 })
 export class FooterComponent {
   readonly config = inject(StoreConfig);
+  readonly footerPages = computed(() => (this.config.gallery() ? pagesIn(this.config.pages(), 'legal') : this.config.pages()));
 
   /** The social links with a readable name: the site's, without www. (instagram.com, x.com…). */
   readonly social = computed(() =>

@@ -1,39 +1,69 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { ProductSummary } from '../core/api/types';
+import { TPipe } from '../core/i18n/i18n.service';
+import { StoreConfig } from '../core/store/store-config';
 import { AvailabilityBadgeComponent } from './availability-badge.component';
 import { PriceComponent } from './price.component';
 
-/** A product in a grid: photo, name, price, availability; the whole card links to its page. */
+/**
+ * A product in a grid: photo, name, price, availability; the whole card links to its page. Gallery theme: a 4:5 tile
+ * (the photo never cropped), the name in the display serif, then the price or "Sold".
+ */
 @Component({
   selector: 'app-product-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, PriceComponent, AvailabilityBadgeComponent],
+  imports: [RouterLink, TPipe, PriceComponent, AvailabilityBadgeComponent],
   template: `
     @let p = product();
-    <a class="card" [routerLink]="link()">
-      <div class="card__photo">
-        @if (p.image) {
-          <img
-            [src]="p.image.normal"
-            [alt]="p.name"
-            width="400"
-            height="400"
-            [attr.loading]="eager() ? 'eager' : 'lazy'"
-            [attr.fetchpriority]="eager() ? 'high' : null"
-            decoding="async"
-          />
+    @if (config.gallery()) {
+      <a class="tile" [routerLink]="link()" data-testid="tile">
+        <div class="tile__photo">
+          @if (p.image) {
+            <img
+              [src]="p.image.normal"
+              [alt]="p.name"
+              width="400"
+              height="500"
+              [attr.loading]="eager() ? 'eager' : 'lazy'"
+              [attr.fetchpriority]="eager() ? 'high' : null"
+              decoding="async"
+            />
+          }
+        </div>
+        <span class="tile__name">{{ p.name }}</span>
+        @if (p.availability.status === 'out_of_stock') {
+          <span class="tile__sold" data-testid="sold">{{ 'gallery.sold' | t }}</span>
+        } @else {
+          <app-price class="tile__price" [amount]="p.price" [sats]="p.priceSats" />
         }
-      </div>
-      <span class="card__name">{{ p.name }}</span>
-      <app-price [amount]="p.price" [sats]="p.priceSats" />
-      @if (p.availability.status === 'out_of_stock' || p.availability.status === 'low_stock') {
-        <app-availability [availability]="p.availability" />
-      }
-    </a>
+      </a>
+    } @else {
+      <a class="card" [routerLink]="link()">
+        <div class="card__photo">
+          @if (p.image) {
+            <img
+              [src]="p.image.normal"
+              [alt]="p.name"
+              width="400"
+              height="400"
+              [attr.loading]="eager() ? 'eager' : 'lazy'"
+              [attr.fetchpriority]="eager() ? 'high' : null"
+              decoding="async"
+            />
+          }
+        </div>
+        <span class="card__name">{{ p.name }}</span>
+        <app-price [amount]="p.price" [sats]="p.priceSats" />
+        @if (p.availability.status === 'out_of_stock' || p.availability.status === 'low_stock') {
+          <app-availability [availability]="p.availability" />
+        }
+      </a>
+    }
   `,
 })
 export class ProductCardComponent {
+  readonly config = inject(StoreConfig);
   readonly product = input.required<ProductSummary>();
   /** The first cards on a page load at once (they are the largest paint). */
   readonly eager = input(false);

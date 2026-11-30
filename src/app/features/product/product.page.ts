@@ -1,11 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { catchError, map, of, startWith, switchMap, tap } from 'rxjs';
-import { StorefrontApi } from '../../core/api/storefront-api';
-import type { Product } from '../../core/api/types';
+import { Observable, catchError, forkJoin, map, of, startWith, switchMap, tap } from 'rxjs';
+import { ProductQuery, StorefrontApi } from '../../core/api/storefront-api';
+import type { Product, ProductSummary } from '../../core/api/types';
 import { CartStore } from '../../core/cart/cart.store';
 import { clampQuantity } from '../../core/format';
+import { ARTWORK_FIELDS, artworkFields } from '../../core/gallery';
 import { responseStatus } from '../../core/http-status';
 import { I18n, TPipe } from '../../core/i18n/i18n.service';
 import { SeoService } from '../../core/seo/seo.service';
@@ -13,140 +14,301 @@ import { StoreConfig } from '../../core/store/store-config';
 import { AvailabilityBadgeComponent } from '../../shared/availability-badge.component';
 import { MarkdownPipe } from '../../shared/markdown.pipe';
 import { PriceComponent } from '../../shared/price.component';
+import { ProductCardComponent } from '../../shared/product-card.component';
 import { NotFoundPage } from '../not-found/not-found.page';
 
 type State = { kind: 'loading' } | { kind: 'missing' } | { kind: 'ready'; product: Product };
 
+interface Related {
+  prints: ProductSummary[];
+  original: ProductSummary | null;
+  more: ProductSummary[];
+}
+const NO_RELATED: Related = { prints: [], original: null, more: [] };
+
 /**
  * /p/:slug: the product page, rendered on the server with its JSON-LD. An unpublished or unknown product is a 404.
  * Availability here is as of the render (up to the page cache's 30 seconds); the cart's quote is always fresh.
+ * Gallery theme: thumbnails in a strip beside the photo, size and year, "Sold" instead of the buy box, and three lists
+ * loaded after the product (still on the server): its prints (original_code), the original of a print (code), and
+ * more from its collection.
  */
 @Component({
   selector: 'app-product-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, TPipe, PriceComponent, AvailabilityBadgeComponent, MarkdownPipe, NotFoundPage],
+  imports: [RouterLink, TPipe, PriceComponent, AvailabilityBadgeComponent, MarkdownPipe, ProductCardComponent, NotFoundPage],
   template: `
     @let s = state();
     @switch (s.kind) {
       @case ('ready') {
         @let p = s.product;
-        <article class="container section product">
-          <nav class="crumbs" aria-label="breadcrumb">
-            <a routerLink="/">{{ 'nav.home' | t }}</a>
-            @if (p.category && p.categorySlug) {
-              / <a [routerLink]="['/c', p.categorySlug]">{{ p.category }}</a>
-            }
-          </nav>
-          <div class="product__layout">
-            <div class="gallery">
-              @if (p.images.length) {
-                @let image = p.images[photo() < p.images.length ? photo() : 0];
-                <img class="gallery__main" [src]="image.large" [alt]="p.name" width="800" height="800" fetchpriority="high" />
-                @if (p.images.length > 1) {
-                  <div class="gallery__thumbs">
-                    @for (img of p.images; track img.thumb; let i = $index) {
-                      <button
-                        type="button"
-                        class="gallery__thumb"
-                        [class.is-active]="i === photo()"
-                        (click)="photo.set(i)"
-                        [attr.aria-label]="'product.photo' | t: { n: i + 1, total: p.images.length }"
-                      >
-                        <img [src]="img.thumb" alt="" width="80" height="80" loading="lazy" />
-                      </button>
+        @if (gallery()) {
+          @let art = artwork();
+          @let sold = p.availability.status === 'out_of_stock';
+          <article class="container section gproduct" data-testid="gallery-product">
+            <div class="gproduct__layout">
+              <div class="ggallery" [class.ggallery--strip]="p.images.length > 1">
+                @if (p.images.length) {
+                  @let image = p.images[photo() < p.images.length ? photo() : 0];
+                  <img class="ggallery__main" [src]="image.large" [alt]="p.name" width="800" height="1000" fetchpriority="high" />
+                  @if (p.images.length > 1) {
+                    <div class="ggallery__thumbs">
+                      @for (img of p.images; track img.thumb; let i = $index) {
+                        <button
+                          type="button"
+                          class="ggallery__thumb"
+                          [class.is-active]="i === photo()"
+                          (click)="photo.set(i)"
+                          [attr.aria-label]="'product.photo' | t: { n: i + 1, total: p.images.length }"
+                        >
+                          <img [src]="img.thumb" alt="" width="80" height="100" loading="lazy" />
+                        </button>
+                      }
+                    </div>
+                  }
+                } @else {
+                  <div class="ggallery__main"></div>
+                }
+              </div>
+
+              <div class="gbuy">
+                <h1 class="display gbuy__title">{{ p.name }}</h1>
+                @if (sold) {
+                  <p class="gbuy__sold" data-testid="sold">{{ 'gallery.sold' | t }}</p>
+                } @else {
+                  <app-price [amount]="p.price" [sats]="p.priceSats" [showVat]="true" class="gbuy__price" />
+                }
+                @if (art.size || art.year) {
+                  <p class="gbuy__meta" data-testid="artwork-meta">
+                    @if (art.size) {
+                      <span>{{ 'gallery.size' | t: { size: art.size } }}</span>
                     }
+                    @if (art.size && art.year) {
+                      <span aria-hidden="true"> · </span>
+                    }
+                    @if (art.year) {
+                      <span>{{ art.year }}</span>
+                    }
+                  </p>
+                }
+                @if (related().original; as original) {
+                  <p class="gbuy__printof" data-testid="print-of">
+                    <a [routerLink]="['/p', original.slug ?? original.id]">{{ 'gallery.printOf' | t: { name: original.name } }}</a>
+                  </p>
+                }
+
+                @if (!sold) {
+                  @if (!config.canOrder()) {
+                    <p class="notice" data-testid="checkout-unavailable">{{ 'store.checkoutUnavailable' | t }}</p>
+                  }
+                  <div class="buy__row">
+                    @if (p.availability.maxQuantity > 1) {
+                      <div class="stepper" role="group" [attr.aria-label]="'product.quantity' | t">
+                        <button
+                          type="button"
+                          (click)="setQuantity(quantity() - 1)"
+                          [disabled]="quantity() <= 1"
+                          [attr.aria-label]="'product.less' | t"
+                        >
+                          −
+                        </button>
+                        <input
+                          type="number"
+                          inputmode="numeric"
+                          min="1"
+                          [max]="max()"
+                          [value]="quantity()"
+                          (change)="setQuantity($any($event.target).value)"
+                          [attr.aria-label]="'product.quantity' | t"
+                        />
+                        <button
+                          type="button"
+                          (click)="setQuantity(quantity() + 1)"
+                          [disabled]="quantity() >= max()"
+                          [attr.aria-label]="'product.more' | t"
+                        >
+                          +
+                        </button>
+                      </div>
+                    }
+                    <button type="button" class="button button--primary" (click)="add(p)" [disabled]="!canAdd()" data-testid="add-to-cart">
+                      {{ 'product.addToCart' | t }}
+                    </button>
+                  </div>
+                  @if (added()) {
+                    <p class="added" role="status">
+                      {{ 'product.added' | t }} · <a routerLink="/cart">{{ 'product.viewCart' | t }}</a>
+                    </p>
+                  }
+                }
+
+                @if (p.publicDescription) {
+                  <div class="prose gbuy__text" [innerHTML]="p.publicDescription | markdown" data-testid="description"></div>
+                }
+
+                @if (art.rest.length || p.brand || p.model || p.code) {
+                  <dl class="details gbuy__details">
+                    @if (p.brand) {
+                      <dt>{{ 'product.brand' | t }}</dt>
+                      <dd>{{ p.brand }}</dd>
+                    }
+                    @if (p.model) {
+                      <dt>{{ 'product.model' | t }}</dt>
+                      <dd>{{ p.model }}</dd>
+                    }
+                    @for (f of art.rest; track f.name) {
+                      <dt>{{ f.label }}</dt>
+                      <dd>{{ fieldValue(f.value) }}</dd>
+                    }
+                    @if (p.code) {
+                      <dt>{{ 'product.code' | t }}</dt>
+                      <dd>{{ p.code }}</dd>
+                    }
+                  </dl>
+                }
+              </div>
+            </div>
+
+            @if (related().prints.length) {
+              <section class="gsection" data-testid="prints">
+                <h2 class="gsection__title">{{ 'gallery.prints' | t }}</h2>
+                <div class="ggrid">
+                  @for (item of related().prints; track item.id) {
+                    <app-product-card [product]="item" />
+                  }
+                </div>
+              </section>
+            }
+            @if (related().more.length) {
+              <section class="gsection" data-testid="more">
+                <h2 class="gsection__title">{{ 'gallery.more' | t }}</h2>
+                <div class="ggrid">
+                  @for (item of related().more; track item.id) {
+                    <app-product-card [product]="item" />
+                  }
+                </div>
+              </section>
+            }
+          </article>
+        } @else {
+          <article class="container section product">
+            <nav class="crumbs" aria-label="breadcrumb">
+              <a routerLink="/">{{ 'nav.home' | t }}</a>
+              @if (p.category && p.categorySlug) {
+                / <a [routerLink]="['/c', p.categorySlug]">{{ p.category }}</a>
+              }
+            </nav>
+            <div class="product__layout">
+              <div class="gallery">
+                @if (p.images.length) {
+                  @let image = p.images[photo() < p.images.length ? photo() : 0];
+                  <img class="gallery__main" [src]="image.large" [alt]="p.name" width="800" height="800" fetchpriority="high" />
+                  @if (p.images.length > 1) {
+                    <div class="gallery__thumbs">
+                      @for (img of p.images; track img.thumb; let i = $index) {
+                        <button
+                          type="button"
+                          class="gallery__thumb"
+                          [class.is-active]="i === photo()"
+                          (click)="photo.set(i)"
+                          [attr.aria-label]="'product.photo' | t: { n: i + 1, total: p.images.length }"
+                        >
+                          <img [src]="img.thumb" alt="" width="80" height="80" loading="lazy" />
+                        </button>
+                      }
+                    </div>
+                  }
+                } @else {
+                  <div class="gallery__main gallery__empty"></div>
+                }
+              </div>
+
+              <div class="buy">
+                <h1>{{ p.name }}</h1>
+                <app-price [amount]="p.price" [sats]="p.priceSats" [showVat]="true" class="buy__price" />
+                <app-availability [availability]="p.availability" />
+
+                @if (p.priceTiers.length) {
+                  <div class="tiers">
+                    <strong>{{ 'product.tiers' | t }}</strong>
+                    <ul>
+                      @for (tier of p.priceTiers; track tier.minQuantity) {
+                        <li>{{ 'product.tier' | t: { n: tier.minQuantity, price: config.price(tier.unitPrice, null) } }}</li>
+                      }
+                    </ul>
                   </div>
                 }
-              } @else {
-                <div class="gallery__main gallery__empty"></div>
-              }
-            </div>
 
-            <div class="buy">
-              <h1>{{ p.name }}</h1>
-              <app-price [amount]="p.price" [sats]="p.priceSats" [showVat]="true" class="buy__price" />
-              <app-availability [availability]="p.availability" />
+                @if (!config.canOrder()) {
+                  <p class="notice" data-testid="checkout-unavailable">{{ 'store.checkoutUnavailable' | t }}</p>
+                }
+                <div class="buy__row">
+                  <div class="stepper" role="group" [attr.aria-label]="'product.quantity' | t">
+                    <button
+                      type="button"
+                      (click)="setQuantity(quantity() - 1)"
+                      [disabled]="quantity() <= 1"
+                      [attr.aria-label]="'product.less' | t"
+                    >
+                      −
+                    </button>
+                    <input
+                      type="number"
+                      inputmode="numeric"
+                      min="1"
+                      [max]="max()"
+                      [value]="quantity()"
+                      (change)="setQuantity($any($event.target).value)"
+                      [attr.aria-label]="'product.quantity' | t"
+                    />
+                    <button
+                      type="button"
+                      (click)="setQuantity(quantity() + 1)"
+                      [disabled]="quantity() >= max()"
+                      [attr.aria-label]="'product.more' | t"
+                    >
+                      +
+                    </button>
+                  </div>
+                  <button type="button" class="button button--primary" (click)="add(p)" [disabled]="!canAdd()" data-testid="add-to-cart">
+                    {{ 'product.addToCart' | t }}
+                  </button>
+                </div>
+                @if (added()) {
+                  <p class="added" role="status">
+                    {{ 'product.added' | t }} · <a routerLink="/cart">{{ 'product.viewCart' | t }}</a>
+                  </p>
+                }
 
-              @if (p.priceTiers.length) {
-                <div class="tiers">
-                  <strong>{{ 'product.tiers' | t }}</strong>
-                  <ul>
-                    @for (tier of p.priceTiers; track tier.minQuantity) {
-                      <li>{{ 'product.tier' | t: { n: tier.minQuantity, price: config.price(tier.unitPrice, null) } }}</li>
+                @if (p.publicDescription) {
+                  <div class="prose" [innerHTML]="p.publicDescription | markdown" data-testid="description"></div>
+                }
+
+                @if (p.customFields.length || p.brand || p.model || p.code) {
+                  <h2 class="section__title">{{ 'product.details' | t }}</h2>
+                  <dl class="details">
+                    @if (p.brand) {
+                      <dt>{{ 'product.brand' | t }}</dt>
+                      <dd>{{ p.brand }}</dd>
                     }
-                  </ul>
-                </div>
-              }
-
-              @if (!config.canOrder()) {
-                <p class="notice" data-testid="checkout-unavailable">{{ 'store.checkoutUnavailable' | t }}</p>
-              }
-              <div class="buy__row">
-                <div class="stepper" role="group" [attr.aria-label]="'product.quantity' | t">
-                  <button
-                    type="button"
-                    (click)="setQuantity(quantity() - 1)"
-                    [disabled]="quantity() <= 1"
-                    [attr.aria-label]="'product.less' | t"
-                  >
-                    −
-                  </button>
-                  <input
-                    type="number"
-                    inputmode="numeric"
-                    min="1"
-                    [max]="max()"
-                    [value]="quantity()"
-                    (change)="setQuantity($any($event.target).value)"
-                    [attr.aria-label]="'product.quantity' | t"
-                  />
-                  <button
-                    type="button"
-                    (click)="setQuantity(quantity() + 1)"
-                    [disabled]="quantity() >= max()"
-                    [attr.aria-label]="'product.more' | t"
-                  >
-                    +
-                  </button>
-                </div>
-                <button type="button" class="button button--primary" (click)="add(p)" [disabled]="!canAdd()" data-testid="add-to-cart">
-                  {{ 'product.addToCart' | t }}
-                </button>
+                    @if (p.model) {
+                      <dt>{{ 'product.model' | t }}</dt>
+                      <dd>{{ p.model }}</dd>
+                    }
+                    @for (f of p.customFields; track f.name) {
+                      <dt>{{ f.label }}</dt>
+                      <dd>{{ fieldValue(f.value) }}</dd>
+                    }
+                    @if (p.code) {
+                      <dt>{{ 'product.code' | t }}</dt>
+                      <dd>{{ p.code }}</dd>
+                    }
+                  </dl>
+                }
               </div>
-              @if (added()) {
-                <p class="added" role="status">
-                  {{ 'product.added' | t }} · <a routerLink="/cart">{{ 'product.viewCart' | t }}</a>
-                </p>
-              }
-
-              @if (p.publicDescription) {
-                <div class="prose" [innerHTML]="p.publicDescription | markdown" data-testid="description"></div>
-              }
-
-              @if (p.customFields.length || p.brand || p.model || p.code) {
-                <h2 class="section__title">{{ 'product.details' | t }}</h2>
-                <dl class="details">
-                  @if (p.brand) {
-                    <dt>{{ 'product.brand' | t }}</dt>
-                    <dd>{{ p.brand }}</dd>
-                  }
-                  @if (p.model) {
-                    <dt>{{ 'product.model' | t }}</dt>
-                    <dd>{{ p.model }}</dd>
-                  }
-                  @for (f of p.customFields; track f.name) {
-                    <dt>{{ f.label }}</dt>
-                    <dd>{{ fieldValue(f.value) }}</dd>
-                  }
-                  @if (p.code) {
-                    <dt>{{ 'product.code' | t }}</dt>
-                    <dd>{{ p.code }}</dd>
-                  }
-                </dl>
-              }
             </div>
-          </div>
-        </article>
+          </article>
+        }
       }
       @case ('missing') {
         <app-not-found-page />
@@ -193,6 +355,32 @@ export class ProductPage {
     const s = this.state();
     return s.kind === 'ready' ? s.product : null;
   });
+
+  readonly gallery = this.config.gallery;
+  readonly artwork = computed(() => artworkFields(this.product()?.customFields ?? []));
+
+  /** Gallery stores only; default stores make no extra calls. */
+  readonly related = toSignal(
+    toObservable(this.product).pipe(
+      switchMap(p => (p && this.gallery() ? this.loadRelated(p).pipe(startWith(NO_RELATED)) : of(NO_RELATED))),
+    ),
+    { initialValue: NO_RELATED },
+  );
+
+  private loadRelated(p: Product): Observable<Related> {
+    const others = (items: ProductSummary[]) => items.filter(i => i.id !== p.id);
+    const list = (query: ProductQuery) =>
+      this.api.products(query).pipe(
+        map(page => others(page.items)),
+        catchError(() => of([] as ProductSummary[])),
+      );
+    const originalCode = artworkFields(p.customFields).originalCode;
+    return forkJoin({
+      prints: p.code ? list({ field: `${ARTWORK_FIELDS.originalCode}:${p.code}`, pageSize: 12 }) : of([]),
+      original: originalCode ? list({ code: originalCode, pageSize: 1 }).pipe(map(items => items[0] ?? null)) : of(null),
+      more: p.categorySlug ? list({ category: p.categorySlug, soldLast: true, pageSize: 7 }).pipe(map(items => items.slice(0, 6))) : of([]),
+    });
+  }
 
   /** What this line may still take: the per-line maximum less what the cart already has. */
   readonly max = computed(() => {

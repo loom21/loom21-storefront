@@ -103,9 +103,10 @@ npm run api:types
 ## Fork it, theme it
 
 - **Colours and spacing:** the tokens at the top of `src/styles.scss`. The merchant's accent colour (Storefronts → Look & SEO) overrides `--accent`.
+- **Themes:** the store's theme (Look & SEO, `theme` in `GET /store`) is set as `data-theme` on `<html>` while the server renders, so the first paint is right. `default` uses system fonts. `gallery`, for artists, has its tokens and rules at the end of `src/styles.scss`, under `[data-theme='gallery']`: a paper ground, 4:5 tiles that never crop the work, sold work last and marked "Sold", a hero photo and tagline, and Cormorant Garamond and Inter, self-hosted in `public/fonts/` (latin and cyrillic, OFL licences included). Only gallery rules use those fonts, so a default store loads none. The few templates that differ check `StoreConfig.gallery()`.
 - **Texts:** `src/app/core/i18n/en.json` and `bg.json`. A new language is a new file with the same keys, and its code in `I18n`.
 - **Pages:** `src/app/features/`. Each fetches what it needs from `StorefrontApi`.
-- Keep the rules that protect the merchant and the shopper: never put the server secret in browser code (`Tenant` must stay public), never trust a price from the cart, and render the merchant's Markdown only through `MarkdownPipe` (raw HTML is escaped, and Angular's sanitiser removes the rest).
+- Keep the rules that protect the merchant and the shopper: never put the server secret in browser code (`Tenant` must stay public), never trust a price from the cart, and render the merchant's Markdown only through `MarkdownPipe` (raw HTML is escaped, images load only from `https:` or a relative address on the store, and Angular's sanitiser removes the rest).
 
 ## Installing
 

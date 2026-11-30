@@ -1,10 +1,13 @@
 // A fake Loom21 Storefront API (/storefront/v1) for local runs and the Playwright tests: a small bee shop, prices
-// before VAT, a checkout that is paid when the test says so. Not the real thing: the real API's rules live in loom21.
+// before VAT, a checkout that is paid when the test says so; and an artist's store in the gallery theme (key
+// l21_pk_live_gallery) whose photos the mock serves itself (/img/…), so its pages load nothing from anywhere else.
+// Not the real thing: the real API's rules live in loom21.
 //   node e2e/mock-api.mjs            → http://localhost:5179/storefront/v1
 // Test controls (not part of the real API):
 //   GET  /__test/log       every API request seen, with the headers that matter
 //   POST /__test/reset     forget requests, checkouts and overrides
 //   POST /__test/config    { storeDisabled, checkoutAvailable, language, bitcoinOnly, hidePrices, stock: { [id]: n },
+//                            theme (the bee shop's; the artist's store is always "gallery"),
 //                            paymentSeconds (how long a payment lives, 600 when not set),
 //                            failPayments (that many POST …/payments answer 502 payment_provider_error) }
 //   POST /__test/pay       pays every open checkout
@@ -18,6 +21,8 @@ const PORT = Number(process.env.MOCK_API_PORT || 5179);
 const KEY = process.env.MOCK_API_KEY || 'l21_pk_live_test';
 // A second store on the same API, in Bulgarian (the tests run a second store server with it).
 const BG_KEY = 'l21_pk_live_bg';
+// An artist's store in the gallery theme: originals (stock 0 = sold), a print linked to its original by original_code.
+const GALLERY_KEY = 'l21_pk_live_gallery';
 const SECRET = process.env.MOCK_API_SECRET || 'l21_ss_test';
 // The platform's host secret (hosted mode): the host lookup needs it, and the API takes it as any store's server secret.
 const HOST_SECRET = 'host-secret-test';
@@ -26,6 +31,7 @@ const HOSTS = {
   'bees.localhost': { storefrontId: 1, publishableKey: KEY, language: 'en', isEnabled: true },
   'pchelin.localhost': { storefrontId: 2, publishableKey: BG_KEY, language: 'bg', isEnabled: true },
   'closed.localhost': { storefrontId: 3, publishableKey: KEY, language: 'en', isEnabled: false },
+  'rosha.localhost': { storefrontId: 4, publishableKey: GALLERY_KEY, language: 'en', isEnabled: true },
   // Looked up by one test only, so the store server hasn't cached it.
   'fresh.localhost': { storefrontId: 1, publishableKey: KEY, language: 'en', isEnabled: true },
 };
@@ -127,14 +133,108 @@ const baseProducts = [
 ];
 
 const pages = [
-  { type: 'about', title: 'About us', bodyMarkdown: '# About us\n\nBees since 1990.', updatedAt: now },
+  { type: 'about', group: 'content', title: 'About us', bodyMarkdown: '# About us\n\nBees since 1990.', updatedAt: now },
   {
     type: 'terms',
+    group: 'legal',
     title: 'Terms and conditions',
     bodyMarkdown: '# Terms\n\n1. You may withdraw within **14 days**.\n\n[evil](javascript:alert(1))',
     updatedAt: now,
   },
 ];
+
+// The artist's store. Photos are SVGs from this mock (/img/{seed}/{width}/{height}.svg), portrait like her frames.
+const MOCK_ORIGIN = `http://localhost:${PORT}`;
+const art = (name, w = 4, h = 5) => ({
+  thumb: `${MOCK_ORIGIN}/img/${name}/${w * 40}/${h * 40}.svg`,
+  normal: `${MOCK_ORIGIN}/img/${name}/${w * 100}/${h * 100}.svg`,
+  large: `${MOCK_ORIGIN}/img/${name}/${w * 300}/${h * 300}.svg`,
+});
+const galleryCategories = [
+  { id: '33333333-3333-3333-3333-333333333331', slug: 'pressed-flowers', name: 'Pressed flowers', pictureUrl: null, updatedAt: now },
+  { id: '33333333-3333-3333-3333-333333333332', slug: 'cyanotypes', name: 'Cyanotypes', pictureUrl: null, updatedAt: now },
+  { id: '33333333-3333-3333-3333-333333333333', slug: 'prints', name: 'Prints & cards', pictureUrl: null, updatedAt: now },
+];
+const artwork = (id, slug, name, category, code, stock, created, fields, images = 1, description = null) => ({
+  id,
+  slug,
+  name,
+  categoryId: category.id,
+  category: category.name,
+  categorySlug: category.slug,
+  brand: null,
+  model: null,
+  measure: 'pc',
+  isService: false,
+  price: { 'RH-': 120, 'P-0': 25 }[code.slice(0, 3)] ?? 60,
+  code,
+  publicDescription: description,
+  stock,
+  created,
+  customFields: fields,
+  priceTiers: [],
+  images,
+  art: true,
+});
+const size = v => ({ name: 'size_cm', label: 'Size', value: v });
+const year = v => ({ name: 'year', label: 'Year', value: v });
+const [flowers, cyanotypes, prints] = galleryCategories;
+const galleryProducts = [
+  artwork(205, 'papaver-rhoeas', 'Papaver rhoeas', flowers, 'RH-040', 0, 11, [size('21×30'), year(2025)]),
+  artwork(
+    200,
+    'helleborus',
+    'Helleborus',
+    flowers,
+    'RH-013',
+    0,
+    10,
+    [size('30×40'), year(2025)],
+    2,
+    'Hellebores from the garden, pressed on **handmade paper**.',
+  ),
+  artwork(203, 'helleborus-print', 'Helleborus, print', prints, 'P-013', 8, 9, [
+    size('21×30'),
+    { name: 'original_code', label: 'Original', value: 'RH-013' },
+  ]),
+  artwork(201, 'pulsatilla-vulgaris', 'Pulsatilla vulgaris', flowers, 'RH-020', 1, 8, [size('21×30'), year(2026)], 3),
+  artwork(204, 'octopus', 'Octopus', cyanotypes, 'RH-102', 1, 7, [size('20×25'), year(2026)]),
+  artwork(202, 'eschscholzia-californica', 'Eschscholzia californica', flowers, 'RH-031', 1, 6, [year(2026)]),
+];
+// The fields a store shows publicly; GET /products?field= on any other answers 422, like the real API.
+const GALLERY_PUBLIC_FIELDS = ['size_cm', 'year', 'original_code'];
+const galleryPages = [
+  {
+    type: 'about',
+    group: 'content',
+    title: 'About',
+    bodyMarkdown: `# About\n\nFlowers from my own garden.\n\n![The garden](${MOCK_ORIGIN}/img/garden/8/5.svg)`,
+    updatedAt: now,
+  },
+  { type: 'contact', group: 'content', title: 'Contact', bodyMarkdown: '# Contact\n\nWrite to me.', updatedAt: now },
+  { type: 'terms', group: 'legal', title: 'Terms', bodyMarkdown: '# Terms\n\nOriginals are one of a kind.', updatedAt: now },
+];
+
+/** The current request's store: the artist's for the gallery key, the bee shop for the others. */
+const isGallery = () => state.key === GALLERY_KEY;
+const catalog = () =>
+  isGallery()
+    ? { categories: galleryCategories, products: galleryProducts, pages: galleryPages, publicFields: GALLERY_PUBLIC_FIELDS }
+    : { categories, products: baseProducts, pages, publicFields: ['material'] };
+const allProducts = [...baseProducts, ...galleryProducts];
+
+/** A flat colour per seed with its name on it: enough to see which photo is which. */
+function svg(seed, width, height) {
+  let hash = 0;
+  for (const c of seed) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
+  const hue = hash % 360;
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
+    `<rect width="100%" height="100%" fill="hsl(${hue} 35% 72%)"/>` +
+    `<rect x="10%" y="10%" width="80%" height="80%" fill="none" stroke="hsl(${hue} 40% 35%)" stroke-width="${Math.max(2, width / 100)}"/>` +
+    `</svg>`
+  );
+}
 
 const shippingMethods = [
   { id: 1, name: 'Pickup', price: 0, requiresAddress: false },
@@ -162,6 +262,8 @@ function availability(p) {
   if (p.isService) return { status: 'in_stock', quantity: null, maxQuantity: MAX_LINE };
   const s = stockOf(p);
   if (s <= 0) return { status: 'out_of_stock', quantity: null, maxQuantity: 0 };
+  // The artist's store shows stock as "hidden": available or sold, never a count.
+  if (p.art) return { status: 'available', quantity: null, maxQuantity: Math.min(s, MAX_LINE) };
   return { status: s <= 2 ? 'low_stock' : 'in_stock', quantity: null, maxQuantity: Math.min(s, MAX_LINE) };
 }
 
@@ -182,7 +284,7 @@ function summary(p) {
     price: p.price,
     priceSats: state.config.hidePrices ? null : sats(p.price),
     currency: 'EUR',
-    image: p.images ? image(p.slug) : null,
+    image: p.images ? (p.art ? art(p.slug) : image(p.slug)) : null,
     availability: availability(p),
     updatedAt: now,
   };
@@ -194,7 +296,7 @@ function full(p) {
     category: p.category,
     model: p.model,
     priceTiers: p.priceTiers,
-    images: Array.from({ length: p.images }, (_, i) => image(`${p.slug}-${i}`)),
+    images: Array.from({ length: p.images }, (_, i) => (p.art ? art(i ? `${p.slug}-${i}` : p.slug) : image(`${p.slug}-${i}`))),
     customFields: p.customFields,
     code: p.code,
     publicDescription: p.publicDescription,
@@ -204,6 +306,31 @@ function full(p) {
 
 function store() {
   const c = state.config;
+  if (isGallery())
+    return {
+      name: 'Rosha',
+      logoUrl: null,
+      supportEmail: 'studio@rosha.example',
+      currency: 'EUR',
+      paymentMethods: ['lightning', 'onchain', 'card'],
+      shippingMethods,
+      bitcoin: { hidePrices: false, bitcoinOnly: false },
+      vat: { charged: false, rate: 0 },
+      stockDisplay: 'hidden',
+      checkoutAvailable: c.checkoutAvailable,
+      showPoweredBy: true,
+      language: 'en',
+      seoTitle: 'Rosha: pressed flowers and cyanotypes',
+      seoDescription: 'Pressed flowers, cyanotypes and glass, made in Sofia.',
+      accentColor: '#24456e',
+      socialLinks: [],
+      footerText: null,
+      theme: 'gallery',
+      heroImage: art('hero', 16, 9),
+      tagline: 'Pressed flowers from my own garden\nCyanotypes and glass\nMade slowly in Sofia',
+      forms: { contact: false, commission: false },
+      journal: false,
+    };
   return {
     name: 'Bee shop',
     logoUrl: null,
@@ -222,6 +349,11 @@ function store() {
     accentColor: '#c47f00',
     socialLinks: ['https://instagram.com/bees'],
     footerText: 'Bee shop Ltd, Sofia',
+    theme: c.theme ?? 'default',
+    heroImage: null,
+    tagline: null,
+    forms: { contact: false, commission: false },
+    journal: false,
   };
 }
 
@@ -229,7 +361,7 @@ function quote(items, shippingMethodId) {
   const lines = [];
   const warnings = [];
   for (const item of items) {
-    const p = baseProducts.find(x => x.id === item.productId);
+    const p = catalog().products.find(x => x.id === item.productId);
     if (!p) {
       warnings.push({ code: 'product_unavailable', productId: item.productId, message: 'Not available.' });
       continue;
@@ -365,6 +497,12 @@ const server = createServer(async (req, res) => {
     return found ? send(res, 200, found) : send(res, 404, {});
   }
 
+  let img;
+  if (req.method === 'GET' && (img = path.match(/^\/img\/([\w-]+)\/(\d{1,4})\/(\d{1,4})\.svg$/))) {
+    res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=86400' });
+    return res.end(svg(img[1], Number(img[2]), Number(img[3])));
+  }
+
   if (!path.startsWith(BASE)) return send(res, 404, { error: 'not the storefront API' });
   const route = path.slice(BASE.length) || '/';
   state.log.push({
@@ -377,35 +515,38 @@ const server = createServer(async (req, res) => {
   });
 
   const key = req.headers['loom21-publishable-key'];
-  if ((key !== KEY && key !== BG_KEY) || state.config.storeDisabled) return problem(res, 401, 'invalid_key');
+  if ((key !== KEY && key !== BG_KEY && key !== GALLERY_KEY) || state.config.storeDisabled) return problem(res, 401, 'invalid_key');
+  state.key = key;
   state.language = key === BG_KEY ? 'bg' : state.config.language;
   const serverSecret = req.headers['loom21-server-secret'];
   if (serverSecret && serverSecret !== SECRET && serverSecret !== HOST_SECRET) return problem(res, 401, 'invalid_server_secret');
 
   let m;
   if (req.method === 'GET' && route === '/store') return send(res, 200, store());
-  if (req.method === 'GET' && route === '/categories') return send(res, 200, categories);
+  if (req.method === 'GET' && route === '/categories') return send(res, 200, catalog().categories);
   if (req.method === 'GET' && route === '/pages')
     return send(
       res,
       200,
-      pages.map(({ type, title, updatedAt }) => ({ type, title, updatedAt })),
+      catalog().pages.map(({ type, group, title, updatedAt }) => ({ type, group, title, updatedAt })),
     );
   if (req.method === 'GET' && (m = route.match(/^\/pages\/([^/]+)$/))) {
-    const page = pages.find(p => p.type === decodeURIComponent(m[1]));
+    const page = catalog().pages.find(p => p.type === decodeURIComponent(m[1]));
     return page ? send(res, 200, page) : problem(res, 404, 'not_found');
   }
   if (req.method === 'GET' && route === '/sitemap')
     return send(res, 200, {
-      categories: categories.map(c => ({ slug: c.slug, updatedAt: now })),
-      products: baseProducts.map(p => ({ slug: p.slug, updatedAt: now })),
+      categories: catalog().categories.map(c => ({ slug: c.slug, updatedAt: now })),
+      products: catalog().products.map(p => ({ slug: p.slug, updatedAt: now })),
+      posts: [],
     });
 
   if (req.method === 'GET' && route === '/products') {
-    let list = [...baseProducts];
+    const { products, categories: cats, publicFields } = catalog();
+    let list = [...products];
     const category = url.searchParams.get('category');
     if (category) {
-      const c = categories.find(x => x.slug === category || x.id === category);
+      const c = cats.find(x => x.slug === category || x.id === category);
       list = c ? list.filter(p => p.categoryId === c.id) : [];
     }
     const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
@@ -419,7 +560,21 @@ const server = createServer(async (req, res) => {
       price_asc: (a, b) => a.price - b.price,
       price_desc: (a, b) => b.price - a.price,
     }[sort];
+    const inStock = p => p.isService || stockOf(p) > 0;
+    if (url.searchParams.get('available') === 'true') list = list.filter(inStock);
+    const code = url.searchParams.get('code')?.trim();
+    if (code) list = list.filter(p => p.code === code);
+    const field = url.searchParams.get('field');
+    if (field) {
+      const at = field.indexOf(':');
+      const name = at > 0 ? field.slice(0, at) : '';
+      if (!publicFields.includes(name)) return problem(res, 422, 'validation_failed', { errors: { field: ['not a public field'] } });
+      const value = field.slice(at + 1);
+      list = list.filter(p => p.customFields.some(f => f.name === name && String(f.value) === value));
+    }
+    // soldLast: what's in stock first, each part in the sort's order (a stable sort keeps it).
     list.sort(by);
+    if (url.searchParams.get('soldLast') === 'true') list.sort((a, b) => Number(inStock(b)) - Number(inStock(a)));
     const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
     const pageSize = Math.min(50, Math.max(1, Number(url.searchParams.get('pageSize')) || 20));
     return send(res, 200, {
@@ -431,7 +586,7 @@ const server = createServer(async (req, res) => {
   }
   if (req.method === 'GET' && (m = route.match(/^\/products\/([^/]+)$/))) {
     const key = decodeURIComponent(m[1]);
-    const p = baseProducts.find(x => x.slug === key || String(x.id) === key);
+    const p = catalog().products.find(x => x.slug === key || String(x.id) === key);
     return p ? send(res, 200, full(p)) : problem(res, 404, 'not_found');
   }
 
@@ -451,7 +606,7 @@ const server = createServer(async (req, res) => {
     if (known) return send(res, 201, known);
     const short = [];
     for (const item of b.items) {
-      const p = baseProducts.find(x => x.id === item.productId);
+      const p = allProducts.find(x => x.id === item.productId);
       if (p && !p.isService && stockOf(p) < item.quantity)
         short.push({ productId: p.id, requested: item.quantity, available: Math.max(0, stockOf(p)) });
     }

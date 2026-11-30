@@ -1,6 +1,7 @@
 /*
- * The store's look: system fonts only (no web fonts, no third-party requests), light and dark, and the merchant's accent
- * colour as --accent (set by StoreConfig from GET /store). To theme a fork, change the tokens below.
+ * The store's look: system fonts, light and dark, and the merchant's accent colour as --accent (set by StoreConfig from
+ * GET /store). To theme a fork, change the tokens below. StoreConfig also sets the store's theme as data-theme on
+ * <html>: the gallery theme's rules (at the end) only apply under [data-theme='gallery'].
  */
 :root {
   color-scheme: light dark;
@@ -752,4 +753,470 @@ legend {
 }
 .powered {
   color: var(--muted);
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/*
+ * Gallery theme (data-theme='gallery'): for artists. A paper ground, no cards, borders or shadows, large portrait
+ * tiles that never crop the work, a light display serif for names and statements, a plain sans for the rest.
+ * Fonts are self-hosted in /fonts (latin and cyrillic, OFL: see the licence files there). A browser downloads a font
+ * only when a rule uses it, and only the gallery rules do, so default stores load no fonts at all.
+ */
+$latin:
+  U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191,
+  U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+$cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+
+@mixin face($family, $file, $weight, $style: normal) {
+  @font-face {
+    font-family: $family;
+    src: url('/fonts/#{$file}-latin-#{$weight}-#{$style}.woff2') format('woff2');
+    font-weight: $weight;
+    font-style: $style;
+    font-display: swap;
+    unicode-range: $latin;
+  }
+  @font-face {
+    font-family: $family;
+    src: url('/fonts/#{$file}-cyrillic-#{$weight}-#{$style}.woff2') format('woff2');
+    font-weight: $weight;
+    font-style: $style;
+    font-display: swap;
+    unicode-range: $cyrillic;
+  }
+}
+@include face('Cormorant Garamond', 'cormorant-garamond', 300);
+@include face('Cormorant Garamond', 'cormorant-garamond', 400);
+@include face('Cormorant Garamond', 'cormorant-garamond', 400, italic);
+@include face('Inter', 'inter', 400);
+@include face('Inter', 'inter', 500);
+
+/*
+ * The tokens are set on <html> and again on body. The build inlines each page's critical CSS (beasties), and it keeps
+ * only rules that match an element inside <html>: without `body` here they would be missing from the inlined CSS,
+ * and the page would shift when the full stylesheet arrives. Because body declares --accent again, the merchant's
+ * colour comes from --store-accent (StoreConfig sets it on <html> next to --accent), with Prussian blue as the default.
+ */
+[data-theme='gallery'],
+[data-theme='gallery'] body {
+  --accent: var(--store-accent, #24456e);
+  --accent-text: #f4f1ea;
+  --bg: #f4f1ea;
+  --fg: #22211f;
+  --muted: #6b675f;
+  --surface: #eae5da;
+  --border: #d9d3c6;
+  --radius: 0;
+  --max: 1440px;
+  --pad: clamp(16px, 4vw, 80px);
+  --ggap: clamp(16px, 2.5vw, 40px);
+  --font-display: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  --font-body: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.7;
+  letter-spacing: 0.02em;
+}
+[data-theme='gallery'] body {
+  background: var(--bg);
+  color: var(--fg);
+}
+@media (prefers-color-scheme: dark) {
+  [data-theme='gallery'],
+  [data-theme='gallery'] body {
+    --bg: #14202e;
+    --fg: #f4f1ea;
+    --muted: #a9a59c;
+    --surface: #1c2b3c;
+    --border: #2c3d51;
+  }
+}
+
+[data-theme='gallery'] {
+  .container {
+    padding-left: var(--pad);
+    padding-right: var(--pad);
+  }
+  a {
+    color: var(--fg);
+  }
+  h1,
+  h2,
+  .display {
+    font-family: var(--font-display);
+    font-weight: 300;
+    letter-spacing: 0;
+    line-height: 1.1;
+  }
+  .display {
+    font-size: clamp(40px, 6vw, 80px);
+    margin: 0 0 var(--ggap);
+  }
+  .display--center {
+    text-align: center;
+  }
+  .button {
+    border-radius: 0;
+    letter-spacing: 0.08em;
+  }
+  .button--primary {
+    color: var(--accent-text);
+  }
+  .stepper,
+  .search input,
+  .notice,
+  fieldset,
+  .field input,
+  .field textarea,
+  .field select,
+  .sort select,
+  .checkout__summary,
+  .pay__box {
+    border-radius: 0;
+  }
+  /* Three classes: the price component's own style (.price, weight 600) would win otherwise. */
+  app-price.tile__price .price,
+  app-price.gbuy__price .price {
+    font-weight: 400;
+  }
+  .footer {
+    border-top: none;
+  }
+  .footer__title {
+    font-family: var(--font-body);
+    font-weight: 500;
+    font-size: 0.8rem;
+    letter-spacing: 0.08em;
+  }
+  .prose img {
+    border-radius: 0;
+  }
+
+  /* Header: an accent band, the name or logo centred, collections and content pages under it */
+  .gheader {
+    background: var(--accent);
+    color: var(--accent-text);
+    padding: 20px 0 12px;
+  }
+  .gheader a {
+    color: var(--accent-text);
+    text-decoration: none;
+  }
+  .gheader__top {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 64px;
+  }
+  .gheader__brand img {
+    height: 64px;
+    width: auto;
+  }
+  .gheader__name {
+    font-family: var(--font-display);
+    font-weight: 300;
+    font-size: clamp(28px, 4vw, 44px);
+    line-height: 1.1;
+    text-align: center;
+  }
+  .gheader__tools {
+    position: absolute;
+    right: var(--pad);
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    gap: 4px;
+  }
+  .gheader__icon {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+  }
+  .gheader__count {
+    position: absolute;
+    top: 2px;
+    right: 0;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--accent-text);
+    color: var(--accent);
+    font-size: 0.7rem;
+    line-height: 18px;
+    text-align: center;
+  }
+  .gheader__nav {
+    margin-top: 10px;
+    letter-spacing: 0.08em;
+  }
+  .gheader__nav ul {
+    list-style: none;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px 28px;
+  }
+  .gheader__nav--pages {
+    margin-top: 2px;
+    font-size: 0.9rem;
+  }
+  /* A fixed line height: the rows keep their height when the web fonts replace the fallback (no layout shift). */
+  .gheader__nav a {
+    display: block;
+    padding: 6px 0;
+    line-height: 24px;
+    white-space: nowrap;
+  }
+  .gheader__nav a:hover,
+  .gheader__nav a.is-current {
+    text-decoration: underline;
+    text-underline-offset: 6px;
+  }
+  @media (max-width: 600px) {
+    .gheader__top {
+      justify-content: flex-start;
+      padding-right: 110px;
+    }
+    .gheader__nav ul {
+      justify-content: flex-start;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+    }
+    .gheader__nav li {
+      flex: none;
+    }
+  }
+
+  /* Home */
+  .ghero img {
+    width: 100%;
+    height: 40vh;
+    min-height: 240px;
+    object-fit: cover;
+  }
+  .gintro {
+    padding-top: clamp(32px, 6vw, 80px);
+    padding-bottom: clamp(16px, 3vw, 40px);
+    text-align: center;
+  }
+  .tagline p {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 300;
+    font-size: clamp(28px, 4vw, 48px);
+    line-height: 1.25;
+  }
+  .more--center {
+    text-align: center;
+    margin: 0 auto var(--ggap);
+    letter-spacing: 0.08em;
+  }
+
+  /* Collections bar */
+  .collections ul {
+    list-style: none;
+    margin: 0 0 var(--ggap);
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 8px;
+    letter-spacing: 0.08em;
+  }
+  .collections li + li {
+    border-left: 1px solid var(--border);
+  }
+  .collections a {
+    display: inline-block;
+    padding: 4px 20px;
+    text-decoration: none;
+  }
+  .collections a:hover {
+    text-decoration: underline;
+  }
+  .collections a.is-current {
+    font-weight: 500;
+  }
+
+  /* Grid and tiles: 3 / 2 / 1 columns, portrait 4:5, the photo never cropped */
+  .ggrid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: calc(var(--ggap) * 1.5) var(--ggap);
+  }
+  @media (min-width: 600px) {
+    .ggrid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 1024px) {
+    .ggrid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  .tile {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    text-decoration: none;
+  }
+  .tile__photo {
+    aspect-ratio: 4 / 5;
+    background: var(--surface);
+  }
+  .tile__photo img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .tile__name {
+    margin-top: 8px;
+    font-family: var(--font-display);
+    font-size: clamp(24px, 2vw, 28px);
+    line-height: 1.1;
+  }
+  .tile:hover .tile__name {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+  }
+  .tile__sold,
+  .tile__price {
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+  .gsection {
+    margin-top: calc(var(--ggap) * 2);
+  }
+  .gsection__title {
+    font-size: clamp(28px, 3vw, 40px);
+    text-align: center;
+    margin: 0 0 var(--ggap);
+  }
+
+  /* Category: the Available-only toggle */
+  .toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    text-decoration: none;
+    letter-spacing: 0.08em;
+  }
+  .toggle__box {
+    width: 16px;
+    height: 16px;
+    border: 1px solid var(--fg);
+  }
+  .toggle.is-on .toggle__box {
+    background: var(--fg);
+    box-shadow: inset 0 0 0 3px var(--bg);
+  }
+
+  /* Product: thumbnails in a strip left of the photo from 1024 px, under it below */
+  .gproduct__layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--ggap);
+  }
+  @media (min-width: 1024px) {
+    .gproduct__layout {
+      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+      align-items: start;
+    }
+  }
+  .ggallery__main {
+    width: 100%;
+    aspect-ratio: 4 / 5;
+    max-height: 85vh;
+    object-fit: contain;
+    background: var(--surface);
+  }
+  .ggallery__thumbs {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+    overflow-x: auto;
+  }
+  @media (min-width: 1024px) {
+    .ggallery--strip {
+      display: grid;
+      grid-template-columns: 80px minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+    .ggallery--strip .ggallery__main {
+      grid-column: 2;
+      grid-row: 1;
+    }
+    .ggallery--strip .ggallery__thumbs {
+      grid-column: 1;
+      grid-row: 1;
+      flex-direction: column;
+      margin-top: 0;
+      max-height: 85vh;
+      overflow-y: auto;
+    }
+  }
+  .ggallery__thumb {
+    padding: 0;
+    border: 1px solid transparent;
+    background: var(--surface);
+    cursor: pointer;
+    flex: none;
+  }
+  .ggallery__thumb.is-active {
+    border-color: var(--fg);
+  }
+  .ggallery__thumb img {
+    width: 64px;
+    height: 80px;
+    object-fit: contain;
+  }
+  .gbuy {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .gbuy__title {
+    font-size: clamp(36px, 5vw, 72px);
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .gbuy__price {
+    font-family: var(--font-display);
+    font-size: 1.75rem;
+  }
+  .gbuy__sold,
+  .gbuy__meta {
+    margin: 0;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+  }
+  .gbuy__printof {
+    margin: 0;
+    font-family: var(--font-display);
+    font-style: italic;
+    font-size: 1.35rem;
+  }
+  .gbuy__text {
+    max-width: 60ch;
+  }
+  .gbuy__details {
+    font-size: 0.9rem;
+  }
 }

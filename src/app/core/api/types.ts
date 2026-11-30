@@ -8,7 +8,19 @@ export type PaymentMethodName = 'lightning' | 'onchain' | 'card';
 export type StockStatus = 'in_stock' | 'low_stock' | 'out_of_stock' | 'available';
 export type CheckoutState = 'awaiting_payment' | 'paid' | 'expired' | 'cancelled';
 export type ProductSort = 'newest' | 'name' | 'price_asc' | 'price_desc';
-export type PageType = 'about' | 'terms' | 'privacy' | 'returns' | 'shipping' | 'imprint';
+export type PageType =
+  | 'about'
+  | 'process'
+  | 'commissions'
+  | 'workshops'
+  | 'contact'
+  | 'terms'
+  | 'privacy'
+  | 'returns'
+  | 'shipping'
+  | 'imprint';
+/** Content pages (about, process, commissions, workshops, contact) go in a gallery store's header; legal ones in the footer. */
+export type PageGroup = 'content' | 'legal';
 
 export interface ShippingMethod {
   id: number;
@@ -36,6 +48,15 @@ export interface Store {
   accentColor: string | null;
   socialLinks: string[];
   footerText: string | null;
+  /** 'default' or 'gallery'; anything else, or null, is the default theme. */
+  theme: string | null;
+  heroImage: ProductImage | null;
+  /** Up to 3 lines, one per line break. */
+  tagline: string | null;
+  /** The message forms the store takes (S6; not used yet). */
+  forms: { contact: boolean; commission: boolean };
+  /** The store has at least one published journal post (S7; not used yet). */
+  journal: boolean;
 }
 
 export interface Category {
@@ -124,13 +145,22 @@ export interface SitemapEntry {
   updatedAt: string;
 }
 
+export interface SitemapPost {
+  slug: string;
+  language: string;
+  updatedAt: string;
+}
+
 export interface Sitemap {
   categories: SitemapEntry[];
   products: SitemapEntry[];
+  /** Journal posts (S7; not used yet). */
+  posts: SitemapPost[];
 }
 
 export interface PageSummary {
   type: PageType;
+  group: PageGroup;
   title: string;
   updatedAt: string;
 }

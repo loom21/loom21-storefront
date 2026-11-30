@@ -11,7 +11,10 @@ import { NotFoundPage } from '../not-found/not-found.page';
 
 type State = { kind: 'loading' } | { kind: 'missing' } | { kind: 'ready'; page: Page };
 
-/** /pages/:type: the store's about, terms, privacy, returns, shipping or seller details page, from its Markdown. */
+/**
+ * /pages/:type: a store page from its Markdown: a content page (about, process, commissions, workshops, contact) or a
+ * legal one (terms, privacy, returns, shipping, seller details). Images in it load from https: or the store only.
+ */
 @Component({
   selector: 'app-legal-page',
   changeDetection: ChangeDetectionStrategy.OnPush,

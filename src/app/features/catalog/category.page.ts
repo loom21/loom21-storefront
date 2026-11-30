@@ -2,36 +2,59 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { catchError, combineLatest, map, of, startWith, switchMap, tap } from 'rxjs';
-import { StorefrontApi } from '../../core/api/storefront-api';
+import { ProductQuery, StorefrontApi } from '../../core/api/storefront-api';
 import type { Category, Paged, ProductSort, ProductSummary } from '../../core/api/types';
 import { responseStatus } from '../../core/http-status';
 import { TPipe } from '../../core/i18n/i18n.service';
 import { SeoService } from '../../core/seo/seo.service';
 import { StoreConfig } from '../../core/store/store-config';
+import { CollectionsBarComponent } from '../../shared/collections-bar.component';
 import { NotFoundPage } from '../not-found/not-found.page';
 import { PAGE_SIZE, ProductListComponent, readPage, readSort } from './product-list.component';
 
 type State =
   | { kind: 'loading' }
   | { kind: 'missing' }
-  | { kind: 'ready'; category: Category; products: Paged<ProductSummary>; sort: ProductSort };
+  | { kind: 'ready'; category: Category; products: Paged<ProductSummary>; sort: ProductSort; available: boolean };
 
-/** /c/:slug: one category's products, 24 a page, sorted. An unknown category is a 404. */
+/**
+ * /c/:slug: one category's products, 24 a page, sorted. An unknown category is a 404. Gallery theme: sold work after
+ * the rest, the collections bar, and an Available-only toggle kept in the URL (?available=1), so it's shareable and
+ * rendered on the server.
+ */
 @Component({
   selector: 'app-category-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, TPipe, ProductListComponent, NotFoundPage],
+  imports: [RouterLink, TPipe, ProductListComponent, CollectionsBarComponent, NotFoundPage],
   template: `
     @let s = state();
     @switch (s.kind) {
       @case ('ready') {
-        <div class="container section">
-          <nav class="crumbs" aria-label="breadcrumb">
-            <a routerLink="/">{{ 'nav.home' | t }}</a> / <span aria-current="page">{{ s.category.name }}</span>
-          </nav>
-          <h1>{{ s.category.name }}</h1>
-          <app-product-list [paged]="s.products" [sort]="s.sort" />
-        </div>
+        @if (gallery()) {
+          <div class="container section">
+            <h1 class="display display--center">{{ s.category.name }}</h1>
+            <app-collections-bar [current]="s.category.slug" />
+            <app-product-list [paged]="s.products" [sort]="s.sort">
+              <a
+                class="toggle"
+                [class.is-on]="s.available"
+                [routerLink]="[]"
+                [queryParams]="{ available: s.available ? null : 1, page: null }"
+                queryParamsHandling="merge"
+                data-testid="available-only"
+                ><span class="toggle__box" aria-hidden="true"></span>{{ 'gallery.availableOnly' | t }}</a
+              >
+            </app-product-list>
+          </div>
+        } @else {
+          <div class="container section">
+            <nav class="crumbs" aria-label="breadcrumb">
+              <a routerLink="/">{{ 'nav.home' | t }}</a> / <span aria-current="page">{{ s.category.name }}</span>
+            </nav>
+            <h1>{{ s.category.name }}</h1>
+            <app-product-list [paged]="s.products" [sort]="s.sort" />
+          </div>
+        }
       }
       @case ('missing') {
         <app-not-found-page />
@@ -48,15 +71,21 @@ export class CategoryPage {
   private readonly seo = inject(SeoService);
   private readonly config = inject(StoreConfig);
   private readonly status = responseStatus();
+  readonly gallery = this.config.gallery;
 
   readonly state = toSignal(
     combineLatest([this.route.paramMap, this.route.queryParamMap]).pipe(
-      map(([params, query]) => ({ slug: params.get('slug') ?? '', page: readPage(query.get('page')), sort: readSort(query.get('sort')) })),
-      switchMap(({ slug, page, sort }) =>
-        combineLatest([this.api.categories(), this.api.products({ category: slug, sort, page, pageSize: PAGE_SIZE })]).pipe(
+      map(([params, query]) => ({
+        slug: params.get('slug') ?? '',
+        page: readPage(query.get('page')),
+        sort: readSort(query.get('sort')),
+        available: this.gallery() && query.get('available') === '1',
+      })),
+      switchMap(({ slug, page, sort, available }) =>
+        combineLatest([this.api.categories(), this.api.products(this.query(slug, sort, page, available))]).pipe(
           map(([categories, products]): State => {
             const category = categories.find(c => c.slug === slug);
-            return category ? { kind: 'ready', category, products, sort } : { kind: 'missing' };
+            return category ? { kind: 'ready', category, products, sort, available } : { kind: 'missing' };
           }),
           catchError(() => of<State>({ kind: 'missing' })),
           tap(state => this.describe(state, slug, page)),
@@ -66,6 +95,12 @@ export class CategoryPage {
     ),
     { initialValue: { kind: 'loading' } as State },
   );
+
+  /** A gallery store always lists sold work last; default stores ask exactly what they always have. */
+  private query(slug: string, sort: ProductSort, page: number, available: boolean): ProductQuery {
+    const query: ProductQuery = { category: slug, sort, page, pageSize: PAGE_SIZE };
+    return this.gallery() ? { ...query, soldLast: true, available } : query;
+  }
 
   private describe(state: State, slug: string, page: number): void {
     if (state.kind === 'missing') {

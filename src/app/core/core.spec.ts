@@ -6,11 +6,13 @@ import en from './i18n/en.json';
 import { ApiError } from './api/api-error';
 import { SERVER_API_HEADERS, apiInterceptor } from './api/api.interceptor';
 import { CartStore } from './cart/cart.store';
+import type { PageSummary } from './api/types';
+import { artworkFields, pagesIn, taglineLines, themeOf } from './gallery';
 import { clampQuantity, formatCountdown, formatPrice, priceDisplay, withVat } from './format';
 import { I18n } from './i18n/i18n.service';
 import { plainText } from './seo/seo.service';
 import { TENANT, Tenant } from './tenant/tenant';
-import { renderMarkdown } from '../shared/markdown.pipe';
+import { isSafeImageUrl, renderMarkdown } from '../shared/markdown.pipe';
 
 const tenant = (id = 'shop-a', language: 'en' | 'bg' = 'en'): Tenant => ({
   id,
@@ -73,6 +75,20 @@ describe('Markdown the merchant wrote', () => {
     expect(html).toContain('<strong>bold</strong>');
     expect(html).not.toContain('<script>');
     expect(html).not.toContain('<img');
+  });
+
+  it('loads images only from https: or the store itself; others show their alt text', () => {
+    const img = (src: string) => renderMarkdown(`![Frog](${src})`);
+    expect(img('https://cdn.test/frog.webp')).toContain('<img src="https://cdn.test/frog.webp" alt="Frog">');
+    expect(img('/uploads/frog.webp')).toContain('<img src="/uploads/frog.webp"');
+    expect(img('frog.webp')).toContain('<img src="frog.webp"');
+    for (const src of ['http://cdn.test/frog.webp', '//cdn.test/frog.webp', 'data:image/png;base64,AAAA', 'javascript:alert(1)']) {
+      expect(img(src), src).not.toContain('<img');
+      expect(img(src), src).toContain('Frog');
+    }
+    expect(isSafeImageUrl('HTTPS://cdn.test/a.png')).toBe(true);
+    expect(isSafeImageUrl('\\\\cdn.test/a.png')).toBe(false);
+    expect(isSafeImageUrl('')).toBe(false);
   });
 
   it('is plain text in a meta description', () => {
@@ -143,5 +159,42 @@ describe('the API interceptor', () => {
 
   it('adds nothing to calls that are not the Storefront API', () => {
     expect(headersOf({ 'Loom21-Server-Secret': 'l21_ss_s' }, 'https://elsewhere.test/x').has('Loom21-Publishable-Key')).toBe(false);
+  });
+});
+
+describe('the gallery theme', () => {
+  it('only "gallery" switches it on', () => {
+    expect(themeOf({ theme: 'gallery' })).toBe('gallery');
+    for (const theme of ['default', 'Gallery', '', null]) expect(themeOf({ theme }), String(theme)).toBe('default');
+    expect(themeOf(null)).toBe('default');
+  });
+
+  it('shows at most three tagline lines, without empty ones', () => {
+    expect(taglineLines('Pressed flowers\r\n\n  Cyanotypes  \nGlass\nOne too many')).toEqual(['Pressed flowers', 'Cyanotypes', 'Glass']);
+    expect(taglineLines(null)).toEqual([]);
+  });
+
+  it("reads an artwork's size, year and original code; the other fields stay as details", () => {
+    const fields = [
+      { name: 'size_cm', label: 'Size', value: '30×40' },
+      { name: 'year', label: 'Year', value: 2025 },
+      { name: 'original_code', label: 'Original', value: ' RH-013 ' },
+      { name: 'paper', label: 'Paper', value: 'Nepalese' },
+    ];
+    expect(artworkFields(fields)).toEqual({ size: '30×40', year: '2025', originalCode: 'RH-013', rest: [fields[3]] });
+    expect(artworkFields([{ name: 'year', label: 'Year', value: { x: 1 } }])).toEqual({
+      size: null,
+      year: null,
+      originalCode: null,
+      rest: [],
+    });
+  });
+
+  it('splits pages into content (header) and legal (footer)', () => {
+    const page = (type: PageSummary['type'], group: PageSummary['group'] | null): PageSummary =>
+      ({ type, group, title: type, updatedAt: '' }) as PageSummary;
+    const pages = [page('about', 'content'), page('terms', 'legal'), page('contact', 'content'), page('privacy', null)];
+    expect(pagesIn(pages, 'content').map(p => p.type)).toEqual(['about', 'contact']);
+    expect(pagesIn(pages, 'legal').map(p => p.type)).toEqual(['terms', 'privacy']);
   });
 });

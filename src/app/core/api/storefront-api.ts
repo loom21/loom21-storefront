@@ -26,6 +26,14 @@ export interface ProductQuery {
   category?: string | null;
   q?: string | null;
   sort?: ProductSort | null;
+  /** Products with no stock left come after the others, each part in `sort`'s order. */
+  soldLast?: boolean;
+  /** Only products with stock (services always count). */
+  available?: boolean;
+  /** An exact product code: a print finds its original. */
+  code?: string | null;
+  /** A public custom field's value, "name:value": an original finds its prints (original_code:RH-013). */
+  field?: string | null;
   page?: number;
   pageSize?: number;
 }
@@ -64,7 +72,7 @@ export class StorefrontApi {
   products(query: ProductQuery = {}): Observable<Paged<ProductSummary>> {
     let params = new HttpParams();
     for (const [name, value] of Object.entries(query)) {
-      if (value !== null && value !== undefined && value !== '') params = params.set(name, String(value));
+      if (value !== null && value !== undefined && value !== '' && value !== false) params = params.set(name, String(value));
     }
     return this.get<Paged<ProductSummary>>('/products', params);
   }

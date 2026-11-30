@@ -33,6 +33,15 @@ test('each host is its own store, in its own language', async ({ page }) => {
   await expect(page.getByTestId('add-to-cart')).toHaveText('Добави в количката');
 });
 
+test("each host gets its own store's theme from GET /store, in the server's HTML", async ({ page }) => {
+  const rosha = await (await page.goto(at('rosha')))!.text();
+  expect(rosha).toMatch(/<html[^>]* data-theme="gallery"/);
+  expect(rosha).toContain('data-testid="gallery-header"');
+  const bees = await (await page.goto(at('bees')))!.text();
+  expect(bees).toMatch(/<html[^>]* data-theme="default"/);
+  expect(bees).not.toContain('gallery-header');
+});
+
 test('an unknown host and a turned-off store get the unavailable page with 404', async ({ page }) => {
   for (const host of ['nobody', 'closed']) {
     const response = await page.goto(at(host));

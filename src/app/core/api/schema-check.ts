@@ -22,6 +22,7 @@ export type SchemaCheck = [
   Assert<SameKeys<T.Paged<T.ProductSummary>, Schemas['ProductSummaryResponsePagedResponse']>>,
   Assert<SameKeys<T.Sitemap, Schemas['SitemapResponse']>>,
   Assert<SameKeys<T.SitemapEntry, Schemas['SitemapEntryResponse']>>,
+  Assert<SameKeys<T.SitemapPost, Schemas['SitemapPostResponse']>>,
   Assert<SameKeys<T.PageSummary, Schemas['PageSummaryResponse']>>,
   Assert<SameKeys<T.Page, Schemas['PageResponse']>>,
   Assert<SameKeys<T.CartItem, Schemas['CartItemRequest']>>,

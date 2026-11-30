@@ -1,14 +1,16 @@
 import { DOCUMENT, Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { StorefrontApi } from '../api/storefront-api';
-import type { PageSummary, Store } from '../api/types';
+import type { Category, PageSummary, Store } from '../api/types';
 import { formatPrice, priceDisplay, withVat } from '../format';
+import { Theme, themeOf } from '../gallery';
 import { I18n } from '../i18n/i18n.service';
 import { TENANT } from '../tenant/tenant';
 
 /**
  * The store (GET /store) and its published pages (GET /pages), loaded once before the first render
- * (app.config.ts). Sets the accent colour as the --accent CSS variable on <html>, on the server too.
+ * (app.config.ts). Sets the accent colour as the --accent CSS variable and the theme as data-theme on <html>, on the
+ * server too, so the first paint is right. A gallery store also loads its categories here, for its header.
  */
 @Injectable({ providedIn: 'root' })
 export class StoreConfig {
@@ -23,6 +25,11 @@ export class StoreConfig {
   readonly pages = signal<PageSummary[]>([]);
   readonly display = computed(() => priceDisplay(this.store()?.bitcoin ?? { hidePrices: false, bitcoinOnly: false }));
   readonly canOrder = computed(() => !!this.store()?.checkoutAvailable);
+  readonly theme = signal<Theme>('default');
+  /** For the few templates that differ in the gallery theme; tokens in styles.scss do the rest. */
+  readonly gallery = computed(() => this.theme() === 'gallery');
+  /** Gallery stores only (the collections in the header); empty for default stores. */
+  readonly categories = signal<Category[]>([]);
 
   async load(): Promise<void> {
     if (!this.tenantId) return; // the build reading the routes: no store
@@ -30,10 +37,19 @@ export class StoreConfig {
       firstValueFrom(this.api.store()),
       firstValueFrom(this.api.pages()).catch(() => [] as PageSummary[]),
     ]);
+    const theme = themeOf(store);
+    if (theme === 'gallery') this.categories.set(await firstValueFrom(this.api.categories()).catch(() => [] as Category[]));
     this.store.set(store);
     this.pages.set(pages);
+    this.theme.set(theme);
+    const html = this.document.documentElement;
+    html.setAttribute('data-theme', theme);
     const accent = store.accentColor;
-    if (accent && /^#[0-9a-f]{6}$/i.test(accent)) this.document.documentElement.style.setProperty('--accent', accent);
+    if (accent && /^#[0-9a-f]{6}$/i.test(accent)) {
+      html.style.setProperty('--accent', accent);
+      // The gallery theme reads it from here (styles.scss: its tokens are on body too).
+      if (theme === 'gallery') html.style.setProperty('--store-accent', accent);
+    }
   }
 
   /** A unit price as the buyer pays it (VAT included), in the shop's display. Sats are scaled with the VAT too. */

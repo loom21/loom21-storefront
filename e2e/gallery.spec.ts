@@ -1,0 +1,213 @@
+import { APIRequestContext, Page, expect, test } from '@playwright/test';
+
+// The gallery theme: the artist's store of the mock API (key l21_pk_live_gallery) on port 4103. Its photos come from
+// the mock itself, so every request a page makes goes to the store or the API.
+const MOCK = 'http://localhost:5179';
+const GALLERY = 'http://localhost:4103';
+const DEFAULT = 'http://localhost:4100';
+
+interface Logged {
+  method: string;
+  path: string;
+  origin: string | null;
+}
+
+async function log(request: APIRequestContext): Promise<Logged[]> {
+  return (await request.get(`${MOCK}/__test/log`)).json();
+}
+
+const productCalls = async (request: APIRequestContext) =>
+  (await log(request)).filter(c => c.method === 'GET' && c.path.startsWith('/products?')).map(c => c.path);
+
+const tileNames = (page: Page) => page.getByTestId('tile').locator('.tile__name').allTextContents();
+
+/** Every URL a page loads, until the network is quiet. */
+async function requestsOf(page: Page, url: string): Promise<string[]> {
+  const urls: string[] = [];
+  page.on('request', r => urls.push(r.url()));
+  await page.goto(url);
+  await page.waitForLoadState('networkidle');
+  return urls;
+}
+
+test.beforeEach(async ({ request }) => {
+  await request.post(`${MOCK}/__test/reset`, { data: {} });
+});
+
+test.describe('gallery theme', () => {
+  test('the server renders the theme, the hero, the tagline and the header with content pages', async ({ request }) => {
+    const html = await (await request.get(`${GALLERY}/`)).text();
+    expect(html).toMatch(/<html[^>]* data-theme="gallery"/);
+    expect(html).toContain('data-testid="gallery-header"');
+    // The hero is the largest paint: the only image fetched with high priority, with its size given.
+    const high = html.match(/<img[^>]*fetchpriority="high"[^>]*>/g) ?? [];
+    expect(high).toHaveLength(1);
+    expect(high[0]).toContain('src="http://localhost:5179/img/hero/');
+    expect(high[0]).toMatch(/width="\d+" height="\d+"/);
+    for (const line of ['Pressed flowers from my own garden', 'Cyanotypes and glass', 'Made slowly in Sofia']) expect(html).toContain(line);
+    expect(html).toMatch(/<h1[^>]*>\s*Rosha\s*<\/h1>/);
+    // Content pages in the header, legal ones in the footer only.
+    const header = html.slice(html.indexOf('data-testid="gallery-header"'), html.indexOf('</header>'));
+    expect(header).toContain('href="/pages/about"');
+    expect(header).toContain('href="/pages/contact"');
+    expect(header).not.toContain('href="/pages/terms"');
+    expect(header).toContain('href="/c/pressed-flowers"');
+  });
+
+  test('the footer lists only the legal pages', async ({ page }) => {
+    await page.goto(`${GALLERY}/`);
+    const footer = page.locator('footer');
+    await footer.scrollIntoViewIfNeeded();
+    await expect(footer.getByRole('link', { name: 'Terms' })).toBeVisible();
+    await expect(footer.getByRole('link', { name: 'About' })).toHaveCount(0);
+  });
+
+  test('home shows only work that is available now', async ({ page, request }) => {
+    await page.goto(`${GALLERY}/`);
+    await expect(page.getByTestId('available-now')).toBeVisible();
+    const names = await tileNames(page);
+    expect(names).toContain('Pulsatilla vulgaris');
+    expect(names).not.toContain('Helleborus');
+    expect(names).not.toContain('Papaver rhoeas');
+    await expect(page.getByTestId('available-now').getByTestId('sold')).toHaveCount(0);
+    expect(await productCalls(request)).toContain('/products?sort=newest&available=true&pageSize=12');
+  });
+
+  test('home leaves "Available now" out when nothing is available', async ({ page, request }) => {
+    await request.post(`${MOCK}/__test/config`, { data: { stock: { 201: 0, 202: 0, 203: 0, 204: 0 } } });
+    await page.goto(`${GALLERY}/`);
+    await expect(page.getByTestId('tagline')).toBeVisible();
+    await expect(page.getByTestId('available-now')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /All work/ })).toBeVisible();
+  });
+
+  test('a collection lists sold work last, marked "Sold"', async ({ page, request }) => {
+    await page.goto(`${GALLERY}/c/pressed-flowers`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pressed flowers');
+    await expect(page.getByTestId('collections-bar').getByRole('link', { name: 'Pressed flowers' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    // Newest first, but the two sold originals (the newest ones) after the rest.
+    expect(await tileNames(page)).toEqual(['Pulsatilla vulgaris', 'Eschscholzia californica', 'Papaver rhoeas', 'Helleborus']);
+    await expect(page.getByTestId('sold')).toHaveCount(2);
+    await expect(page.getByTestId('tile').nth(2).getByTestId('sold')).toHaveText('Sold');
+    expect(await productCalls(request)).toContain('/products?category=pressed-flowers&sort=newest&page=1&pageSize=24&soldLast=true');
+  });
+
+  test('"Available only" is in the URL: shareable, rendered on the server, and it toggles back', async ({ page, request }) => {
+    await page.goto(`${GALLERY}/c/pressed-flowers`);
+    await page.waitForLoadState('networkidle');
+    await page.getByTestId('available-only').click();
+    await expect(page).toHaveURL(/\/c\/pressed-flowers\?available=1$/);
+    await expect.poll(() => tileNames(page)).toEqual(['Pulsatilla vulgaris', 'Eschscholzia californica']);
+    await expect(page.getByTestId('available-only')).toHaveClass(/is-on/);
+
+    const html = await (await request.get(`${GALLERY}/c/pressed-flowers?available=1`)).text();
+    expect(html).toContain('Pulsatilla vulgaris');
+    expect(html).not.toContain('Helleborus');
+
+    await page.reload();
+    expect(await tileNames(page)).toEqual(['Pulsatilla vulgaris', 'Eschscholzia californica']);
+    await page.getByTestId('available-only').click();
+    await expect(page).toHaveURL(/\/c\/pressed-flowers$/);
+    await expect.poll(() => tileNames(page)).toHaveLength(4);
+  });
+
+  test('a sold original: "Sold", no buy box, size and year, its prints, more from its collection', async ({ page }) => {
+    await page.goto(`${GALLERY}/p/helleborus`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Helleborus');
+    await expect(page.getByTestId('gallery-product').getByTestId('sold').first()).toHaveText('Sold');
+    await expect(page.getByTestId('add-to-cart')).toHaveCount(0);
+    await expect(page.getByTestId('artwork-meta')).toHaveText('30×40 cm · 2025');
+    await expect(page.getByTestId('description')).toContainText('handmade paper');
+    // The size and year aren't repeated under Details; the code is.
+    await expect(page.locator('.gbuy__details')).toContainText('RH-013');
+    await expect(page.locator('.gbuy__details')).not.toContainText('Size');
+
+    const prints = page.getByTestId('prints');
+    await expect(prints.locator('.tile__name')).toHaveText(['Helleborus, print']);
+    const more = await page.getByTestId('more').locator('.tile__name').allTextContents();
+    expect(more).toEqual(['Pulsatilla vulgaris', 'Eschscholzia californica', 'Papaver rhoeas']);
+  });
+
+  test('prints link both ways: original → its print → "Print of" the original', async ({ page, request }) => {
+    await page.goto(`${GALLERY}/p/helleborus`);
+    await page
+      .getByTestId('prints')
+      .getByRole('link', { name: /Helleborus, print/ })
+      .click();
+    await expect(page).toHaveURL(`${GALLERY}/p/helleborus-print`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Helleborus, print');
+    const printOf = page.getByTestId('print-of').getByRole('link');
+    await expect(printOf).toHaveText('Print of Helleborus');
+    await printOf.click();
+    await expect(page).toHaveURL(`${GALLERY}/p/helleborus`);
+
+    const calls = await productCalls(request);
+    expect(calls).toContain('/products?field=original_code:RH-013&pageSize=12');
+    expect(calls).toContain('/products?code=RH-013&pageSize=1');
+    expect(calls).toContain('/products?category=prints&soldLast=true&pageSize=7');
+  });
+
+  test('an available original can be bought, without a quantity stepper', async ({ page }) => {
+    await page.goto(`${GALLERY}/p/pulsatilla-vulgaris`);
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('.gbuy__price')).toContainText('€120.00');
+    await expect(page.getByRole('group', { name: 'Quantity' })).toHaveCount(0);
+    await expect(page.locator('.ggallery__thumb')).toHaveCount(3);
+    await page.getByTestId('add-to-cart').click();
+    await expect(page.getByText('Added to your cart')).toBeVisible();
+    await expect(page.getByTestId('add-to-cart')).toBeDisabled();
+    await expect(page.getByTestId('cart-count')).toHaveText('1');
+  });
+
+  test("hydration repeats none of the server's API calls, the related lists included", async ({ page, request }) => {
+    await page.goto(`${GALLERY}/p/helleborus`);
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByTestId('prints')).toBeVisible();
+    expect((await log(request)).filter(c => c.origin && c.method === 'GET')).toEqual([]);
+  });
+
+  test('pages load nothing but the store, its fonts and the API', async ({ page }) => {
+    const urls = [
+      ...(await requestsOf(page, `${GALLERY}/`)),
+      ...(await requestsOf(page, `${GALLERY}/c/cyanotypes`)),
+      ...(await requestsOf(page, `${GALLERY}/p/pulsatilla-vulgaris`)),
+    ];
+    const hosts = new Set(urls.map(u => new URL(u).origin));
+    expect([...hosts].sort()).toEqual([GALLERY, MOCK]);
+    const fonts = urls.filter(u => u.includes('/fonts/'));
+    expect(fonts.length).toBeGreaterThan(0);
+    expect(fonts.every(u => u.startsWith(`${GALLERY}/fonts/`) && u.endsWith('.woff2'))).toBe(true);
+  });
+
+  test('a content page renders; an image from a non-https address shows its alt text', async ({ page }) => {
+    await page.goto(`${GALLERY}/pages/about`);
+    await expect(page.getByTestId('page-body').getByRole('heading', { level: 1 })).toHaveText('About');
+    await expect(page.getByTestId('page-body')).toContainText('The garden');
+    await expect(page.getByTestId('page-body').locator('img')).toHaveCount(0);
+  });
+});
+
+test.describe('default theme', () => {
+  test('looks as before: no gallery markup, no fonts, no gallery-only API calls', async ({ page, request }) => {
+    const urls = [
+      ...(await requestsOf(page, `${DEFAULT}/`)),
+      ...(await requestsOf(page, `${DEFAULT}/c/honey?available=1`)),
+      ...(await requestsOf(page, `${DEFAULT}/p/raw-honey`)),
+    ];
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'default');
+    await expect(page.getByTestId('gallery-header')).toHaveCount(0);
+    await expect(page.locator('.header')).toBeVisible();
+    expect(urls.filter(u => u.includes('/fonts/'))).toEqual([]);
+
+    const calls = await productCalls(request);
+    expect(calls).toContain('/products?sort=newest&pageSize=12');
+    expect(calls).toContain('/products?category=honey&sort=newest&page=1&pageSize=24');
+    expect(calls.filter(c => /soldLast|available|code=|field=/.test(c))).toEqual([]);
+    // GET /categories only from the pages that list them, not for the header.
+    const categoryCalls = (await log(request)).filter(c => c.path === '/categories' && !c.origin);
+    expect(categoryCalls).toHaveLength(2); // home, category page
+  });
+});
