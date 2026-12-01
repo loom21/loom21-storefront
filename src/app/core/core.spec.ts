@@ -8,7 +8,7 @@ import { SERVER_API_HEADERS, apiInterceptor } from './api/api.interceptor';
 import { CartStore } from './cart/cart.store';
 import type { PageSummary } from './api/types';
 import { artworkFields, pagesIn, taglineLines, themeOf } from './gallery';
-import { clampQuantity, formatCountdown, formatPrice, priceDisplay, withVat } from './format';
+import { clampQuantity, formatCountdown, formatDate, formatPrice, priceDisplay, withVat } from './format';
 import { I18n } from './i18n/i18n.service';
 import { buildMessage, fieldErrors, isValidDeadline, todayIso } from './messages';
 import { plainText } from './seo/seo.service';
@@ -94,6 +94,28 @@ describe('Markdown the merchant wrote', () => {
 
   it('is plain text in a meta description', () => {
     expect(plainText('# Title\n\n**Raw** [honey](https://x) <b>now</b>')).toBe('Title Raw honey now');
+  });
+
+  it('in a journal post, shows each image as a figure with its alt text as the caption, by the same rules', () => {
+    const html = renderMarkdown('Text\n\n![Turmeric & coffee](https://cdn.test/t.webp)\n\n<script>alert(1)</script>', 'figures');
+    expect(html).toContain(
+      '<span class="figure"><img src="https://cdn.test/t.webp" alt="Turmeric &amp; coffee" loading="lazy" decoding="async"><span class="figure__caption">Turmeric &amp; coffee</span></span>',
+    );
+    expect(html).not.toContain('<script>');
+    expect(renderMarkdown('![](https://cdn.test/t.webp)', 'figures')).not.toContain('figure__caption');
+    const unsafe = renderMarkdown('![Frog" onerror="x](http://cdn.test/f.png)', 'figures');
+    expect(unsafe).not.toContain('<img');
+    expect(unsafe).not.toContain('onerror="');
+    expect(renderMarkdown('![a](https://x/"onload="y.png)', 'figures')).not.toContain('"onload="');
+  });
+});
+
+describe('dates', () => {
+  it('are long, in UTC, in the store language', () => {
+    expect(formatDate('2026-11-20T23:30:00Z', 'en-GB')).toBe('20 November 2026');
+    expect(formatDate('2026-11-20T09:00:00Z', 'bg-BG')).toMatch(/^20 ноември 2026/);
+    expect(formatDate('not a date', 'en-GB')).toBe('');
+    expect(formatDate(null, 'en-GB')).toBe('');
   });
 });
 

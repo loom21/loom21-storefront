@@ -837,6 +837,151 @@ legend {
   border: 0;
 }
 
+/* Journal (/journal, /journal/:slug): a plain list and a readable column; the gallery theme restyles both below. */
+.header__link {
+  color: var(--fg);
+  text-decoration: none;
+  white-space: nowrap;
+  padding: 8px 4px;
+}
+.header__link:hover,
+.header__link.is-current {
+  text-decoration: underline;
+}
+.jlist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 24px;
+  max-width: 760px;
+}
+.jitem {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.jitem:not(:has(.jitem__cover)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.jitem__cover img {
+  width: 160px;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border-radius: 8px;
+  background: var(--surface);
+}
+.jitem__title {
+  margin: 0;
+  font-size: 1.25rem;
+}
+.jitem__date {
+  font-size: 0.85rem;
+}
+.jitem__excerpt {
+  margin: 6px 0 0;
+}
+.jfeed {
+  margin-top: 24px;
+  font-size: 0.85rem;
+}
+.jfeed a {
+  color: var(--muted);
+}
+.post__column {
+  max-width: 680px;
+  margin: 0 auto;
+}
+.post__title {
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+.post__date {
+  display: block;
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin-bottom: 20px;
+}
+.post__image {
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius);
+  margin-bottom: 20px;
+}
+.post__body {
+  font-size: 1.05rem;
+  line-height: 1.7;
+}
+.post__body .figure {
+  display: block;
+  margin: 24px 0;
+}
+.post__body .figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.post__body .figure__caption {
+  display: block;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-align: center;
+}
+.post__share {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 32px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.post__share-label,
+.post__copied {
+  color: var(--muted);
+}
+.post__works {
+  margin-top: 40px;
+}
+.post__nav {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 40px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.post__nav a {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 48%;
+  text-decoration: none;
+  color: var(--fg);
+}
+.post__nav a:only-child {
+  max-width: 100%;
+}
+.post__next {
+  margin-left: auto;
+  text-align: right;
+}
+.post__nav-label {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+@media (max-width: 600px) {
+  .jitem {
+    grid-template-columns: 96px minmax(0, 1fr);
+  }
+  .jitem__cover img {
+    width: 96px;
+  }
+}
+
 /*
  * Gallery theme (data-theme='gallery'): for artists. A paper ground, no cards, borders or shadows, large portrait
  * tiles that never crop the work, a light display serif for names and statements, a plain sans for the rest.
@@ -1352,5 +1497,154 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     font-family: var(--font-display);
     font-style: italic;
     font-size: 1.25rem;
+  }
+}
+
+/*
+ * Gallery journal: the newest post across the full width (16:9), then three columns (3:2 covers, a small muted date,
+ * the title in the display serif, two lines of excerpt). A post: the cover full width up to 1100 px, a large serif
+ * title, the body in a 680 px column of Inter 18 px, images the column's width with their alt text as the caption.
+ */
+[data-theme='gallery'] {
+  .gjournal a,
+  .gpost .post__nav a {
+    text-decoration: none;
+  }
+  .jdate {
+    display: block;
+    color: var(--muted);
+    font-size: 0.8rem;
+    letter-spacing: 0.08em;
+  }
+  .jfeature {
+    display: grid;
+    gap: 16px;
+    margin-bottom: calc(var(--ggap) * 2);
+  }
+  .jfeature__cover {
+    aspect-ratio: 16 / 9;
+    background: var(--surface);
+  }
+  .jfeature__cover img,
+  .jcard__cover img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .jfeature__text {
+    max-width: 900px;
+  }
+  .jfeature__title {
+    font-size: clamp(32px, 4vw, 48px);
+    margin: 8px 0;
+  }
+  .jfeature__excerpt {
+    margin: 0;
+    max-width: 70ch;
+  }
+  .jfeature:hover .jfeature__title,
+  .jcard:hover .jcard__title,
+  .post__nav a:hover .post__nav-title {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+  }
+  .jgrid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: calc(var(--ggap) * 1.5) var(--ggap);
+  }
+  @media (min-width: 600px) {
+    .jgrid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 1024px) {
+    .jgrid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  .jcard {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .jcard__cover {
+    aspect-ratio: 3 / 2;
+    background: var(--surface);
+    margin-bottom: 8px;
+  }
+  .jcard__title {
+    font-size: clamp(24px, 2vw, 28px);
+    margin: 0;
+  }
+  .jcard__excerpt {
+    margin: 0;
+    color: var(--muted);
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+  .jfeed {
+    text-align: center;
+    letter-spacing: 0.08em;
+  }
+
+  .post__cover {
+    max-width: calc(1100px + 2 * var(--pad));
+    margin: clamp(16px, 3vw, 40px) auto 0;
+  }
+  .post__cover img {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    background: var(--surface);
+  }
+  .post__back {
+    margin: 0 0 12px;
+    font-size: 0.8rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .post__back a {
+    color: var(--muted);
+    text-decoration: none;
+  }
+  .post__title {
+    font-size: clamp(36px, 5vw, 64px);
+    margin: 0 0 12px;
+  }
+  .post__date {
+    letter-spacing: 0.08em;
+    font-size: 0.8rem;
+    margin-bottom: clamp(24px, 3vw, 40px);
+  }
+  .post__body {
+    font-size: 18px;
+    line-height: 1.75;
+  }
+  .post__body h2,
+  .post__body h3 {
+    font-family: var(--font-display);
+    font-weight: 300;
+  }
+  .post__body .figure {
+    margin: 32px 0;
+  }
+  .post__body .figure__caption {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-size: 1.05rem;
+  }
+  .post__share,
+  .post__nav {
+    letter-spacing: 0.08em;
+  }
+  .post__nav-title {
+    font-family: var(--font-display);
+    font-size: clamp(22px, 2vw, 28px);
+    line-height: 1.2;
   }
 }

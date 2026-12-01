@@ -16,6 +16,8 @@ import type {
   Paged,
   Payment,
   PaymentMethodName,
+  Post,
+  PostSummary,
   Product,
   ProductSort,
   ProductSummary,
@@ -89,6 +91,16 @@ export class StorefrontApi {
 
   page(type: PageType | string): Observable<Page> {
     return this.get<Page>(`/pages/${encodeURIComponent(type)}`);
+  }
+
+  /** The journal's published posts in the store's language, newest first; pageSize at most 24. */
+  journalPosts(page = 1, pageSize = 12): Observable<Paged<PostSummary>> {
+    return this.get<Paged<PostSummary>>('/posts', new HttpParams().set('page', page).set('pageSize', pageSize));
+  }
+
+  /** One published journal post; a draft or a scheduled one is a 404 (not_found). */
+  journalPost(slug: string): Observable<Post> {
+    return this.get<Post>(`/posts/${encodeURIComponent(slug)}`);
   }
 
   quote(request: QuoteRequest): Observable<Quote> {

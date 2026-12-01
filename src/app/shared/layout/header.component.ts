@@ -6,8 +6,9 @@ import { TPipe } from '../../core/i18n/i18n.service';
 import { StoreConfig } from '../../core/store/store-config';
 
 /**
- * The store's name or logo, a search box (a plain GET form, works without JavaScript) and the cart. Gallery theme: an
- * accent band with the logo or name centred, the collections and the content pages under it, search and cart icons.
+ * The store's name or logo, a search box (a plain GET form, works without JavaScript), the journal when it has posts,
+ * and the cart. Gallery theme: an accent band with the logo or name centred, the collections (then the journal) and
+ * the content pages under it, search and cart icons.
  */
 @Component({
   selector: 'app-header',
@@ -52,12 +53,17 @@ import { StoreConfig } from '../../core/store/store-config';
             </a>
           </div>
         </div>
-        @if (config.categories().length) {
+        @if (config.categories().length || journal()) {
           <nav class="gheader__nav" [attr.aria-label]="'gallery.collections' | t">
             <ul class="container">
               @for (c of config.categories(); track c.id) {
                 <li>
                   <a [routerLink]="['/c', c.slug]" routerLinkActive="is-current">{{ c.name }}</a>
+                </li>
+              }
+              @if (journal()) {
+                <li>
+                  <a routerLink="/journal" routerLinkActive="is-current" data-testid="journal-link">{{ 'journal.title' | t }}</a>
                 </li>
               }
             </ul>
@@ -88,6 +94,11 @@ import { StoreConfig } from '../../core/store/store-config';
           <form class="search" role="search" action="/search" method="get" (submit)="search($event)">
             <input type="search" name="q" [placeholder]="'search.placeholder' | t" [attr.aria-label]="'nav.search' | t" maxlength="100" />
           </form>
+          @if (journal()) {
+            <a routerLink="/journal" class="header__link" routerLinkActive="is-current" data-testid="journal-link">{{
+              'journal.title' | t
+            }}</a>
+          }
           <a
             routerLink="/cart"
             class="cart-link"
@@ -117,6 +128,8 @@ export class HeaderComponent {
   /** The cart lives in the browser: its count shows only after hydration, so the server's HTML never disagrees. */
   readonly ready = signal(false);
   readonly contentPages = computed(() => pagesIn(this.config.pages(), 'content'));
+  /** "Journal" after the collections (gallery) or before the cart (default), once a post is published. */
+  readonly journal = computed(() => !!this.config.store()?.journal);
 
   constructor() {
     afterNextRender(() => this.ready.set(true));

@@ -9,5 +9,8 @@ export const serverRoutes: ServerRoute[] = [
   { path: 'cart', renderMode: RenderMode.Client },
   { path: 'checkout', renderMode: RenderMode.Client },
   { path: 'checkout/**', renderMode: RenderMode.Client },
+  // The journal, like the catalog: for search engines and link previews (and in the page cache, html-cache.ts).
+  { path: 'journal', renderMode: RenderMode.Server },
+  { path: 'journal/:slug', renderMode: RenderMode.Server },
   { path: '**', renderMode: RenderMode.Server },
 ];

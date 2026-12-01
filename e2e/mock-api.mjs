@@ -11,7 +11,8 @@
 //                            paymentSeconds (how long a payment lives, 600 when not set),
 //                            failPayments (that many POST …/payments answer 502 payment_provider_error),
 //                            forms: { contact, commission } (both stores; both off when not set),
-//                            rateLimitMessages (POST /messages answers 429 rate_limited) }
+//                            rateLimitMessages (POST /messages answers 429 rate_limited),
+//                            journal (the bee shop's two posts are published; the artist's journal always is) }
 //   GET  /__test/messages  the messages POST /messages kept (never a filled honeypot's)
 //   POST /__test/pay       pays every open checkout
 //   POST /__test/forget    forgets every checkout (their status is then 404, as after a long time)
@@ -205,6 +206,63 @@ const galleryProducts = [
   artwork(204, 'octopus', 'Octopus', cyanotypes, 'RH-102', 1, 7, [size('20×25'), year(2026)]),
   artwork(202, 'eschscholzia-californica', 'Eschscholzia californica', flowers, 'RH-031', 1, 6, [year(2026)]),
 ];
+// The artist's journal: 14 published posts (12 a page, so two pages), newest first, and a draft that answers 404. The
+// newest has a cover, a captioned image, a <script> that must show as text, and three works; the second has no cover.
+const day = n => new Date(Date.UTC(2026, 10, 20 - n, 9)).toISOString().replace('.000', '');
+const post = (slug, title, n, extra = {}) => ({
+  slug,
+  language: 'en',
+  title,
+  excerpt: `${title}: notes from the studio.`,
+  cover: art(`post-${slug}`, 3, 2),
+  publishedAt: day(n),
+  updatedAt: day(n),
+  bodyMarkdown: `Notes from the studio about ${title.toLowerCase()}.`,
+  productIds: [],
+  published: true,
+  ...extra,
+});
+const galleryPosts = [
+  post('toned-cyanotypes', 'Toned cyanotypes', 0, {
+    excerpt: 'Turmeric, paprika and coffee turn the blue into warm browns.',
+    updatedAt: day(-1),
+    bodyMarkdown: [
+      'Cyanotypes are blue. **Toning** them with things from the kitchen changes that.',
+      '',
+      // The real API's images are https: URLs; the mock's are http:, which the store doesn't load. A path on the store
+      // itself is allowed (and it serves this one).
+      '![Turmeric, paprika and coffee](/favicon.ico)',
+      '',
+      '<script>alert(1)</script>',
+    ].join('\n'),
+    productIds: [204, 201, 205],
+  }),
+  post('one-gallery-show', 'Botanical wishlist at One Gallery', 1, { cover: null }),
+  ...Array.from({ length: 12 }, (_, i) => post(`studio-notes-${i + 1}`, `Studio notes ${i + 1}`, i + 2)),
+  post('draft-wreaths', 'Christmas wreaths (draft)', -5, { published: false }),
+];
+// The bee shop's, when __test/config { journal: true }: a default-theme store with a journal.
+const beePosts = [
+  post('spring-harvest', 'Spring harvest', 0, { cover: null, productIds: [100], bodyMarkdown: 'The first **acacia** honey is in.' }),
+  post('swarm-season', 'Swarm season', 3, { cover: null }),
+];
+/** The current store's published posts, newest first; the bee shop's are in its language (en or bg). */
+const postsOf = () =>
+  isGallery()
+    ? galleryPosts.filter(p => p.published)
+    : state.config.journal
+      ? beePosts.map(p => ({ ...p, language: state.language ?? 'en' }))
+      : [];
+const postSummary = ({ slug, language, title, excerpt, cover, publishedAt, updatedAt }) => ({
+  slug,
+  language,
+  title,
+  excerpt,
+  cover,
+  publishedAt,
+  updatedAt,
+});
+
 // The fields a store shows publicly; GET /products?field= on any other answers 422, like the real API.
 const GALLERY_PUBLIC_FIELDS = ['size_cm', 'year', 'original_code'];
 const galleryPages = [
@@ -375,7 +433,7 @@ function store() {
       heroImage: art('hero', 16, 9),
       tagline: 'Pressed flowers from my own garden\nCyanotypes and glass\nMade slowly in Sofia',
       forms: forms(),
-      journal: false,
+      journal: true,
     };
   return {
     name: 'Bee shop',
@@ -399,7 +457,7 @@ function store() {
     heroImage: null,
     tagline: null,
     forms: forms(),
-    journal: false,
+    journal: postsOf().length > 0,
   };
 }
 
@@ -586,8 +644,42 @@ const server = createServer(async (req, res) => {
     return send(res, 200, {
       categories: catalog().categories.map(c => ({ slug: c.slug, updatedAt: now })),
       products: catalog().products.map(p => ({ slug: p.slug, updatedAt: now })),
-      posts: [],
+      // The artist's also has a Bulgarian translation (B4), which this one-language site leaves out of its sitemap.
+      posts: [
+        ...postsOf().map(({ slug, language, updatedAt }) => ({ slug, language, updatedAt })),
+        ...(isGallery() ? [{ slug: 'tonirani-cianotipii', language: 'bg', updatedAt: now }] : []),
+      ],
     });
+
+  if (req.method === 'GET' && route === '/posts') {
+    const list = postsOf();
+    const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
+    const pageSize = Math.min(24, Math.max(1, Number(url.searchParams.get('pageSize')) || 12));
+    return send(res, 200, {
+      items: list.slice((page - 1) * pageSize, page * pageSize).map(postSummary),
+      page,
+      pageSize,
+      totalCount: list.length,
+    });
+  }
+  if (req.method === 'GET' && (m = route.match(/^\/posts\/([^/]+)$/))) {
+    const list = postsOf();
+    const at = list.findIndex(p => p.slug === decodeURIComponent(m[1]).toLowerCase());
+    if (at < 0) return problem(res, 404, 'not_found');
+    const p = list[at];
+    const link = q => (q ? { slug: q.slug, title: q.title } : null);
+    return send(res, 200, {
+      ...postSummary(p),
+      bodyMarkdown: p.bodyMarkdown,
+      products: p.productIds
+        .map(id => allProducts.find(x => x.id === id))
+        .filter(Boolean)
+        .map(summary),
+      alternates: [],
+      previous: link(list[at + 1]),
+      next: link(list[at - 1]),
+    });
+  }
 
   if (req.method === 'GET' && route === '/products') {
     const { products, categories: cats, publicFields } = catalog();

@@ -45,8 +45,10 @@ Or without Compose: `docker run --env-file .env -p 4000:4000 ghcr.io/loom21/loom
 | `/p/:slug` | server | A product, with JSON-LD; a real 404 when it isn't published |
 | `/search?q=` | server | Search (no text: every product). Not indexed. |
 | `/pages/:type` | server | About, terms, privacy, returns, shipping, seller details: written in Loom21 (Storefronts → Pages) |
+| `/journal?page=` | server | The journal: published posts, newest first, 12 a page; linked in the header once there is one (Storefronts → Journal) |
+| `/journal/:slug` | server | A post, with Article JSON-LD, the works in it and share links (plain links, no scripts); a real 404 for a draft |
 | `/cart`, `/checkout`, `/checkout/pay`, `/checkout/complete` | browser | Not indexed |
-| `/sitemap.xml`, `/robots.txt`, `/healthz` | server | |
+| `/sitemap.xml`, `/robots.txt`, `/journal/rss.xml`, `/healthz` | server | The sitemap lists the journal's posts; the RSS feed has the 20 newest |
 
 Prices are the server's: the cart holds only ids and quantities, and every total comes from the API's quote, so a stale cart can't show a wrong price. Product pages show prices with VAT, in fiat, sats or both as the merchant's Bitcoin settings say; the cart and checkout list them before VAT, with the VAT on its own line. Availability on a product page is as of when the page was rendered (up to `HTML_CACHE_SECONDS` old); the quote and the checkout always check again.
 

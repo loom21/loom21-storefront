@@ -10,6 +10,8 @@ export const routes: Routes = [
   { path: 'contact', redirectTo: 'pages/contact', pathMatch: 'full' },
   { path: 'commissions', redirectTo: 'pages/commissions', pathMatch: 'full' },
   { path: 'pages/:type', loadComponent: () => import('./features/pages/legal.page').then(m => m.LegalPage) },
+  { path: 'journal', loadComponent: () => import('./features/journal/journal.page').then(m => m.JournalPage) },
+  { path: 'journal/:slug', loadComponent: () => import('./features/journal/post.page').then(m => m.PostPage) },
   { path: 'cart', loadComponent: () => import('./features/cart/cart.page').then(m => m.CartPage) },
   { path: 'checkout', loadComponent: () => import('./features/checkout/checkout.page').then(m => m.CheckoutPage) },
   { path: 'checkout/pay', loadComponent: () => import('./features/checkout/pay.page').then(m => m.PayPage) },

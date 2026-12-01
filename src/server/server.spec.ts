@@ -1,8 +1,10 @@
 import { EnvError, readEnv } from './env';
 import { HtmlCache, isCacheable } from './html-cache';
-import { robotsTxt, sitemapXml } from './sitemap';
+import { RssBuilder, rssXml } from './rss';
+import { SitemapBuilder, robotsTxt, sitemapXml } from './sitemap';
 import { withTenant } from './tenant-tag';
 import { HostedTenantResolver, SingleTenantResolver, tenantId } from './tenant-resolver';
+import type { PostSummary } from '../app/core/api/types';
 import type { Tenant } from '../app/core/tenant/tenant';
 
 const single = {
@@ -108,8 +110,10 @@ describe('SingleTenantResolver', () => {
 
 describe('HtmlCache', () => {
   it('caches catalog GET pages only', () => {
-    for (const path of ['/', '/c/honey', '/p/raw-honey', '/pages/terms']) expect(isCacheable('GET', path)).toBe(true);
-    for (const path of ['/cart', '/checkout', '/checkout/pay', '/search', '/p/a/b']) expect(isCacheable('GET', path)).toBe(false);
+    for (const path of ['/', '/c/honey', '/p/raw-honey', '/pages/terms', '/journal', '/journal/', '/journal/toned-cyanotypes'])
+      expect(isCacheable('GET', path)).toBe(true);
+    for (const path of ['/cart', '/checkout', '/checkout/pay', '/search', '/p/a/b', '/journal/a/b', '/journalx'])
+      expect(isCacheable('GET', path)).toBe(false);
     expect(isCacheable('POST', '/')).toBe(false);
   });
 
@@ -144,6 +148,110 @@ describe('robots.txt and sitemap.xml', () => {
   it('escapes addresses and shortens dates', () => {
     const xml = sitemapXml('https://shop', [{ path: '/p/a&b', lastmod: '2026-10-20T10:00:00Z' }]);
     expect(xml).toContain('<loc>https://shop/p/a&amp;b</loc><lastmod>2026-10-20</lastmod>');
+  });
+
+  it("lists the journal and its posts in the store's language only", async () => {
+    const answers: Record<string, unknown> = {
+      '/store': { language: 'en' },
+      '/sitemap': {
+        categories: [],
+        products: [],
+        posts: [
+          { slug: 'older', language: 'en', updatedAt: '2026-11-01T09:00:00Z' },
+          { slug: 'newer', language: 'en', updatedAt: '2026-11-20T09:00:00Z' },
+          { slug: 'na-bulgarski', language: 'bg', updatedAt: '2026-11-21T09:00:00Z' },
+        ],
+      },
+      '/pages': [],
+    };
+    const fetchFn = (async (url: string) =>
+      new Response(JSON.stringify(answers[url.replace('https://api', '')]), { status: 200 })) as unknown as typeof fetch;
+    const xml = await new SitemapBuilder(fetchFn).build(resolved);
+    expect(xml).toContain('<loc>https://shop/journal</loc><lastmod>2026-11-20</lastmod>');
+    expect(xml).toContain('<loc>https://shop/journal/older</loc><lastmod>2026-11-01</lastmod>');
+    expect(xml).toContain('<loc>https://shop/journal/newer</loc>');
+    expect(xml).not.toContain('na-bulgarski');
+  });
+
+  it('leaves /journal out when nothing is published', async () => {
+    const fetchFn = (async (url: string) =>
+      new Response(
+        JSON.stringify(url.endsWith('/sitemap') ? { categories: [], products: [], posts: [] } : url.endsWith('/store') ? {} : []),
+        {
+          status: 200,
+        },
+      )) as unknown as typeof fetch;
+    expect(await new SitemapBuilder(fetchFn).build(resolved)).not.toContain('/journal');
+  });
+});
+
+const resolved = {
+  tenant: { id: 't', publishableKey: 'l21_pk_live_t', apiBase: 'https://api', language: 'en' as const, baseUrl: 'https://shop' },
+  serverSecret: 'l21_ss_t',
+};
+
+const summary = (slug: string, title: string, at: string, extra: Partial<PostSummary> = {}): PostSummary => ({
+  slug,
+  language: 'en',
+  title,
+  excerpt: `${title}, the excerpt`,
+  cover: null,
+  publishedAt: at,
+  updatedAt: at,
+  ...extra,
+});
+
+describe('the journal RSS feed', () => {
+  it('lists the posts with absolute links, RFC 822 dates and escaped text', () => {
+    const xml = rssXml('https://shop', { name: 'Rosha & co', language: 'en', seoDescription: null }, [
+      summary('toned', 'Toned <cyanotypes>', '2026-11-20T09:00:00Z', {
+        cover: { thumb: 't', normal: 'n', large: 'https://img/c.webp' },
+      }),
+      summary('a&b', 'Second', '2026-11-10T09:00:00Z'),
+    ]);
+    expect(xml).toMatch(/^<\?xml version="1.0" encoding="UTF-8"\?>\n<rss version="2.0"/);
+    expect(xml).toContain('<title>Rosha &amp; co: Journal</title>');
+    expect(xml).toContain('<link>https://shop/journal</link>');
+    expect(xml).toContain('<atom:link href="https://shop/journal/rss.xml" rel="self" type="application/rss+xml"/>');
+    expect(xml).toContain('<title>Toned &lt;cyanotypes&gt;</title>');
+    expect(xml).toContain('<guid isPermaLink="true">https://shop/journal/toned</guid>');
+    expect(xml).toContain('<pubDate>Fri, 20 Nov 2026 09:00:00 GMT</pubDate>');
+    expect(xml).toContain('<enclosure url="https://img/c.webp" length="0" type="image/webp"/>');
+    expect(xml).toContain('<link>https://shop/journal/a%26b</link>');
+    expect(xml).not.toContain('<cyanotypes>');
+    expect(xml.indexOf('toned')).toBeLessThan(xml.indexOf('a%26b'));
+  });
+
+  it('names the journal in the store language, and is valid with no posts', () => {
+    const xml = rssXml('https://shop', { name: 'Роша', language: 'bg', seoDescription: 'Пресовани цветя' }, []);
+    expect(xml).toContain('<title>Роша: Дневник</title>');
+    expect(xml).toContain('<description>Пресовани цветя</description>');
+    expect(xml).toContain('<language>bg</language>');
+    expect(xml).not.toContain('<item>');
+    expect(xml).toContain('</channel>\n</rss>\n');
+  });
+
+  it('asks the API for the 20 newest with the store key and secret, and caches the feed for 10 minutes', async () => {
+    const calls: { url: string; headers: Record<string, string> }[] = [];
+    const fetchFn = (async (url: string, init: RequestInit) => {
+      calls.push({ url, headers: init.headers as Record<string, string> });
+      const body = url.endsWith('/store')
+        ? { name: 'Rosha', language: 'en', seoDescription: null }
+        : { items: [summary('one', 'One', '2026-11-20T09:00:00Z')], page: 1, pageSize: 20, totalCount: 1 };
+      return new Response(JSON.stringify(body), { status: 200 });
+    }) as unknown as typeof fetch;
+    let now = 0;
+    const feeds = new RssBuilder(fetchFn, () => now);
+    expect(await feeds.build(resolved)).toContain('https://shop/journal/one');
+    expect(calls.map(c => c.url).sort()).toEqual(['https://api/posts?pageSize=20', 'https://api/store']);
+    expect(calls[0].headers['Loom21-Publishable-Key']).toBe('l21_pk_live_t');
+    expect(calls[0].headers['Loom21-Server-Secret']).toBe('l21_ss_t');
+    now = 9 * 60_000;
+    await feeds.build(resolved);
+    expect(calls.length).toBe(2);
+    now = 11 * 60_000;
+    await feeds.build(resolved);
+    expect(calls.length).toBe(4);
   });
 });
 

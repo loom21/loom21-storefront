@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { ServerRequestContext } from './app/core/tenant/tenant';
 import { EnvError, StorefrontEnv, readEnv } from './server/env';
 import { HtmlCache, isCacheable } from './server/html-cache';
+import { RssBuilder } from './server/rss';
 import { SitemapBuilder, robotsTxt, storeUnavailableHtml } from './server/sitemap';
 import { withTenant } from './server/tenant-tag';
 import { ResolvedTenant, TenantResolver, createTenantResolver } from './server/tenant-resolver';
@@ -29,7 +30,7 @@ function allowedHosts(env: StorefrontEnv): string[] {
 }
 
 /**
- * The store's Express app: /healthz, /robots.txt and /sitemap.xml per store, the built browser files, then every
+ * The store's Express app: /healthz, /robots.txt, /sitemap.xml and /journal/rss.xml per store, the built browser files, then every
  * other request rendered by Angular for its store, with the 30-second page cache for catalog pages.
  */
 export function createStoreServer({ env, resolver = createTenantResolver(env), fetchFn = fetch }: StoreServerDeps): express.Express {
@@ -41,6 +42,7 @@ export function createStoreServer({ env, resolver = createTenantResolver(env), f
   const angularApp = new AngularNodeAppEngine({ allowedHosts: allowedHosts(env), trustProxyHeaders: env.trustProxy !== false });
   const htmlCache = new HtmlCache(env.htmlCacheSeconds);
   const sitemaps = new SitemapBuilder(fetchFn);
+  const feeds = new RssBuilder(fetchFn);
 
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -81,6 +83,18 @@ export function createStoreServer({ env, resolver = createTenantResolver(env), f
       if (!resolved) return;
       const xml = await sitemaps.build(resolved);
       res.type('application/xml').setHeader('Cache-Control', 'public, max-age=600').send(xml);
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  // The journal's RSS feed: the 20 newest posts (before the Angular handler, which would answer it with a 404 page).
+  app.get('/journal/rss.xml', async (req, res, next) => {
+    try {
+      const resolved = await tenantFor(req, res);
+      if (!resolved) return;
+      const xml = await feeds.build(resolved);
+      res.type('application/rss+xml; charset=utf-8').setHeader('Cache-Control', 'public, max-age=600').send(xml);
     } catch (e) {
       next(e);
     }

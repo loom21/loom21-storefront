@@ -50,6 +50,15 @@ export function formatCountdown(ms: number): string {
   return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
 }
 
+/**
+ * "27 November 2026" / "27 ноември 2026 г." for an API date. In UTC, so the server's HTML and the browser's render
+ * show the same day (no hydration mismatch near midnight). An unreadable date gives "".
+ */
+export function formatDate(iso: string | null | undefined, locale: string): string {
+  const date = iso ? new Date(iso) : null;
+  return date && !Number.isNaN(date.getTime()) ? new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(date) : '';
+}
+
 /** An address from the API to open or link to: http(s) only (never javascript: or data:), else null. */
 export function webUrl(url: string | null | undefined): string | null {
   if (!url) return null;

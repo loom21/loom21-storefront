@@ -55,7 +55,7 @@ export interface Store {
   tagline: string | null;
   /** The message forms the store takes (POST /messages); both off unless the merchant turns them on. */
   forms: { contact: boolean; commission: boolean };
-  /** The store has at least one published journal post (S7; not used yet). */
+  /** The store has at least one published journal post: the header links /journal. */
   journal: boolean;
 }
 
@@ -154,8 +154,46 @@ export interface SitemapPost {
 export interface Sitemap {
   categories: SitemapEntry[];
   products: SitemapEntry[];
-  /** Journal posts (S7; not used yet). */
+  /** Published journal posts, in every language the store writes in. */
   posts: SitemapPost[];
+}
+
+/** A journal post in GET /posts, newest first. */
+export interface PostSummary {
+  slug: string;
+  language: string;
+  title: string;
+  /** The merchant's, else the body's first paragraph as plain text (at most 300 characters): never null. */
+  excerpt: string;
+  /** Null without a cover. */
+  cover: ProductImage | null;
+  publishedAt: string;
+  updatedAt: string;
+}
+
+/** The older (previous) or newer (next) post in the same language. */
+export interface PostLink {
+  slug: string;
+  title: string;
+}
+
+/** The same post in another language (B4). Not linked yet: this site has one language. */
+export interface PostAlternate {
+  language: string;
+  slug: string;
+}
+
+/** GET /posts/{slug}: a 404 for a draft or a post scheduled for later. */
+export interface Post extends PostSummary {
+  /** Raw Markdown, its images already public URLs: render it sanitised. */
+  bodyMarkdown: string;
+  /** "Works in this post": only the ones still published. */
+  products: ProductSummary[];
+  alternates: PostAlternate[];
+  /** The older post; null for the oldest. */
+  previous: PostLink | null;
+  /** The newer post; null for the newest. */
+  next: PostLink | null;
 }
 
 export interface PageSummary {
