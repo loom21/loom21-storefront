@@ -4,12 +4,13 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Observable, catchError, forkJoin, map, of, startWith, switchMap, tap } from 'rxjs';
 import { loadFailure } from '../../core/api/api-error';
 import { ProductQuery, StorefrontApi } from '../../core/api/storefront-api';
-import type { Product, ProductSummary } from '../../core/api/types';
+import type { Product, ProductImage, ProductSummary } from '../../core/api/types';
 import { CartStore } from '../../core/cart/cart.store';
 import { clampQuantity } from '../../core/format';
 import { ARTWORK_FIELDS, artworkFields } from '../../core/gallery';
 import { responseStatus } from '../../core/http-status';
 import { I18n, TPipe } from '../../core/i18n/i18n.service';
+import { ImageSize, imageSize } from '../../core/image-size';
 import { SeoService } from '../../core/seo/seo.service';
 import { StoreConfig } from '../../core/store/store-config';
 import { AvailabilityBadgeComponent } from '../../shared/availability-badge.component';
@@ -61,7 +62,15 @@ const NO_RELATED: Related = { prints: [], original: null, more: [] };
               <div class="ggallery" [class.ggallery--strip]="p.images.length > 1">
                 @if (p.images.length) {
                   @let image = p.images[photo() < p.images.length ? photo() : 0];
-                  <img class="ggallery__main" [src]="image.large" [alt]="p.name" width="800" height="1000" fetchpriority="high" />
+                  @let main = mainSize(image);
+                  <img
+                    class="ggallery__main"
+                    [src]="image.large"
+                    [alt]="p.name"
+                    [width]="main.width"
+                    [height]="main.height"
+                    fetchpriority="high"
+                  />
                   @if (p.images.length > 1) {
                     <div class="ggallery__thumbs">
                       @for (img of p.images; track img.thumb; let i = $index) {
@@ -72,7 +81,8 @@ const NO_RELATED: Related = { prints: [], original: null, more: [] };
                           (click)="photo.set(i)"
                           [attr.aria-label]="'product.photo' | t: { n: i + 1, total: p.images.length }"
                         >
-                          <img [src]="img.thumb" alt="" width="80" height="100" loading="lazy" />
+                          @let thumb = thumbSize(img);
+                          <img [src]="img.thumb" alt="" [width]="thumb.width" [height]="thumb.height" loading="lazy" />
                         </button>
                       }
                     </div>
@@ -220,7 +230,15 @@ const NO_RELATED: Related = { prints: [], original: null, more: [] };
               <div class="gallery">
                 @if (p.images.length) {
                   @let image = p.images[photo() < p.images.length ? photo() : 0];
-                  <img class="gallery__main" [src]="image.large" [alt]="p.name" width="800" height="800" fetchpriority="high" />
+                  @let main = mainSize(image);
+                  <img
+                    class="gallery__main"
+                    [src]="image.large"
+                    [alt]="p.name"
+                    [width]="main.width"
+                    [height]="main.height"
+                    fetchpriority="high"
+                  />
                   @if (p.images.length > 1) {
                     <div class="gallery__thumbs">
                       @for (img of p.images; track img.thumb; let i = $index) {
@@ -231,7 +249,8 @@ const NO_RELATED: Related = { prints: [], original: null, more: [] };
                           (click)="photo.set(i)"
                           [attr.aria-label]="'product.photo' | t: { n: i + 1, total: p.images.length }"
                         >
-                          <img [src]="img.thumb" alt="" width="80" height="80" loading="lazy" />
+                          @let thumb = thumbSize(img);
+                          <img [src]="img.thumb" alt="" [width]="thumb.width" [height]="thumb.height" loading="lazy" />
                         </button>
                       }
                     </div>
@@ -448,6 +467,15 @@ export class ProductPage {
     this.cart.add(product.id, this.quantity(), product.availability.maxQuantity);
     this.added.set(true);
     this.quantity.set(1);
+  }
+
+  /** The photo's own proportions from the API; without them 4:5 in the gallery theme, square otherwise (as before). */
+  mainSize(image: ProductImage): ImageSize {
+    return imageSize(image, 800, this.gallery() ? 1000 : 800);
+  }
+
+  thumbSize(image: ProductImage): ImageSize {
+    return imageSize(image, 80, this.gallery() ? 100 : 80);
   }
 
   fieldValue(value: unknown): string {

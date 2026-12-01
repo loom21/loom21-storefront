@@ -162,6 +162,31 @@ test.describe('gallery theme', () => {
     await expect(page.getByTestId('cart-count')).toHaveText('1');
   });
 
+  test("photos carry their own width and height; the boxes are --tile-ratio (square) and don't crop", async ({ page, request }) => {
+    // Rendered on the server, so the browser reserves the space before any photo loads.
+    const html = await (await request.get(`${GALLERY}/`)).text();
+    const tileImg = (alt: string) => html.match(new RegExp(`<img[^>]*alt="${alt}"[^>]*>`))?.[0] ?? '';
+    expect(tileImg('Eschscholzia californica')).toMatch(/width="400" height="267"/); // landscape 3:2
+    expect(tileImg('Pulsatilla vulgaris')).toMatch(/width="400" height="500"/); // portrait 4:5
+    // The hero is still the only high-priority image.
+    expect(html.match(/<img[^>]*fetchpriority="high"[^>]*>/g)).toHaveLength(1);
+
+    await page.goto(`${GALLERY}/p/eschscholzia-californica`);
+    const main = page.locator('img.ggallery__main');
+    await expect(main).toHaveAttribute('width', '800');
+    await expect(main).toHaveAttribute('height', '533');
+    await expect(main).toHaveCSS('object-fit', 'contain');
+    // Square, unless that would be taller than 85% of the window.
+    const box = (await main.boundingBox())!;
+    const viewport = page.viewportSize()!;
+    expect(Math.abs(box.height - Math.min(box.width, viewport.height * 0.85))).toBeLessThan(2);
+
+    await page.goto(`${GALLERY}/p/pulsatilla-vulgaris`);
+    await expect(page.locator('.ggallery__thumb img').first()).toHaveAttribute('height', '100');
+    const tile = (await page.getByTestId('more').locator('.tile__photo').first().boundingBox())!;
+    expect(Math.abs(tile.width - tile.height)).toBeLessThan(2);
+  });
+
   test("hydration repeats none of the server's API calls, the related lists included", async ({ page, request }) => {
     await page.goto(`${GALLERY}/p/helleborus`);
     await page.waitForLoadState('networkidle');
@@ -216,6 +241,12 @@ test.describe('default theme', () => {
     await expect(page.getByTestId('gallery-header')).toHaveCount(0);
     await expect(page.locator('.header')).toBeVisible();
     expect(urls.filter(u => u.includes('/fonts/'))).toEqual([]);
+    // Square photos, cropped to fill, with their sizes from the API (800×800 here, as before).
+    const main = page.locator('img.gallery__main');
+    await expect(main).toHaveAttribute('width', '800');
+    await expect(main).toHaveAttribute('height', '800');
+    await expect(main).toHaveCSS('object-fit', 'cover');
+    await expect(main).toHaveCSS('aspect-ratio', '1 / 1');
 
     const calls = await productCalls(request);
     expect(calls).toContain('/products?sort=newest&pageSize=12');

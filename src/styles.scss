@@ -983,8 +983,8 @@ legend {
 }
 
 /*
- * Gallery theme (data-theme='gallery'): for artists. A paper ground, no cards, borders or shadows, large portrait
- * tiles that never crop the work, a light display serif for names and statements, a plain sans for the rest.
+ * Gallery theme (data-theme='gallery'): for artists. A paper ground, no cards, borders or shadows, large tiles
+ * (--tile-ratio) that never crop the work, a light display serif for names and statements, a plain sans for the rest.
  * Fonts are self-hosted in /fonts (latin and cyrillic, OFL: see the licence files there). A browser downloads a font
  * only when a rule uses it, and only the gallery rules do, so default stores load no fonts at all.
  */
@@ -1036,6 +1036,8 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
   --max: 1440px;
   --pad: clamp(16px, 4vw, 80px);
   --ggap: clamp(16px, 2.5vw, 40px);
+  /* The box of a tile and of the product page's photo; any frame fits inside it uncropped (object-fit: contain). */
+  --tile-ratio: 1 / 1;
   --font-display: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
   --font-body: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-family: var(--font-body);
@@ -1269,7 +1271,7 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     font-weight: 500;
   }
 
-  /* Grid and tiles: 3 / 2 / 1 columns, portrait 4:5, the photo never cropped */
+  /* Grid and tiles: 3 / 2 / 1 columns, boxes of --tile-ratio, the photo never cropped */
   .ggrid {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -1292,7 +1294,7 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     text-decoration: none;
   }
   .tile__photo {
-    aspect-ratio: 4 / 5;
+    aspect-ratio: var(--tile-ratio);
     background: var(--surface);
   }
   .tile__photo img {
@@ -1357,7 +1359,7 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
   }
   .ggallery__main {
     width: 100%;
-    aspect-ratio: 4 / 5;
+    aspect-ratio: var(--tile-ratio);
     max-height: 85vh;
     object-fit: contain;
     background: var(--surface);

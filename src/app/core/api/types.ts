@@ -71,6 +71,9 @@ export interface ProductImage {
   thumb: string;
   normal: string;
   large: string;
+  /** The large size's pixels (the smaller sizes have the same proportions). Set on product photos; null on a hero or a cover. */
+  width: number | null;
+  height: number | null;
 }
 
 export interface Availability {

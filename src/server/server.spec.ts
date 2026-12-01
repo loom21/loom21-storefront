@@ -205,7 +205,7 @@ describe('the journal RSS feed', () => {
   it('lists the posts with absolute links, RFC 822 dates and escaped text', () => {
     const xml = rssXml('https://shop', { name: 'Rosha & co', language: 'en', seoDescription: null }, [
       summary('toned', 'Toned <cyanotypes>', '2026-11-20T09:00:00Z', {
-        cover: { thumb: 't', normal: 'n', large: 'https://img/c.webp' },
+        cover: { thumb: 't', normal: 'n', large: 'https://img/c.webp', width: null, height: null },
       }),
       summary('a&b', 'Second', '2026-11-10T09:00:00Z'),
     ]);

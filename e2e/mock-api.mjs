@@ -49,10 +49,13 @@ const categories = [
   { id: '22222222-2222-2222-2222-222222222222', slug: 'candles', name: 'Candles', pictureUrl: null, updatedAt: now },
 ];
 
+// A product photo has its large size's pixels, like the API's.
 const image = name => ({
   thumb: `https://picsum.photos/seed/${name}/160/160`,
   normal: `https://picsum.photos/seed/${name}/400/400`,
   large: `https://picsum.photos/seed/${name}/800/800`,
+  width: 800,
+  height: 800,
 });
 
 const baseProducts = [
@@ -152,11 +155,15 @@ const pages = [
 
 // The artist's store. Photos are SVGs from this mock (/img/{seed}/{width}/{height}.svg), portrait like her frames.
 const MOCK_ORIGIN = `http://localhost:${PORT}`;
+// A hero or a cover keeps no size (width and height null, like the API's); an artwork's photo has its large size's pixels.
 const art = (name, w = 4, h = 5) => ({
   thumb: `${MOCK_ORIGIN}/img/${name}/${w * 40}/${h * 40}.svg`,
   normal: `${MOCK_ORIGIN}/img/${name}/${w * 100}/${h * 100}.svg`,
   large: `${MOCK_ORIGIN}/img/${name}/${w * 300}/${h * 300}.svg`,
+  width: null,
+  height: null,
 });
+const artPhoto = (name, [w, h] = [4, 5]) => ({ ...art(name, w, h), width: w * 300, height: h * 300 });
 const galleryCategories = [
   { id: '33333333-3333-3333-3333-333333333331', slug: 'pressed-flowers', name: 'Pressed flowers', pictureUrl: null, updatedAt: now },
   { id: '33333333-3333-3333-3333-333333333332', slug: 'cyanotypes', name: 'Cyanotypes', pictureUrl: null, updatedAt: now },
@@ -206,7 +213,8 @@ const galleryProducts = [
   ]),
   artwork(201, 'pulsatilla-vulgaris', 'Pulsatilla vulgaris', flowers, 'RH-020', 1, 8, [size('21×30'), year(2026)], 3),
   artwork(204, 'octopus', 'Octopus', cyanotypes, 'RH-102', 1, 7, [size('20×25'), year(2026)]),
-  artwork(202, 'eschscholzia-californica', 'Eschscholzia californica', flowers, 'RH-031', 1, 6, [year(2026)]),
+  // A landscape frame (3:2) among the portrait ones.
+  { ...artwork(202, 'eschscholzia-californica', 'Eschscholzia californica', flowers, 'RH-031', 1, 6, [year(2026)]), ratio: [3, 2] },
 ];
 // The artist's journal: 14 published posts (12 a page, so two pages), newest first, and a draft that answers 404. The
 // newest has a cover, a captioned image, a <script> that must show as text, and three works; the second has no cover.
@@ -356,7 +364,7 @@ function summary(p) {
     price: p.price,
     priceSats: state.config.hidePrices ? null : sats(p.price),
     currency: 'EUR',
-    image: p.images ? (p.art ? art(p.slug) : image(p.slug)) : null,
+    image: p.images ? (p.art ? artPhoto(p.slug, p.ratio) : image(p.slug)) : null,
     availability: availability(p),
     updatedAt: now,
   };
@@ -368,7 +376,9 @@ function full(p) {
     category: p.category,
     model: p.model,
     priceTiers: p.priceTiers,
-    images: Array.from({ length: p.images }, (_, i) => (p.art ? art(i ? `${p.slug}-${i}` : p.slug) : image(`${p.slug}-${i}`))),
+    images: Array.from({ length: p.images }, (_, i) =>
+      p.art ? artPhoto(i ? `${p.slug}-${i}` : p.slug, p.ratio) : image(`${p.slug}-${i}`),
+    ),
     customFields: p.customFields,
     code: p.code,
     publicDescription: p.publicDescription,

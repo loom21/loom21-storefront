@@ -2,13 +2,15 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { RouterLink } from '@angular/router';
 import type { ProductSummary } from '../core/api/types';
 import { TPipe } from '../core/i18n/i18n.service';
+import { imageSize } from '../core/image-size';
 import { StoreConfig } from '../core/store/store-config';
 import { AvailabilityBadgeComponent } from './availability-badge.component';
 import { PriceComponent } from './price.component';
 
 /**
- * A product in a grid: photo, name, price, availability; the whole card links to its page. Gallery theme: a 4:5 tile
- * (the photo never cropped), the name in the display serif, then the price or "Sold".
+ * A product in a grid: photo, name, price, availability; the whole card links to its page. Gallery theme: a tile of
+ * --tile-ratio (the photo never cropped), the name in the display serif, then the price or "Sold". The photo's width and
+ * height come from the API, so the browser reserves its space.
  */
 @Component({
   selector: 'app-product-card',
@@ -23,8 +25,8 @@ import { PriceComponent } from './price.component';
             <img
               [src]="p.image.normal"
               [alt]="p.name"
-              width="400"
-              height="500"
+              [width]="size().width"
+              [height]="size().height"
               [attr.loading]="eager() ? 'eager' : 'lazy'"
               [attr.fetchpriority]="eager() ? 'high' : null"
               decoding="async"
@@ -45,8 +47,8 @@ import { PriceComponent } from './price.component';
             <img
               [src]="p.image.normal"
               [alt]="p.name"
-              width="400"
-              height="400"
+              [width]="size().width"
+              [height]="size().height"
               [attr.loading]="eager() ? 'eager' : 'lazy'"
               [attr.fetchpriority]="eager() ? 'high' : null"
               decoding="async"
@@ -67,5 +69,7 @@ export class ProductCardComponent {
   readonly product = input.required<ProductSummary>();
   /** The first cards on a page load at once (they are the largest paint). */
   readonly eager = input(false);
+  /** Without a size from the API: 4:5 in the gallery theme, square otherwise (as before). */
+  readonly size = computed(() => imageSize(this.product().image, 400, this.config.gallery() ? 500 : 400));
   readonly link = computed(() => ['/p', this.product().slug ?? String(this.product().id)]);
 }

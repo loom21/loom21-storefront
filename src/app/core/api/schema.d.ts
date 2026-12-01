@@ -772,6 +772,10 @@ export interface components {
       thumb?: string | null;
       normal?: string | null;
       large?: string | null;
+      /** Format: int32 */
+      width?: number | null;
+      /** Format: int32 */
+      height?: number | null;
     };
     ProductResponse: {
       /** Format: int32 */
