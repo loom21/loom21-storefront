@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { catchError, map, of, startWith, switchMap, tap } from 'rxjs';
+import { loadFailure } from '../../core/api/api-error';
 import { StorefrontApi } from '../../core/api/storefront-api';
 import type { Paged, PostSummary } from '../../core/api/types';
 import { formatDate } from '../../core/format';
@@ -10,6 +11,7 @@ import { I18n, TPipe } from '../../core/i18n/i18n.service';
 import { SeoService } from '../../core/seo/seo.service';
 import { StoreConfig } from '../../core/store/store-config';
 import { readPage } from '../catalog/product-list.component';
+import { LoadFailedComponent } from '../../shared/load-failed.component';
 import { NotFoundPage } from '../not-found/not-found.page';
 
 /** Posts per page: on the gallery's first page, the newest across the full width and 11 in the grid. */
@@ -17,7 +19,7 @@ export const JOURNAL_PAGE_SIZE = 12;
 /** Where the journal's RSS feed is (src/server.ts). */
 export const JOURNAL_FEED = '/journal/rss.xml';
 
-type State = { kind: 'loading' } | { kind: 'missing' } | { kind: 'ready'; paged: Paged<PostSummary> };
+type State = { kind: 'loading' } | { kind: 'missing' } | { kind: 'failed' } | { kind: 'ready'; paged: Paged<PostSummary> };
 
 /**
  * /journal?page=: the store's published posts, newest first, rendered on the server. Gallery theme: the newest post
@@ -27,7 +29,7 @@ type State = { kind: 'loading' } | { kind: 'missing' } | { kind: 'ready'; paged:
 @Component({
   selector: 'app-journal-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, TPipe, NotFoundPage],
+  imports: [RouterLink, TPipe, NotFoundPage, LoadFailedComponent],
   template: `
     @let s = state();
     @switch (s.kind) {
@@ -120,6 +122,9 @@ type State = { kind: 'loading' } | { kind: 'missing' } | { kind: 'ready'; paged:
       @case ('missing') {
         <app-not-found-page />
       }
+      @case ('failed') {
+        <app-load-failed />
+      }
       @default {
         <div class="container section" aria-busy="true"></div>
       }
@@ -142,7 +147,7 @@ export class JournalPage {
       switchMap(page =>
         this.api.journalPosts(page, JOURNAL_PAGE_SIZE).pipe(
           map((paged): State => (paged.items.length ? { kind: 'ready', paged } : { kind: 'missing' })),
-          catchError(() => of<State>({ kind: 'missing' })),
+          catchError(e => of<State>(loadFailure(e))),
           tap(state => this.describe(state)),
           startWith<State>({ kind: 'loading' }),
         ),

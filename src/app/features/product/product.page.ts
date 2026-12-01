@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Observable, catchError, forkJoin, map, of, startWith, switchMap, tap } from 'rxjs';
+import { loadFailure } from '../../core/api/api-error';
 import { ProductQuery, StorefrontApi } from '../../core/api/storefront-api';
 import type { Product, ProductSummary } from '../../core/api/types';
 import { CartStore } from '../../core/cart/cart.store';
@@ -12,12 +13,13 @@ import { I18n, TPipe } from '../../core/i18n/i18n.service';
 import { SeoService } from '../../core/seo/seo.service';
 import { StoreConfig } from '../../core/store/store-config';
 import { AvailabilityBadgeComponent } from '../../shared/availability-badge.component';
+import { LoadFailedComponent } from '../../shared/load-failed.component';
 import { MarkdownPipe } from '../../shared/markdown.pipe';
 import { PriceComponent } from '../../shared/price.component';
 import { ProductCardComponent } from '../../shared/product-card.component';
 import { NotFoundPage } from '../not-found/not-found.page';
 
-type State = { kind: 'loading' } | { kind: 'missing' } | { kind: 'ready'; product: Product };
+type State = { kind: 'loading' } | { kind: 'missing' } | { kind: 'failed' } | { kind: 'ready'; product: Product };
 
 interface Related {
   prints: ProductSummary[];
@@ -36,7 +38,16 @@ const NO_RELATED: Related = { prints: [], original: null, more: [] };
 @Component({
   selector: 'app-product-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, TPipe, PriceComponent, AvailabilityBadgeComponent, MarkdownPipe, ProductCardComponent, NotFoundPage],
+  imports: [
+    RouterLink,
+    TPipe,
+    PriceComponent,
+    AvailabilityBadgeComponent,
+    MarkdownPipe,
+    ProductCardComponent,
+    NotFoundPage,
+    LoadFailedComponent,
+  ],
   template: `
     @let s = state();
     @switch (s.kind) {
@@ -327,6 +338,9 @@ const NO_RELATED: Related = { prints: [], original: null, more: [] };
       @case ('missing') {
         <app-not-found-page />
       }
+      @case ('failed') {
+        <app-load-failed />
+      }
       @default {
         <div class="container section" aria-busy="true"></div>
       }
@@ -351,7 +365,7 @@ export class ProductPage {
       switchMap(slug =>
         this.api.product(slug).pipe(
           map((product): State => ({ kind: 'ready', product })),
-          catchError(() => of<State>({ kind: 'missing' })),
+          catchError(e => of<State>(loadFailure(e))),
           tap(state => this.describe(state)),
           startWith<State>({ kind: 'loading' }),
         ),

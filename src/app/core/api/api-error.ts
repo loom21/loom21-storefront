@@ -34,6 +34,18 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * What a page shows when loading its data failed. Only the API's 404 means the page doesn't exist. Anything else
+ * (a refused origin, a 5xx, no connection) is a page that couldn't load, so it isn't reported as "Page not found".
+ * The API's reason goes to the console for the developer.
+ */
+export function loadFailure(error: unknown): { kind: 'missing' } | { kind: 'failed' } {
+  const e = ApiError.from(error);
+  if (e.status === 404) return { kind: 'missing' };
+  console.error(`Loom21 Storefront API: ${e.status || ''} ${e.code}${e.problem?.detail ? ` (${e.problem.detail})` : ''}`.trim());
+  return { kind: 'failed' };
+}
+
 /** The codes the store has a buyer-facing text for (i18n key "error.<code>"). */
 export const KNOWN_ERRORS = [
   'insufficient_stock',

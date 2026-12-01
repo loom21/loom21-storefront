@@ -2,15 +2,17 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { catchError, combineLatest, distinctUntilChanged, map, of, startWith, switchMap, tap } from 'rxjs';
+import { loadFailure } from '../../core/api/api-error';
 import { StorefrontApi } from '../../core/api/storefront-api';
 import type { MessageType, Page } from '../../core/api/types';
 import { SeoService } from '../../core/seo/seo.service';
 import { StoreConfig } from '../../core/store/store-config';
 import { MarkdownPipe } from '../../shared/markdown.pipe';
 import { MessageFormComponent, MessageProduct } from '../../shared/message-form.component';
+import { LoadFailedComponent } from '../../shared/load-failed.component';
 import { NotFoundPage } from '../not-found/not-found.page';
 
-type State = { kind: 'loading' } | { kind: 'missing' } | { kind: 'ready'; page: Page };
+type State = { kind: 'loading' } | { kind: 'missing' } | { kind: 'failed' } | { kind: 'ready'; page: Page };
 
 /** The page that carries each form. */
 const FORM_PAGES: Record<string, MessageType> = { contact: 'contact', commissions: 'commission' };
@@ -24,7 +26,7 @@ const FORM_PAGES: Record<string, MessageType> = { contact: 'contact', commission
 @Component({
   selector: 'app-legal-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MarkdownPipe, MessageFormComponent, NotFoundPage],
+  imports: [MarkdownPipe, MessageFormComponent, NotFoundPage, LoadFailedComponent],
   template: `
     @let s = state();
     @switch (s.kind) {
@@ -38,6 +40,9 @@ const FORM_PAGES: Record<string, MessageType> = { contact: 'contact', commission
       }
       @case ('missing') {
         <app-not-found-page />
+      }
+      @case ('failed') {
+        <app-load-failed />
       }
       @default {
         <div class="container section" aria-busy="true"></div>
@@ -58,7 +63,7 @@ export class LegalPage {
       switchMap(type =>
         this.api.page(type).pipe(
           map((page): State => ({ kind: 'ready', page })),
-          catchError(() => of<State>({ kind: 'missing' })),
+          catchError(e => of<State>(loadFailure(e))),
           tap(state => {
             if (state.kind === 'ready')
               this.seo.set({ title: `${state.page.title} | ${this.config.store()?.name ?? ''}`, path: `/pages/${state.page.type}` });

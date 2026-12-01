@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { catchError, map, of, startWith, switchMap, tap } from 'rxjs';
+import { loadFailure } from '../../core/api/api-error';
 import { StorefrontApi } from '../../core/api/storefront-api';
 import type { Post } from '../../core/api/types';
 import { formatDate } from '../../core/format';
@@ -11,10 +12,11 @@ import { SeoService, articleJsonLd } from '../../core/seo/seo.service';
 import { StoreConfig } from '../../core/store/store-config';
 import { MarkdownPipe } from '../../shared/markdown.pipe';
 import { ProductCardComponent } from '../../shared/product-card.component';
+import { LoadFailedComponent } from '../../shared/load-failed.component';
 import { NotFoundPage } from '../not-found/not-found.page';
 import { JOURNAL_FEED } from './journal.page';
 
-type State = { kind: 'loading' } | { kind: 'missing' } | { kind: 'ready'; post: Post };
+type State = { kind: 'loading' } | { kind: 'missing' } | { kind: 'failed' } | { kind: 'ready'; post: Post };
 
 /** Facebook's and Pinterest's share pages: plain links, nothing of theirs loads on the store. */
 export function shareLinks(url: string, title: string, image: string | null): { facebook: string; pinterest: string } {
@@ -34,7 +36,7 @@ export function shareLinks(url: string, title: string, image: string | null): { 
 @Component({
   selector: 'app-post-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, TPipe, MarkdownPipe, ProductCardComponent, NotFoundPage],
+  imports: [RouterLink, TPipe, MarkdownPipe, ProductCardComponent, NotFoundPage, LoadFailedComponent],
   template: `
     @let s = state();
     @switch (s.kind) {
@@ -114,6 +116,9 @@ export function shareLinks(url: string, title: string, image: string | null): { 
       @case ('missing') {
         <app-not-found-page />
       }
+      @case ('failed') {
+        <app-load-failed />
+      }
       @default {
         <div class="container section" aria-busy="true"></div>
       }
@@ -136,7 +141,7 @@ export class PostPage {
       switchMap(slug =>
         this.api.journalPost(slug).pipe(
           map((post): State => ({ kind: 'ready', post })),
-          catchError(() => of<State>({ kind: 'missing' })),
+          catchError(e => of<State>(loadFailure(e))),
           tap(state => this.describe(state)),
           startWith<State>({ kind: 'loading' }),
         ),

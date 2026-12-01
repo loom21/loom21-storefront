@@ -12,7 +12,9 @@
 //                            failPayments (that many POST …/payments answer 502 payment_provider_error),
 //                            forms: { contact, commission } (both stores; both off when not set),
 //                            rateLimitMessages (POST /messages answers 429 rate_limited),
-//                            journal (the bee shop's two posts are published; the artist's journal always is) }
+//                            journal (the bee shop's two posts are published; the artist's journal always is),
+//                            allowedOrigins (a list: a browser call from any other Origin answers 403
+//                            origin_not_allowed, as the real API does; the store server sends no Origin) }
 //   GET  /__test/messages  the messages POST /messages kept (never a filled honeypot's)
 //   POST /__test/pay       pays every open checkout
 //   POST /__test/forget    forgets every checkout (their status is then 404, as after a long time)
@@ -619,6 +621,10 @@ const server = createServer(async (req, res) => {
     clientIp: req.headers['loom21-client-ip'] ?? null,
     origin: req.headers.origin ?? null,
   });
+
+  const origin = req.headers.origin;
+  if (origin && state.config.allowedOrigins && !state.config.allowedOrigins.includes(origin))
+    return problem(res, 403, 'origin_not_allowed', { detail: `Origin ${origin} isn't allowed for this storefront.` });
 
   const key = req.headers['loom21-publishable-key'];
   if ((key !== KEY && key !== BG_KEY && key !== GALLERY_KEY) || state.config.storeDisabled) return problem(res, 401, 'invalid_key');

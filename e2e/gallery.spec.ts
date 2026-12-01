@@ -188,6 +188,21 @@ test.describe('gallery theme', () => {
     await expect(page.getByTestId('page-body')).toContainText('The garden');
     await expect(page.getByTestId('page-body').locator('img')).toHaveCount(0);
   });
+
+  test('a page the browser cannot load is not "Page not found": it says so and offers to try again', async ({ page, request }) => {
+    // The API refuses the browser's origin (403 origin_not_allowed) but serves the store server, so the first page
+    // renders and the next one, loaded in the browser, fails.
+    await request.post(`${MOCK}/__test/config`, { data: { allowedOrigins: ['https://rosha.example'] } });
+    await page.goto(`${GALLERY}/`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Rosha');
+    await page.getByTestId('gallery-header').getByRole('link', { name: 'Pressed flowers' }).click();
+    await expect(page.getByTestId('load-failed')).toBeVisible();
+    await expect(page.getByTestId('not-found')).toHaveCount(0);
+    // Once the API lets the browser in, "Try again" loads the page.
+    await request.post(`${MOCK}/__test/config`, { data: { allowedOrigins: null } });
+    await page.getByTestId('load-failed').getByRole('button').click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pressed flowers');
+  });
 });
 
 test.describe('default theme', () => {

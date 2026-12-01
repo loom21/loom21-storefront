@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { catchError, combineLatest, map, of, startWith, switchMap, tap } from 'rxjs';
+import { loadFailure } from '../../core/api/api-error';
 import { ProductQuery, StorefrontApi } from '../../core/api/storefront-api';
 import type { Category, Paged, ProductSort, ProductSummary } from '../../core/api/types';
 import { responseStatus } from '../../core/http-status';
@@ -9,12 +10,14 @@ import { TPipe } from '../../core/i18n/i18n.service';
 import { SeoService } from '../../core/seo/seo.service';
 import { StoreConfig } from '../../core/store/store-config';
 import { CollectionsBarComponent } from '../../shared/collections-bar.component';
+import { LoadFailedComponent } from '../../shared/load-failed.component';
 import { NotFoundPage } from '../not-found/not-found.page';
 import { PAGE_SIZE, ProductListComponent, readPage, readSort } from './product-list.component';
 
 type State =
   | { kind: 'loading' }
   | { kind: 'missing' }
+  | { kind: 'failed' }
   | { kind: 'ready'; category: Category; products: Paged<ProductSummary>; sort: ProductSort; available: boolean };
 
 /**
@@ -25,7 +28,7 @@ type State =
 @Component({
   selector: 'app-category-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, TPipe, ProductListComponent, CollectionsBarComponent, NotFoundPage],
+  imports: [RouterLink, TPipe, ProductListComponent, CollectionsBarComponent, NotFoundPage, LoadFailedComponent],
   template: `
     @let s = state();
     @switch (s.kind) {
@@ -59,6 +62,9 @@ type State =
       @case ('missing') {
         <app-not-found-page />
       }
+      @case ('failed') {
+        <app-load-failed />
+      }
       @default {
         <div class="container section" aria-busy="true"></div>
       }
@@ -87,7 +93,7 @@ export class CategoryPage {
             const category = categories.find(c => c.slug === slug);
             return category ? { kind: 'ready', category, products, sort, available } : { kind: 'missing' };
           }),
-          catchError(() => of<State>({ kind: 'missing' })),
+          catchError(e => of<State>(loadFailure(e))),
           tap(state => this.describe(state, slug, page)),
           startWith<State>({ kind: 'loading' }),
         ),
