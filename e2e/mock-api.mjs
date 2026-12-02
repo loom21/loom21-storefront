@@ -215,6 +215,10 @@ const galleryProducts = [
   artwork(204, 'octopus', 'Octopus', cyanotypes, 'RH-102', 1, 7, [size('20×25'), year(2026)]),
   // A landscape frame (3:2) among the portrait ones.
   { ...artwork(202, 'eschscholzia-californica', 'Eschscholzia californica', flowers, 'RH-031', 1, 6, [year(2026)]), ratio: [3, 2] },
+  // Older cyanotypes, all available: with them, more than the home page's six works are available.
+  artwork(206, 'fern', 'Fern', cyanotypes, 'RH-103', 1, 5, [size('20×25'), year(2026)]),
+  artwork(207, 'queen-annes-lace', "Queen Anne's lace", cyanotypes, 'RH-104', 1, 4, [size('20×25'), year(2025)]),
+  artwork(208, 'ginkgo', 'Ginkgo', cyanotypes, 'RH-105', 1, 3, [size('20×25'), year(2025)]),
 ];
 // The artist's journal: 14 published posts (12 a page, so two pages), newest first, and a draft that answers 404. The
 // newest has a cover, a captioned image, a <script> that must show as text, and three works; the second has no cover.
@@ -292,6 +296,7 @@ const galleryPages = [
     updatedAt: now,
   },
   { type: 'terms', group: 'legal', title: 'Terms', bodyMarkdown: '# Terms\n\nOriginals are one of a kind.', updatedAt: now },
+  { type: 'shipping', group: 'legal', title: 'Delivery', bodyMarkdown: '# Delivery\n\nFramed and insured.', updatedAt: now },
 ];
 
 /** The current request's store: the artist's for the gallery key, the bee shop for the others. */
@@ -428,7 +433,8 @@ function store() {
       logoUrl: null,
       supportEmail: 'studio@rosha.example',
       currency: 'EUR',
-      paymentMethods: ['lightning', 'onchain', 'card'],
+      // bitcoinOnly here only takes the card away (the home page's payment line).
+      paymentMethods: c.bitcoinOnly ? ['lightning', 'onchain'] : ['lightning', 'onchain', 'card'],
       shippingMethods,
       bitcoin: { hidePrices: false, bitcoinOnly: false },
       vat: { charged: false, rate: 0 },

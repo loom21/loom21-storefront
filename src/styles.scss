@@ -1566,11 +1566,14 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     }
   }
 
-  /* Home */
+  /*
+   * Home (design pass D3): hero, intro, collections bar, "Available now", the About block, the payment and delivery
+   * strip.
+   */
   .ghero img {
+    display: block;
     width: 100%;
-    height: 40vh;
-    min-height: 240px;
+    height: clamp(300px, 46vw, 560px);
     object-fit: cover;
   }
   .gintro {
@@ -1578,12 +1581,115 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     padding-bottom: clamp(16px, 3vw, 40px);
     text-align: center;
   }
-  .tagline p {
+  .gintro__title {
+    @include type-d1;
+    margin: 0 auto;
+    max-width: 20ch;
+    overflow-wrap: anywhere;
+  }
+  .gintro__text {
+    @include type-s1;
+    margin: 16px auto 0;
+    max-width: 52ch;
+    color: var(--muted);
+  }
+  .ghome__section {
+    margin-top: calc(var(--ggap) * 1.5);
+    margin-bottom: calc(var(--ggap) * 2);
+  }
+  .ghome__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px 24px;
+    margin-bottom: var(--ggap);
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .ghome__title {
+    @include type-d3;
     margin: 0;
-    @include display-font;
-    font-weight: 300;
-    font-size: clamp(28px, 4vw, 48px);
-    line-height: 1.25;
+  }
+  .ghome__all {
+    @include type-s2;
+    letter-spacing: 0.04em;
+    text-decoration: none;
+  }
+  .ghome__all:hover,
+  .gabout__links a:hover,
+  .gstrip a:hover {
+    text-decoration: underline;
+  }
+  .gabout {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    gap: calc(var(--ggap) * 1.5);
+    align-items: center;
+  }
+  .gabout--text {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gabout--text .gabout__text {
+    max-width: 68ch;
+  }
+  .gabout__photo {
+    aspect-ratio: 4 / 5;
+    background: var(--surface);
+  }
+  .gabout__photo img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .gabout__title {
+    @include type-d3;
+    margin: 0 0 20px;
+  }
+  .gabout__body {
+    @include type-s1;
+  }
+  .gabout__body p {
+    margin: 0;
+  }
+  .gabout__links {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 28px;
+    margin: 28px 0 0;
+    padding: 0;
+    @include type-s2;
+  }
+  .gabout__links a {
+    display: inline-block;
+    padding: 6px 0;
+    text-decoration: none;
+  }
+  @media (max-width: 899.98px) {
+    .gabout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .gabout__photo {
+      max-width: 520px;
+    }
+  }
+  .gstrip ul {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px 48px;
+    margin: 0 0 var(--ggap);
+    padding: 24px 0;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    @include type-s2;
+    color: var(--muted);
+    text-align: center;
+  }
+  .gstrip a {
+    text-decoration: none;
   }
   .more--center {
     text-align: center;
@@ -1617,18 +1723,13 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     font-weight: 500;
   }
 
-  /* Grid and tiles: 3 / 2 / 1 columns, boxes of --tile-ratio, the photo never cropped */
+  /* Grid and tiles: 3 columns, 2 below 900px (decision 11), boxes of --tile-ratio, the photo never cropped */
   .ggrid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: calc(var(--ggap) * 1.5) var(--ggap);
   }
-  @media (min-width: 600px) {
-    .ggrid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-  @media (min-width: 1024px) {
+  @media (min-width: 900px) {
     .ggrid {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
@@ -1653,6 +1754,9 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     @include display-font;
     font-size: clamp(24px, 2vw, 28px);
     line-height: 1.1;
+    @media (max-width: 600px) {
+      font-size: 19px; /* two columns on a phone (D5) */
+    }
   }
   .tile:hover .tile__name {
     text-decoration: underline;
