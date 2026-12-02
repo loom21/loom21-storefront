@@ -16,8 +16,18 @@ export function taglineLines(tagline: string | null | undefined): string[] {
     .slice(0, 3);
 }
 
-/** The public custom fields an artwork uses (docs/artist-website-plan.md 2.3), by name. */
-export const ARTWORK_FIELDS = { size: 'size_cm', year: 'year', originalCode: 'original_code' } as const;
+/**
+ * The custom fields an artwork uses (docs/artist-website-plan.md 2.3), by name. The API returns only the public ones, so
+ * a field the merchant keeps private (the series, by default) is simply missing.
+ */
+export const ARTWORK_FIELDS = {
+  size: 'size_cm',
+  year: 'year',
+  originalCode: 'original_code',
+  series: 'series',
+  /** Yes on a piece made for the buyer (a wreath, a personalised card): no 14-day right of return. */
+  madeToOrder: 'made_to_order',
+} as const;
 
 export interface ArtworkFields {
   /** "30×40" (centimetres), or null. */
@@ -25,7 +35,9 @@ export interface ArtworkFields {
   year: string | null;
   /** On a print: the original's product code. */
   originalCode: string | null;
-  /** The other public fields, shown under Details. */
+  series: string | null;
+  madeToOrder: boolean;
+  /** The other public fields, shown in the specs list. */
   rest: CustomField[];
 }
 
@@ -43,6 +55,8 @@ export function artworkFields(fields: CustomField[]): ArtworkFields {
     size: value(ARTWORK_FIELDS.size),
     year: value(ARTWORK_FIELDS.year),
     originalCode: value(ARTWORK_FIELDS.originalCode),
+    series: value(ARTWORK_FIELDS.series),
+    madeToOrder: /^(true|yes|1|да)$/i.test(value(ARTWORK_FIELDS.madeToOrder) ?? ''),
     rest: fields.filter(f => !known.includes(f.name)),
   };
 }
@@ -88,4 +102,18 @@ export function priceLabel(product: Parameters<typeof isOriginal>[0] & Pick<Prod
   if (product.availability.status === 'out_of_stock') return { kind: isOriginal(product) ? 'sold' : 'outOfStock' };
   if (product.price > 0) return { kind: 'price', amount: product.price };
   return { kind: 'onRequest' };
+}
+
+/** The product page's status pill (decisions 10, 14): only an original is one of a kind, or sold. */
+export type GalleryStatus = 'availableOriginal' | 'available' | 'sold' | 'outOfStock';
+
+export function galleryStatus(product: Parameters<typeof isOriginal>[0] & Pick<ProductSummary, 'availability'>): GalleryStatus {
+  const original = isOriginal(product);
+  if (product.availability.status === 'out_of_stock') return original ? 'sold' : 'outOfStock';
+  return original ? 'availableOriginal' : 'available';
+}
+
+/** Whether the 14-day right of withdrawal applies: not to a service, nor to work made to order. */
+export function returnable(product: Pick<ProductSummary, 'isService'> & { customFields: CustomField[] }): boolean {
+  return !product.isService && !artworkFields(product.customFields).madeToOrder;
 }

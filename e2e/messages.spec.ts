@@ -50,7 +50,7 @@ test.describe('message forms', () => {
     await expect(page.getByTestId('gallery-product')).toBeVisible();
     await expect(page.getByTestId('ask-link')).toHaveCount(0);
     await page.goto(`${GALLERY}/p/helleborus`);
-    await expect(page.locator('.gbuy__sold')).toBeVisible();
+    await expect(page.getByTestId('status')).toHaveText('Sold');
     await expect(page.getByTestId('commission-link')).toHaveCount(0);
     await page.goto(`${DEFAULT}/pages/contact`);
     await expect(page.getByTestId('page-body')).toContainText('Questions about bees?');
@@ -62,7 +62,7 @@ test.describe('message forms', () => {
     await expect(page.getByTestId('page-body')).toContainText('A piece from your own flowers.');
     await expect(page.getByTestId('message-form')).toHaveCount(0);
     await page.goto(`${GALLERY}/p/helleborus`);
-    await expect(page.locator('.gbuy__sold')).toBeVisible();
+    await expect(page.getByTestId('status')).toHaveText('Sold');
     await expect(page.getByTestId('commission-link')).toHaveCount(0);
   });
 
@@ -113,7 +113,9 @@ test.describe('message forms', () => {
   test('a sold piece: "Commission something similar" brings it onto the commission form with the details', async ({ page, request }) => {
     await config(request, { forms: { contact: true, commission: true } });
     await page.goto(`${GALLERY}/p/helleborus`);
-    await expect(page.getByTestId('ask-link')).toHaveCount(0);
+    // Sold: nothing to buy, so asking about it is the main action, and a commission the other one.
+    await expect(page.getByTestId('ask-link')).toHaveClass(/\bbtn\b/);
+    await expect(page.getByTestId('ask-link')).toHaveAttribute('href', '/pages/contact?product=helleborus');
     await page.getByTestId('commission-link').click();
     await expect(page).toHaveURL(`${GALLERY}/pages/commissions?product=helleborus`);
     const about = page.getByTestId('form-about');

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Observable, catchError, forkJoin, map, of, startWith, switchMap, tap } from 'rxjs';
@@ -6,10 +6,10 @@ import { loadFailure } from '../../core/api/api-error';
 import { ProductQuery, StorefrontApi } from '../../core/api/storefront-api';
 import type { Product, ProductImage, ProductSummary } from '../../core/api/types';
 import { CartStore } from '../../core/cart/cart.store';
-import { clampQuantity } from '../../core/format';
-import { ARTWORK_FIELDS, artworkFields } from '../../core/gallery';
+import { clampQuantity, formatSats, withVat } from '../../core/format';
+import { ARTWORK_FIELDS, artworkFields, galleryStatus, paymentKey, returnable } from '../../core/gallery';
 import { responseStatus } from '../../core/http-status';
-import { I18n, TPipe } from '../../core/i18n/i18n.service';
+import { I18n, TPipe, TextKey } from '../../core/i18n/i18n.service';
 import { ImageSize, imageSize } from '../../core/image-size';
 import { SeoService } from '../../core/seo/seo.service';
 import { StoreConfig } from '../../core/store/store-config';
@@ -32,9 +32,12 @@ const NO_RELATED: Related = { prints: [], original: null, more: [] };
 /**
  * /p/:slug: the product page, rendered on the server with its JSON-LD. An unpublished or unknown product is a 404.
  * Availability here is as of the render (up to the page cache's 30 seconds); the cart's quote is always fresh.
- * Gallery theme: thumbnails in a strip beside the photo, size and year, "Sold" instead of the buy box, and three lists
- * loaded after the product (still on the server): its prints (original_code), the original of a print (code), and
- * more from its collection.
+ * Gallery theme (design pass, decision 10; artboard "A · Хартия: творба"): the photos in a scroll-snap track (swipe, or
+ * the arrows and thumbnails scroll it) with a zoom into a full-screen <dialog>; beside them the category eyebrow, title,
+ * price or "Price on request", the sats line, a status pill, the specs from public fields (never the product code), the
+ * description, "Add to cart" or else "Ask about this piece" as the main action, and what the buyer can count on.
+ * Three lists load after the product (still on the server): its prints (original_code), the original of a print
+ * (code), and three more from its collection.
  */
 @Component({
   selector: 'app-product-page',
@@ -55,74 +58,148 @@ const NO_RELATED: Related = { prints: [], original: null, more: [] };
       @case ('ready') {
         @let p = s.product;
         @if (gallery()) {
-          @let art = artwork();
-          @let sold = p.availability.status === 'out_of_stock';
-          <article class="container section gproduct" data-testid="gallery-product">
+          @let images = p.images;
+          @let current = photo() < images.length ? photo() : 0;
+          @let pill = gstatus();
+          <article class="container gproduct" data-testid="gallery-product">
+            <nav class="crumbs gcrumbs" aria-label="breadcrumb">
+              <a routerLink="/search">{{ 'nav.shop' | t }}</a>
+              @if (p.category && p.categorySlug) {
+                / <a [routerLink]="['/c', p.categorySlug]">{{ p.category }}</a>
+              }
+              / <span aria-current="page">{{ p.name }}</span>
+            </nav>
             <div class="gproduct__layout">
-              <div class="ggallery" [class.ggallery--strip]="p.images.length > 1">
-                @if (p.images.length) {
-                  @let image = p.images[photo() < p.images.length ? photo() : 0];
-                  @let main = mainSize(image);
-                  <img
-                    class="ggallery__main"
-                    [src]="image.large"
-                    [alt]="p.name"
-                    [width]="main.width"
-                    [height]="main.height"
-                    fetchpriority="high"
-                  />
-                  @if (p.images.length > 1) {
-                    <div class="ggallery__thumbs">
-                      @for (img of p.images; track img.thumb; let i = $index) {
-                        <button
-                          type="button"
-                          class="ggallery__thumb"
-                          [class.is-active]="i === photo()"
-                          (click)="photo.set(i)"
-                          [attr.aria-label]="'product.photo' | t: { n: i + 1, total: p.images.length }"
-                        >
-                          @let thumb = thumbSize(img);
-                          <img [src]="img.thumb" alt="" [width]="thumb.width" [height]="thumb.height" loading="lazy" />
-                        </button>
+              <div class="gphoto">
+                <div class="gphoto__stage">
+                  @if (images.length) {
+                    <div class="gphoto__track" #track (scroll)="onScroll(track)">
+                      @for (img of images; track img.large; let i = $index) {
+                        @let size = mainSize(img);
+                        <div class="gphoto__slide">
+                          <img
+                            class="gphoto__img"
+                            [src]="img.large"
+                            [alt]="i ? p.name + ' · ' + ('product.photo' | t: { n: i + 1, total: images.length }) : p.name"
+                            [width]="size.width"
+                            [height]="size.height"
+                            [attr.fetchpriority]="i ? null : 'high'"
+                            [attr.loading]="i ? 'lazy' : null"
+                          />
+                        </div>
                       }
                     </div>
+                    @if (images.length > 1) {
+                      <button
+                        type="button"
+                        class="gphoto__arrow gphoto__arrow--prev"
+                        (click)="show(current - 1)"
+                        [disabled]="current === 0"
+                        [attr.aria-label]="'product.photoPrev' | t"
+                        data-testid="photo-prev"
+                      >
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+                      </button>
+                      <button
+                        type="button"
+                        class="gphoto__arrow gphoto__arrow--next"
+                        (click)="show(current + 1)"
+                        [disabled]="current === images.length - 1"
+                        [attr.aria-label]="'product.photoNext' | t"
+                        data-testid="photo-next"
+                      >
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+                      </button>
+                    }
+                    <button
+                      type="button"
+                      class="gphoto__zoom"
+                      (click)="openZoom()"
+                      [attr.aria-label]="'product.zoom' | t"
+                      data-testid="zoom"
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="11" cy="11" r="6.5" />
+                        <path d="M16 16l4.5 4.5M8.5 11h5M11 8.5v5" />
+                      </svg>
+                    </button>
                   }
-                } @else {
-                  <div class="ggallery__main"></div>
+                </div>
+                @if (images.length > 1) {
+                  <div class="gphoto__thumbs">
+                    @for (img of images; track img.large; let i = $index) {
+                      @let thumb = thumbSize(img);
+                      <button
+                        type="button"
+                        class="gphoto__thumb"
+                        [class.is-active]="i === current"
+                        [attr.aria-current]="i === current ? 'true' : null"
+                        (click)="show(i)"
+                        [attr.aria-label]="'product.photo' | t: { n: i + 1, total: images.length }"
+                      >
+                        <img [src]="img.thumb" alt="" [width]="thumb.width" [height]="thumb.height" loading="lazy" />
+                      </button>
+                    }
+                  </div>
+                }
+                @if (images.length) {
+                  <dialog #zoom class="gzoom" (click)="closeZoom()" (close)="zoomed.set(false)" data-testid="zoom-dialog">
+                    @if (zoomed()) {
+                      <img class="gzoom__img" [src]="images[current].large" [alt]="p.name" />
+                    }
+                    <button type="button" class="gzoom__close" [attr.aria-label]="'product.zoomClose' | t">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                    </button>
+                  </dialog>
                 }
               </div>
 
               <div class="gbuy">
-                <h1 class="display gbuy__title">{{ p.name }}</h1>
-                @if (sold) {
-                  <p class="gbuy__sold" data-testid="sold">{{ 'gallery.sold' | t }}</p>
-                } @else {
-                  <app-price [amount]="p.price" [sats]="p.priceSats" [showVat]="true" class="gbuy__price" />
+                @if (eyebrow(); as line) {
+                  <p class="eyebrow gbuy__eyebrow">{{ line }}</p>
                 }
-                @if (art.size || art.year) {
-                  <p class="gbuy__meta" data-testid="artwork-meta">
-                    @if (art.size) {
-                      <span>{{ 'gallery.size' | t: { size: art.size } }}</span>
-                    }
-                    @if (art.size && art.year) {
-                      <span aria-hidden="true"> · </span>
-                    }
-                    @if (art.year) {
-                      <span>{{ art.year }}</span>
+                <h1 class="gbuy__title">{{ p.name }}</h1>
+                @if (priceText(); as price) {
+                  <p class="gbuy__price" data-testid="product-price">
+                    {{ price }}
+                    @if (vatNote()) {
+                      <span class="gbuy__vat">{{ vatNote() }}</span>
                     }
                   </p>
+                } @else if (pill !== 'sold' && pill !== 'outOfStock') {
+                  <p class="gbuy__price gbuy__price--label" data-testid="on-request">{{ 'gallery.priceOnRequest' | t }}</p>
                 }
+                @if (satsLine(); as sats) {
+                  <p class="gbuy__sats" data-testid="sats">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 5 14h6l-1 8 8-12h-6z" /></svg>
+                    {{ 'product.satsLine' | t: { sats } }}
+                  </p>
+                }
+                <p class="gpill" [class.gpill--out]="pill === 'sold' || pill === 'outOfStock'" data-testid="status">
+                  <i aria-hidden="true"></i>{{ 'gallery.status.' + pill | t }}
+                </p>
                 @if (related().original; as original) {
                   <p class="gbuy__printof" data-testid="print-of">
                     <a [routerLink]="['/p', original.slug ?? original.id]">{{ 'gallery.printOf' | t: { name: original.name } }}</a>
                   </p>
                 }
+                @if (specs().length) {
+                  <dl class="gspecs" data-testid="specs">
+                    @for (s of specs(); track s.label) {
+                      <dt>{{ s.label }}</dt>
+                      <dd>{{ s.value }}</dd>
+                    }
+                  </dl>
+                }
+                @if (p.publicDescription) {
+                  <div class="prose gbuy__text" [innerHTML]="p.publicDescription | markdown" data-testid="description"></div>
+                }
 
-                @if (!sold) {
+                @if (buyable()) {
                   @if (!config.canOrder()) {
                     <p class="notice" data-testid="checkout-unavailable">{{ 'store.checkoutUnavailable' | t }}</p>
                   }
-                  <div class="buy__row">
+                  <div class="gactions">
                     @if (p.availability.maxQuantity > 1) {
                       <div class="stepper" role="group" [attr.aria-label]="'product.quantity' | t">
                         <button
@@ -152,47 +229,61 @@ const NO_RELATED: Related = { prints: [], original: null, more: [] };
                         </button>
                       </div>
                     }
-                    <button type="button" class="button button--primary" (click)="add(p)" [disabled]="!canAdd()" data-testid="add-to-cart">
+                    <button type="button" class="btn" (click)="add(p)" [disabled]="!canAdd()" data-testid="add-to-cart">
                       {{ 'product.addToCart' | t }}
                     </button>
+                    @if (askLink(); as product) {
+                      <a routerLink="/pages/contact" [queryParams]="{ product }" data-testid="ask-link">{{ 'product.askAbout' | t }}</a>
+                    }
                   </div>
                   @if (added()) {
                     <p class="added" role="status">
                       {{ 'product.added' | t }} · <a routerLink="/cart">{{ 'product.viewCart' | t }}</a>
                     </p>
                   }
-                }
-                @if (messageLink(); as link) {
-                  <p class="ask gbuy__ask">
-                    <a [routerLink]="link.path" [queryParams]="{ product: link.product }" [attr.data-testid]="link.testid">{{
-                      link.text | t
-                    }}</a>
-                  </p>
+                } @else if (askLink() || commissionLink()) {
+                  <div class="gactions">
+                    @if (askLink(); as product) {
+                      <a class="btn" routerLink="/pages/contact" [queryParams]="{ product }" data-testid="ask-link">{{
+                        'product.askAbout' | t
+                      }}</a>
+                    }
+                    @if (commissionLink(); as product) {
+                      <a routerLink="/pages/commissions" [queryParams]="{ product }" data-testid="commission-link">{{
+                        'product.commissionSimilar' | t
+                      }}</a>
+                    }
+                  </div>
                 }
 
-                @if (p.publicDescription) {
-                  <div class="prose gbuy__text" [innerHTML]="p.publicDescription | markdown" data-testid="description"></div>
-                }
-
-                @if (art.rest.length || p.brand || p.model || p.code) {
-                  <dl class="details gbuy__details">
-                    @if (p.brand) {
-                      <dt>{{ 'product.brand' | t }}</dt>
-                      <dd>{{ p.brand }}</dd>
+                @if (assurances(); as a) {
+                  <ul class="gassure" data-testid="assurances">
+                    @if (a.payment) {
+                      <li>
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <rect x="3" y="6" width="18" height="12" rx="1.5" />
+                          <path d="M3 10h18" />
+                        </svg>
+                        {{ a.payment | t }}
+                      </li>
                     }
-                    @if (p.model) {
-                      <dt>{{ 'product.model' | t }}</dt>
-                      <dd>{{ p.model }}</dd>
+                    @if (a.shipping; as page) {
+                      <li>
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M3 6h11v10H3zM14 10h4l3 3v3h-7" />
+                          <circle cx="7" cy="18" r="1.6" />
+                          <circle cx="17" cy="18" r="1.6" />
+                        </svg>
+                        <a [routerLink]="['/pages', page.type]" data-testid="shipping-link">{{ 'product.shipping' | t }}</a>
+                      </li>
                     }
-                    @for (f of art.rest; track f.name) {
-                      <dt>{{ f.label }}</dt>
-                      <dd>{{ fieldValue(f.value) }}</dd>
+                    @if (a.returns) {
+                      <li data-testid="returns">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4" /></svg>
+                        {{ 'product.returns' | t }}
+                      </li>
                     }
-                    @if (p.code) {
-                      <dt>{{ 'product.code' | t }}</dt>
-                      <dd>{{ p.code }}</dd>
-                    }
-                  </dl>
+                  </ul>
                 }
               </div>
             </div>
@@ -207,9 +298,12 @@ const NO_RELATED: Related = { prints: [], original: null, more: [] };
                 </div>
               </section>
             }
-            @if (related().more.length) {
+            @if (related().more.length && p.category && p.categorySlug) {
               <section class="gsection" data-testid="more">
-                <h2 class="gsection__title">{{ 'gallery.more' | t }}</h2>
+                <div class="gsection__head">
+                  <h2>{{ 'gallery.moreFrom' | t: { category: p.category } }}</h2>
+                  <a [routerLink]="['/c', p.categorySlug]" data-testid="more-link">{{ 'gallery.viewCollection' | t }}</a>
+                </div>
                 <div class="ggrid">
                   @for (item of related().more; track item.id) {
                     <app-product-card [product]="item" />
@@ -425,13 +519,124 @@ export class ProductPage {
     return forkJoin({
       prints: p.code ? list({ field: `${ARTWORK_FIELDS.originalCode}:${p.code}`, pageSize: 12 }) : of([]),
       original: originalCode ? list({ code: originalCode, pageSize: 1 }).pipe(map(items => items[0] ?? null)) : of(null),
-      more: p.categorySlug ? list({ category: p.categorySlug, soldLast: true, pageSize: 7 }).pipe(map(items => items.slice(0, 6))) : of([]),
+      more: p.categorySlug ? list({ category: p.categorySlug, soldLast: true, pageSize: 4 }).pipe(map(items => items.slice(0, 3))) : of([]),
     });
   }
 
+  /** Gallery: the status pill (an original "one of a kind" or "Sold"; merch "In stock" or "Out of stock"). */
+  readonly gstatus = computed(() => {
+    const p = this.product();
+    return p ? galleryStatus(p) : 'available';
+  });
+
+  /** Gallery: the category, and the series when the merchant made that field public. */
+  readonly eyebrow = computed(() => [this.product()?.category, this.artwork().series].filter(Boolean).join(' · '));
+
+  /** Gallery: a price above 0 can go in the cart (when the store takes orders); otherwise the piece is asked about. */
+  readonly buyable = computed(() => {
+    const p = this.product();
+    return !!p && p.price > 0 && p.availability.status !== 'out_of_stock';
+  });
+
+  /** Gallery: the price (D4) in the store's display, sats only for a Bitcoin-only store; null for price 0 or sold. */
+  readonly priceText = computed(() => {
+    const p = this.product();
+    if (!p || p.price <= 0 || this.gstatus() === 'sold') return null;
+    return this.config.price(p.price, this.config.display() === 'sats' ? p.priceSats : null);
+  });
+
+  readonly vatNote = computed(() => {
+    const vat = this.config.store()?.vat;
+    return vat?.charged ? this.i18n.t('price.inclVat', { rate: vat.rate }) : '';
+  });
+
+  /** Gallery: "or ≈ 29 280 sats with Bitcoin (Lightning)" under a price, when the store takes Lightning. */
+  readonly satsLine = computed(() => {
+    const p = this.product();
+    const store = this.config.store();
+    if (!p || !store || !this.priceText() || !p.priceSats || this.config.display() === 'sats') return null;
+    if (!store.paymentMethods.includes('lightning') || p.availability.status === 'out_of_stock') return null;
+    return formatSats(withVat(p.priceSats, store.vat), this.i18n.locale);
+  });
+
+  /** Gallery: size, year, then brand, model and the other public fields; never the product code. */
+  readonly specs = computed(() => {
+    const p = this.product();
+    if (!p) return [];
+    const art = this.artwork();
+    const t = (key: TextKey, params?: Record<string, string>) => this.i18n.t(key, params);
+    const specs: { label: string; value: string }[] = [];
+    if (art.size) specs.push({ label: t('product.size'), value: t('gallery.size', { size: art.size }) });
+    if (art.year) specs.push({ label: t('product.year'), value: art.year });
+    if (p.brand) specs.push({ label: t('product.brand'), value: p.brand });
+    if (p.model) specs.push({ label: t('product.model'), value: p.model });
+    for (const f of art.rest) specs.push({ label: f.label, value: this.fieldValue(f.value) });
+    return specs.filter(s => s.value);
+  });
+
+  /** Gallery: what the buyer can count on, for a piece that is still available. */
+  readonly assurances = computed(() => {
+    const p = this.product();
+    const store = this.config.store();
+    if (!p || !store || p.availability.status === 'out_of_stock') return null;
+    const a = {
+      payment: this.config.canOrder() && p.price > 0 ? paymentKey(store.paymentMethods) : null,
+      shipping: p.isService ? null : (this.config.pages().find(page => page.type === 'shipping') ?? null),
+      returns: returnable(p),
+    };
+    return a.payment || a.shipping || a.returns ? a : null;
+  });
+
+  private hasForm(type: 'contact' | 'commission', page: string): boolean {
+    return !!this.config.store()?.forms[type] && this.config.pages().some(x => x.type === page);
+  }
+
+  /** Gallery: the product for "Ask about this piece", when the store takes contact messages. */
+  readonly askLink = computed(() => {
+    const p = this.product();
+    return p && this.hasForm('contact', 'contact') ? (p.slug ?? String(p.id)) : null;
+  });
+
+  /** Gallery: the product for "Commission something similar", on sold work, when the store takes commissions. */
+  readonly commissionLink = computed(() => {
+    const p = this.product();
+    return p && p.availability.status === 'out_of_stock' && this.hasForm('commission', 'commissions') ? (p.slug ?? String(p.id)) : null;
+  });
+
+  private readonly zoomDialog = viewChild<ElementRef<HTMLDialogElement>>('zoom');
+  private readonly track = viewChild<ElementRef<HTMLElement>>('track');
+  /** The large image is only in the dialog while it is open, so it loads on demand. */
+  readonly zoomed = signal(false);
+
+  /** The scroll-snap track moved (a swipe, the arrows or a thumbnail): its slide is the current photo. */
+  onScroll(track: HTMLElement): void {
+    if (!track.clientWidth) return;
+    const i = Math.round(track.scrollLeft / track.clientWidth);
+    if (i !== this.photo()) this.photo.set(i);
+  }
+
+  show(index: number): void {
+    const track = this.track()?.nativeElement;
+    const count = this.product()?.images.length ?? 0;
+    if (!track || !count) return;
+    const i = Math.min(Math.max(index, 0), count - 1);
+    this.photo.set(i);
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    track.scrollTo({ left: i * track.clientWidth, behavior: reduce ? 'auto' : 'smooth' });
+  }
+
+  openZoom(): void {
+    this.zoomed.set(true);
+    this.zoomDialog()?.nativeElement.showModal();
+  }
+
+  closeZoom(): void {
+    this.zoomDialog()?.nativeElement.close();
+  }
+
   /**
-   * "Ask about this piece" (available) or "Commission something similar" (sold), when the store takes that form and
-   * has the page that carries it.
+   * Default theme: "Ask about this piece" (available) or "Commission something similar" (sold), when the store takes
+   * that form and has the page that carries it.
    */
   readonly messageLink = computed(() => {
     const p = this.product();

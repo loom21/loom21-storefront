@@ -1290,10 +1290,6 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
   .pay__box {
     border-radius: 0;
   }
-  /* Three classes: the price component's own style (.price, weight 600) would win otherwise. */
-  app-price.gbuy__price .price {
-    font-weight: 400;
-  }
   .prose img {
     border-radius: 0;
   }
@@ -1844,104 +1840,320 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     margin-inline: auto;
   }
 
-  /* Product: thumbnails in a strip left of the photo from 1024 px, under it below */
+  /*
+   * Product (decision 10, artboard "A · Хартия: творба"): breadcrumbs, then the photos in 7/12 and the text in 5/12
+   * from 900 px; below that the photo first and the text under it.
+   */
+  .gcrumbs {
+    font-size: 14px;
+    margin: 0;
+    padding: 20px 0;
+  }
+  .gproduct {
+    padding-bottom: clamp(48px, 6vw, 96px);
+  }
   .gproduct__layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--ggap);
+    gap: 28px;
   }
-  @media (min-width: 1024px) {
+  @media (min-width: 900px) {
     .gproduct__layout {
-      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+      gap: 64px;
       align-items: start;
     }
   }
   /*
    * The photo's box: --tile-ratio, as large as the column and the height cap allow, centred in its column. The width is
-   * computed rather than auto, which on an image would wait for the photo's own size (an empty box until it loads).
+   * computed rather than auto, which would wait for the photo's own size (an empty box until it loads). Inside it, one
+   * slide per photo in a horizontal scroll-snap track: a swipe on touch, the arrows and thumbnails scroll it.
    */
-  .ggallery__main {
-    display: block;
+  .gphoto__stage {
+    position: relative;
     width: min(100%, calc(var(--photo-max-height) * var(--tile-ratio)));
-    height: auto;
     aspect-ratio: var(--tile-ratio);
     max-height: var(--photo-max-height);
     margin-inline: auto;
-    object-fit: contain;
     background: var(--surface);
   }
-  .ggallery__thumbs {
+  .gphoto__track {
+    position: absolute;
+    inset: 0;
     display: flex;
-    gap: 8px;
-    margin-top: 8px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .gphoto__track::-webkit-scrollbar {
+    display: none;
+  }
+  .gphoto__slide {
+    flex: 0 0 100%;
+    height: 100%;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+  .gphoto__img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .gphoto__arrow,
+  .gphoto__zoom,
+  .gzoom__close {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--bg) 92%, transparent);
+    color: var(--fg);
+    cursor: pointer;
+  }
+  .gphoto__arrow {
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  .gphoto__arrow:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .gphoto__arrow--prev {
+    left: 16px;
+  }
+  .gphoto__arrow--next {
+    right: 16px;
+  }
+  .gphoto__zoom {
+    right: 16px;
+    bottom: 16px;
+    width: 44px;
+    height: 44px;
+  }
+  @media (max-width: 899px) {
+    .gphoto__arrow {
+      width: 44px;
+      height: 44px;
+    }
+    .gphoto__arrow--prev {
+      left: 8px;
+    }
+    .gphoto__arrow--next {
+      right: 8px;
+    }
+  }
+  .gphoto svg,
+  .gzoom svg,
+  .gbuy svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  /* Under the photo's box, lined up with its left edge */
+  .gphoto__thumbs {
+    display: flex;
+    gap: 12px;
+    width: min(100%, calc(var(--photo-max-height) * var(--tile-ratio)));
+    margin: 14px auto 0;
     overflow-x: auto;
   }
-  @media (min-width: 1024px) {
-    .ggallery--strip {
-      display: grid;
-      grid-template-columns: 80px minmax(0, 1fr);
-      gap: 16px;
-      align-items: start;
-    }
-    .ggallery--strip .ggallery__main {
-      grid-column: 2;
-      grid-row: 1;
-    }
-    .ggallery--strip .ggallery__thumbs {
-      grid-column: 1;
-      grid-row: 1;
-      flex-direction: column;
-      margin-top: 0;
-      max-height: var(--photo-max-height);
-      overflow-y: auto;
-    }
-  }
-  .ggallery__thumb {
+  .gphoto__thumb {
+    flex: none;
+    width: 88px;
+    height: 88px;
     padding: 0;
-    border: 1px solid transparent;
+    border: 1.5px solid transparent;
     background: var(--surface);
     cursor: pointer;
-    flex: none;
   }
-  .ggallery__thumb.is-active {
-    border-color: var(--fg);
+  .gphoto__thumb.is-active {
+    border-color: var(--accent);
+    @media (prefers-color-scheme: dark) {
+      border-color: var(--accent-ink);
+    }
   }
-  .ggallery__thumb img {
-    width: 64px;
-    height: 80px;
+  .gphoto__thumb img {
+    width: 100%;
+    height: 100%;
     object-fit: contain;
   }
-  .gbuy {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
+  @media (max-width: 899px) {
+    .gphoto__thumb {
+      width: 64px;
+      height: 64px;
+    }
+  }
+
+  /* Zoom: the large photo in a full-screen modal <dialog>; Esc, a click anywhere or the close button closes it. */
+  .gzoom {
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: var(--bg);
+    cursor: zoom-out;
+  }
+  .gzoom::backdrop {
+    background: var(--bg);
+  }
+  .gzoom__img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .gzoom__close {
+    top: 16px;
+    right: 16px;
+  }
+
+  .gbuy__eyebrow {
+    margin: 0;
   }
   .gbuy__title {
-    font-size: clamp(36px, 5vw, 72px);
-    margin: 0;
+    @include type-d2;
+    margin: 10px 0 18px;
     overflow-wrap: anywhere;
   }
   .gbuy__price {
-    @include display-font;
-    font-size: 1.75rem;
-  }
-  .gbuy__sold,
-  .gbuy__meta {
+    @include type-d4;
     margin: 0;
+    line-height: 1;
+  }
+  .gbuy__price--label {
     color: var(--muted);
-    letter-spacing: 0.08em;
+  }
+  .gbuy__vat {
+    @include type-s2;
+    margin-left: 8px;
+    color: var(--muted);
+  }
+  .gbuy__sats {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 10px 0 0;
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .gbuy__sats svg {
+    width: 16px;
+    height: 16px;
+    color: var(--accent-ink);
+  }
+  .gpill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 22px 0 4px;
+    padding: 6px 14px;
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .gpill i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent-ink);
+  }
+  .gpill--out i {
+    background: transparent;
+    border: 1px solid currentColor;
   }
   .gbuy__printof {
-    margin: 0;
+    margin: 12px 0 0;
     @include display-font;
     font-style: italic;
     font-size: 1.35rem;
   }
+  .gspecs {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 10px 28px;
+    margin: 26px 0 0;
+    padding: 22px 0;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    font-size: 15px;
+  }
+  .gspecs dt {
+    color: var(--muted);
+  }
+  .gspecs dd {
+    margin: 0;
+  }
   .gbuy__text {
+    margin-top: 26px;
     max-width: 60ch;
   }
-  .gbuy__details {
-    font-size: 0.9rem;
+  .gactions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px 24px;
+    align-items: center;
+    margin-top: 28px;
+  }
+  .gbuy .notice {
+    margin: 28px 0 0;
+  }
+  .gbuy .added {
+    margin: 12px 0 0;
+  }
+  .gassure {
+    display: grid;
+    gap: 10px;
+    margin: 28px 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .gassure li {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .gassure svg {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin-top: 1px;
+    color: var(--accent-ink);
+  }
+
+  /* "More from <collection>": the heading left, the collection's link right */
+  .gsection__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px 16px;
+    margin-bottom: 32px;
+  }
+  .gsection__head h2 {
+    @include type-d3;
+    margin: 0;
+  }
+  @media (max-width: 600px) {
+    .gsection__head {
+      margin-bottom: 20px;
+    }
   }
 }
 
@@ -1999,11 +2211,6 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     background: none;
     border: none;
     padding: 0;
-  }
-  .gbuy__ask a {
-    @include display-font;
-    font-style: italic;
-    font-size: 1.25rem;
   }
 }
 

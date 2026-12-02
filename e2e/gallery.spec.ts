@@ -270,21 +270,34 @@ test.describe('gallery theme', () => {
     await expect.poll(() => tileNames(page)).toHaveLength(4);
   });
 
-  test('a sold original: "Sold", no buy box, size and year, its prints, more from its collection', async ({ page }) => {
+  test('a sold original: "Sold", no buy box, specs without the code, its prints, three more from its collection', async ({ page }) => {
     await page.goto(`${GALLERY}/p/helleborus`);
+    const product = page.getByTestId('gallery-product');
+    await expect(product.locator('.gcrumbs')).toHaveText('Shop / Pressed flowers / Helleborus');
+    await expect(product.locator('.gcrumbs').getByRole('link', { name: 'Shop' })).toHaveAttribute('href', '/search');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Helleborus');
-    await expect(page.getByTestId('gallery-product').getByTestId('sold').first()).toHaveText('Sold');
+    await expect(product.locator('.gbuy__eyebrow')).toHaveText('Pressed flowers');
+    await expect(page.getByTestId('status')).toHaveText('Sold');
+    await expect(product.getByTestId('product-price')).toHaveCount(0);
+    await expect(page.getByTestId('sats')).toHaveCount(0);
     await expect(page.getByTestId('add-to-cart')).toHaveCount(0);
-    await expect(page.getByTestId('artwork-meta')).toHaveText('30×40 cm · 2025');
+    await expect(page.getByTestId('assurances')).toHaveCount(0);
+    await expect(page.getByTestId('specs')).toHaveText(/^\s*Size\s*30×40 cm\s*Year\s*2025\s*$/);
     await expect(page.getByTestId('description')).toContainText('handmade paper');
-    // The size and year aren't repeated under Details; the code is.
-    await expect(page.locator('.gbuy__details')).toContainText('RH-013');
-    await expect(page.locator('.gbuy__details')).not.toContainText('Size');
+    // No product code anywhere on the page.
+    await expect(product).not.toContainText('RH-013');
+    await expect(product).not.toContainText('Product code');
 
     const prints = page.getByTestId('prints');
     await expect(prints.locator('.tile__name')).toHaveText(['Helleborus, print']);
-    const more = await page.getByTestId('more').locator('.tile__name').allTextContents();
-    expect(more).toEqual(['Pulsatilla vulgaris', 'Eschscholzia californica', 'Papaver rhoeas']);
+    const more = page.getByTestId('more');
+    await expect(more.getByRole('heading', { level: 2 })).toHaveText('More from Pressed flowers');
+    await expect(more.getByTestId('more-link')).toHaveAttribute('href', '/c/pressed-flowers');
+    expect(await more.locator('.tile__name').allTextContents()).toEqual([
+      'Pulsatilla vulgaris',
+      'Eschscholzia californica',
+      'Papaver rhoeas',
+    ]);
   });
 
   test('prints link both ways: original → its print → "Print of" the original', async ({ page, request }) => {
@@ -295,6 +308,8 @@ test.describe('gallery theme', () => {
       .click();
     await expect(page).toHaveURL(`${GALLERY}/p/helleborus-print`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Helleborus, print');
+    // A print is merch: "In stock", not "one of a kind".
+    await expect(page.getByTestId('status')).toHaveText('In stock');
     const printOf = page.getByTestId('print-of').getByRole('link');
     await expect(printOf).toHaveText('Print of Helleborus');
     await printOf.click();
@@ -303,15 +318,21 @@ test.describe('gallery theme', () => {
     const calls = await productCalls(request);
     expect(calls).toContain('/products?field=original_code:RH-013&pageSize=12');
     expect(calls).toContain('/products?code=RH-013&pageSize=1');
-    expect(calls).toContain('/products?category=prints&soldLast=true&pageSize=7');
+    expect(calls).toContain('/products?category=prints&soldLast=true&pageSize=4');
   });
 
   test('an available original can be bought, without a quantity stepper', async ({ page }) => {
     await page.goto(`${GALLERY}/p/pulsatilla-vulgaris`);
     await page.waitForLoadState('networkidle');
-    await expect(page.locator('.gbuy__price')).toContainText('€120.00');
+    await expect(page.getByTestId('product-price')).toHaveText('€120.00');
+    await expect(page.getByTestId('sats')).toHaveText(/^\s*or ≈ [\d,]+ sats with Bitcoin \(Lightning\)\s*$/);
+    await expect(page.getByTestId('status')).toHaveText('Available · one of a kind');
+    const assurances = page.getByTestId('assurances');
+    await expect(assurances).toContainText('Pay by card or with Bitcoin (Lightning)');
+    await expect(assurances.getByTestId('shipping-link')).toHaveAttribute('href', '/pages/shipping');
+    await expect(assurances.getByTestId('returns')).toHaveText('14-day right of return');
     await expect(page.getByRole('group', { name: 'Quantity' })).toHaveCount(0);
-    await expect(page.locator('.ggallery__thumb')).toHaveCount(3);
+    await expect(page.locator('.gphoto__thumb')).toHaveCount(3);
     await page.getByTestId('add-to-cart').click();
     await expect(page.getByText('Added to your cart')).toBeVisible();
     await expect(page.getByTestId('add-to-cart')).toBeDisabled();
@@ -328,15 +349,19 @@ test.describe('gallery theme', () => {
     expect(html.match(/<img[^>]*fetchpriority="high"[^>]*>/g)).toHaveLength(1);
 
     await page.goto(`${GALLERY}/p/eschscholzia-californica`);
-    const main = page.locator('img.ggallery__main');
-    await expect(main).toHaveAttribute('width', '800');
-    await expect(main).toHaveAttribute('height', '533');
-    await expect(main).toHaveCSS('object-fit', 'contain');
+    const img = page.locator('img.gphoto__img');
+    await expect(img).toHaveAttribute('width', '800');
+    await expect(img).toHaveAttribute('height', '533');
+    await expect(img).toHaveCSS('object-fit', 'contain');
+    // A single photo: no arrows, but a zoom button.
+    await expect(page.getByTestId('photo-next')).toHaveCount(0);
+    await expect(page.getByTestId('zoom')).toBeVisible();
     // A square box no taller than min(80vh, 900px), centred in its column: no bands beside a square photo.
+    const main = page.locator('.gphoto__stage');
     const viewport = page.viewportSize()!;
     const fits = async () => {
       const box = (await main.boundingBox())!;
-      const column = (await main.locator('..').boundingBox())!;
+      const column = (await page.locator('.gphoto').boundingBox())!;
       expect(Math.abs(box.width - box.height)).toBeLessThan(2);
       expect(box.height).toBeLessThan(Math.min(viewport.height * 0.8, 900) + 1);
       expect(Math.abs(box.x - column.x - (column.x + column.width - box.x - box.width))).toBeLessThan(2);
@@ -348,15 +373,82 @@ test.describe('gallery theme', () => {
     const blocked = await page.context().newPage();
     await blocked.route('**/img/**', route => (route.request().resourceType() === 'image' ? undefined : route.continue()));
     await blocked.goto(`${GALLERY}/p/eschscholzia-californica`, { waitUntil: 'domcontentloaded' });
-    const empty = (await blocked.locator('img.ggallery__main').boundingBox())!;
+    const empty = (await blocked.locator('.gphoto__stage').boundingBox())!;
     expect(Math.round(empty.width)).toBe(Math.round(loaded.width));
     expect(Math.round(empty.height)).toBe(Math.round(loaded.height));
     await blocked.close();
 
     await page.goto(`${GALLERY}/p/pulsatilla-vulgaris`);
-    await expect(page.locator('.ggallery__thumb img').first()).toHaveAttribute('height', '100');
+    await expect(page.locator('.gphoto__thumb img').first()).toHaveAttribute('height', '100');
     const tile = (await page.getByTestId('more').locator('.tile__photo').first().boundingBox())!;
     expect(Math.abs(tile.width - tile.height)).toBeLessThan(2);
+  });
+
+  test('photos: the arrows and thumbnails scroll the track; zoom opens full screen and closes with Esc or a click', async ({ page }) => {
+    await page.goto(`${GALLERY}/p/pulsatilla-vulgaris`);
+    await page.waitForLoadState('networkidle');
+    const thumbs = page.locator('.gphoto__thumb');
+    const track = page.locator('.gphoto__track');
+    await expect(thumbs.nth(0)).toHaveClass(/is-active/);
+    await expect(page.getByTestId('photo-prev')).toBeDisabled();
+    await expect(page.locator('.gphoto__slide')).toHaveCount(3);
+
+    await page.getByTestId('photo-next').click();
+    await expect(thumbs.nth(1)).toHaveClass(/is-active/);
+    await expect.poll(() => track.evaluate(t => Math.round(t.scrollLeft / t.clientWidth))).toBe(1);
+    await thumbs.nth(2).click();
+    await expect.poll(() => track.evaluate(t => Math.round(t.scrollLeft / t.clientWidth))).toBe(2);
+    await expect(page.getByTestId('photo-next')).toBeDisabled();
+    // A swipe is a scroll of the track: the current photo follows it.
+    await track.evaluate(t => t.scrollTo({ left: 0 }));
+    await expect(thumbs.nth(0)).toHaveClass(/is-active/);
+
+    // Zoom: the large photo in a modal dialog over the whole viewport, loaded only once it opens.
+    const dialog = page.getByTestId('zoom-dialog');
+    await expect(dialog.locator('img')).toHaveCount(0);
+    await page.getByTestId('zoom').click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('img')).toHaveAttribute('src', /\/img\/pulsatilla-vulgaris\/1200\/1500\.svg$/);
+    const box = (await dialog.boundingBox())!;
+    const viewport = page.viewportSize()!;
+    expect(Math.round(box.width)).toBe(viewport.width);
+    expect(Math.round(box.height)).toBe(viewport.height);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(dialog.locator('img')).toHaveCount(0);
+
+    await page.getByTestId('zoom').click();
+    await expect(dialog).toBeVisible();
+    await dialog.click();
+    await expect(dialog).toBeHidden();
+  });
+
+  test('price 0: "Price on request", no sats, no cart button, "Ask about this piece" as the main action', async ({ page, request }) => {
+    await request.post(`${MOCK}/__test/config`, { data: { price: { 201: 0 }, forms: { contact: true } } });
+    await page.goto(`${GALLERY}/p/pulsatilla-vulgaris`);
+    await expect(page.getByTestId('on-request')).toHaveText('Price on request');
+    await expect(page.getByTestId('sats')).toHaveCount(0);
+    await expect(page.getByTestId('add-to-cart')).toHaveCount(0);
+    await expect(page.getByTestId('status')).toHaveText('Available · one of a kind');
+    const ask = page.getByTestId('ask-link');
+    await expect(ask).toHaveClass(/\bbtn\b/);
+    await expect(ask).toHaveAttribute('href', '/pages/contact?product=pulsatilla-vulgaris');
+    // Nothing to pay, so no payment line; delivery and returns still apply.
+    await expect(page.getByTestId('assurances')).not.toContainText('Pay');
+    await expect(page.getByTestId('returns')).toBeVisible();
+  });
+
+  test('phone: the photo first, the text under it, 44px arrows', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    await page.goto(`${GALLERY}/p/pulsatilla-vulgaris`);
+    const photo = (await page.locator('.gphoto__stage').boundingBox())!;
+    const title = (await page.getByRole('heading', { level: 1 }).boundingBox())!;
+    expect(title.y).toBeGreaterThan(photo.y + photo.height);
+    const arrow = (await page.getByTestId('photo-next').boundingBox())!;
+    expect(Math.round(arrow.width)).toBe(44);
+    expect(Math.round(arrow.height)).toBe(44);
+    await context.close();
   });
 
   test("hydration repeats none of the server's API calls, the related lists included", async ({ page, request }) => {

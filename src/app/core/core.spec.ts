@@ -9,7 +9,7 @@ import { StorefrontApi } from './api/storefront-api';
 import { CartStore } from './cart/cart.store';
 import { StoreConfig, galleryAccentRoles } from './store/store-config';
 import type { PageSummary } from './api/types';
-import { artworkFields, isOriginal, pagesIn, priceLabel, taglineLines, themeOf } from './gallery';
+import { artworkFields, galleryStatus, isOriginal, pagesIn, priceLabel, returnable, taglineLines, themeOf } from './gallery';
 import { clampQuantity, formatCountdown, formatDate, formatPrice, priceDisplay, withVat } from './format';
 import { I18n } from './i18n/i18n.service';
 import { buildMessage, fieldErrors, isValidDeadline, todayIso } from './messages';
@@ -199,20 +199,48 @@ describe('the gallery theme', () => {
     expect(taglineLines(null)).toEqual([]);
   });
 
-  it("reads an artwork's size, year and original code; the other fields stay as details", () => {
+  it("reads an artwork's size, year, original code, series and made-to-order; the other fields stay as specs", () => {
     const fields = [
       { name: 'size_cm', label: 'Size', value: '30×40' },
       { name: 'year', label: 'Year', value: 2025 },
       { name: 'original_code', label: 'Original', value: ' RH-013 ' },
       { name: 'paper', label: 'Paper', value: 'Nepalese' },
+      { name: 'series', label: 'Series', value: 'Zodiac' },
+      { name: 'made_to_order', label: 'Made to order', value: true },
     ];
-    expect(artworkFields(fields)).toEqual({ size: '30×40', year: '2025', originalCode: 'RH-013', rest: [fields[3]] });
+    expect(artworkFields(fields)).toEqual({
+      size: '30×40',
+      year: '2025',
+      originalCode: 'RH-013',
+      series: 'Zodiac',
+      madeToOrder: true,
+      rest: [fields[3]],
+    });
     expect(artworkFields([{ name: 'year', label: 'Year', value: { x: 1 } }])).toEqual({
       size: null,
       year: null,
       originalCode: null,
+      series: null,
+      madeToOrder: false,
       rest: [],
     });
+    expect(artworkFields([{ name: 'made_to_order', label: 'Made to order', value: 'Да' }]).madeToOrder).toBe(true);
+    expect(artworkFields([{ name: 'made_to_order', label: 'Made to order', value: false }]).madeToOrder).toBe(false);
+  });
+
+  it('a status pill: originals are one of a kind or sold, merch in stock or out of stock', () => {
+    const stock = (status: 'in_stock' | 'out_of_stock') => ({ status, quantity: null, maxQuantity: status === 'in_stock' ? 1 : 0 });
+    const print = [{ name: 'original_code', label: 'Original', value: 'RH-013' }];
+    expect(galleryStatus({ isService: false, availability: stock('in_stock') })).toBe('availableOriginal');
+    expect(galleryStatus({ isService: false, availability: stock('out_of_stock') })).toBe('sold');
+    expect(galleryStatus({ isService: false, customFields: print, availability: stock('in_stock') })).toBe('available');
+    expect(galleryStatus({ isService: false, customFields: print, availability: stock('out_of_stock') })).toBe('outOfStock');
+  });
+
+  it('the 14-day right of return: not for services or work made to order', () => {
+    expect(returnable({ isService: false, customFields: [] })).toBe(true);
+    expect(returnable({ isService: true, customFields: [] })).toBe(false);
+    expect(returnable({ isService: false, customFields: [{ name: 'made_to_order', label: 'Made to order', value: 'yes' }] })).toBe(false);
   });
 
   it("derives the colour roles from the merchant's accent on <html>, for gallery stores only", async () => {
