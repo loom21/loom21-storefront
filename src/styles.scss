@@ -272,6 +272,15 @@ textarea {
 .card:hover .card__name {
   text-decoration: underline;
 }
+/* Home: the merchant's spotlights, as cards with a 4:3 photo (docs/SPOTLIGHT_PLAN.md) */
+.spotlights {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.card__photo--wide {
+  aspect-ratio: 4 / 3;
+}
 .card__name {
   font-weight: 500;
 }
@@ -1170,7 +1179,7 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
   a {
     color: var(--accent-ink);
   }
-  a:where(.tile, .jfeature, .jcard, .jitem__cover, .post__prev, .post__next, .toggle, .button, .collections *) {
+  a:where(.tile, .gcap, .gspot__tile, .jfeature, .jcard, .jitem__cover, .post__prev, .post__next, .toggle, .button, .collections *) {
     color: var(--fg);
   }
 
@@ -1590,6 +1599,116 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     /* At most 58% of the screen's height, so the intro starts above the fold on a laptop (section 6, F6). */
     height: clamp(300px, 46vw, min(560px, 58vh));
     object-fit: cover;
+  }
+  /*
+   * The hero link (docs/SPOTLIGHT_PLAN.md): a paper caption on the photo's lower left; on a phone, and with no photo,
+   * under it at full width. The photo stays the largest paint.
+   */
+  .ghero {
+    position: relative;
+  }
+  .gcap {
+    position: absolute;
+    left: var(--pad);
+    bottom: 32px;
+    display: block;
+    max-width: 420px;
+    padding: 20px 28px;
+    background: color-mix(in srgb, var(--bg) 94%, transparent);
+    text-decoration: none;
+  }
+  .gcap .eyebrow {
+    margin: 0;
+  }
+  .gcap__text {
+    @include type-d5;
+    display: block;
+    margin-top: 6px;
+    line-height: 1.2;
+  }
+  .gcap:hover .gcap__text {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+  }
+  @mixin gcap-static {
+    position: static;
+    max-width: none;
+    padding: 16px var(--pad);
+    border-bottom: 1px solid var(--border);
+  }
+  .ghero--bare .gcap {
+    @include gcap-static;
+  }
+  @media (max-width: 899.98px) {
+    .gcap {
+      @include gcap-static;
+    }
+  }
+
+  /*
+   * Spotlights: up to 3 tiles after the collections bar, a third of the row each (1 or 2 centred at the same width);
+   * below 900px a row that scrolls sideways, one tile and a bit of the next in view, without a scrollbar.
+   */
+  .gspot {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: calc((100% - 48px) / 3);
+    justify-content: center;
+    gap: 24px;
+    list-style: none;
+    margin-top: calc(var(--ggap) * 1.5);
+    margin-bottom: calc(var(--ggap) * 2);
+  }
+  .gspot__tile {
+    display: block;
+    text-decoration: none;
+  }
+  .gspot__photo {
+    display: block;
+    aspect-ratio: 4 / 3;
+    background: var(--surface);
+  }
+  .gspot__photo img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .gspot__eyebrow {
+    margin: 16px 0 0;
+  }
+  .gspot__title {
+    @include type-d5;
+    display: block;
+    margin-top: 10px;
+  }
+  .gspot__tile:hover .gspot__title {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+  }
+  @media (max-width: 899.98px) {
+    .gspot {
+      display: flex;
+      /* Not centred: a centred row that overflows would push its first tile out of reach on the left. */
+      justify-content: flex-start;
+      gap: 14px;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      scroll-padding-inline: var(--pad);
+      scrollbar-width: none;
+      /* Room for a tile's focus ring, which the scroller would clip. */
+      padding-top: 4px;
+      padding-bottom: 4px;
+    }
+    .gspot::-webkit-scrollbar {
+      display: none;
+    }
+    .gspot > li {
+      flex: 0 0 78%;
+      scroll-snap-align: start;
+    }
   }
   .gintro {
     padding-top: clamp(32px, 6vw, 80px);

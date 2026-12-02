@@ -904,6 +904,12 @@ export interface components {
       products?: components['schemas']['SitemapEntryResponse'][] | null;
       posts?: components['schemas']['SitemapPostResponse'][] | null;
     };
+    SpotlightResponse: {
+      eyebrow?: string | null;
+      title?: string | null;
+      href?: string | null;
+      image?: components['schemas']['ProductImageResponse'];
+    };
     StoreBitcoinResponse: {
       hidePrices?: boolean;
       bitcoinOnly?: boolean;
@@ -911,6 +917,10 @@ export interface components {
     StoreFormsResponse: {
       contact?: boolean;
       commission?: boolean;
+    };
+    StoreHeroLinkResponse: {
+      href?: string | null;
+      text?: string | null;
     };
     StoreResponse: {
       name?: string | null;
@@ -935,6 +945,8 @@ export interface components {
       tagline?: string | null;
       forms?: components['schemas']['StoreFormsResponse'];
       journal?: boolean;
+      heroLink?: components['schemas']['StoreHeroLinkResponse'];
+      spotlights?: components['schemas']['SpotlightResponse'][] | null;
     };
     StoreVatResponse: {
       charged?: boolean;

@@ -15,6 +15,8 @@
 //                            forms: { contact, commission } (both stores; both off when not set),
 //                            rateLimitMessages (POST /messages answers 429 rate_limited),
 //                            journal (the bee shop's two posts are published; the artist's journal always is),
+//                            heroLink ({ href, text } or null) and spotlights (a list) for both stores: the artist's
+//                            has a hero link and three spotlights when not set, the bee shop none,
 //                            allowedOrigins (a list: a browser call from any other Origin answers 403
 //                            origin_not_allowed, as the real API does; the store server sends no Origin) }
 //   GET  /__test/messages  the messages POST /messages kept (never a filled honeypot's)
@@ -403,6 +405,17 @@ function full(p) {
 
 const forms = () => ({ contact: false, commission: false, ...state.config.forms });
 
+// GET /store's heroLink and spotlights: the artist's December ones (a store path with a query, two store paths and an
+// https address; landscape photos with their sizes, like the API's), or what __test/config sets.
+const GALLERY_HERO_LINK = { href: '/search?q=glass', text: 'Glass trees for Christmas' };
+const GALLERY_SPOTLIGHTS = [
+  { eyebrow: 'New', title: 'Sea creatures in cyanotype', href: '/c/cyanotypes', image: artPhoto('spot-sea', [4, 3]) },
+  { eyebrow: 'Made to order', title: 'Wreaths from the garden', href: '/pages/commissions', image: artPhoto('spot-wreath', [4, 3]) },
+  { eyebrow: null, title: 'Gift cards', href: 'https://gifts.rosha.example/cards', image: artPhoto('spot-gift', [4, 3]) },
+];
+const heroLinkOf = fallback => ('heroLink' in state.config ? state.config.heroLink : fallback);
+const spotlightsOf = fallback => state.config.spotlights ?? fallback;
+
 // POST /messages: the codes and limits the real API takes.
 const DETAIL_CODES = {
   occasion: ['birthday', 'wedding', 'anniversary', 'memorial', 'corporate', 'other'],
@@ -462,6 +475,8 @@ function store() {
       tagline: 'Pressed flowers from my own garden\nCyanotypes and glass\nMade slowly in Sofia',
       forms: forms(),
       journal: true,
+      heroLink: heroLinkOf(GALLERY_HERO_LINK),
+      spotlights: spotlightsOf(GALLERY_SPOTLIGHTS),
     };
   return {
     name: 'Bee shop',
@@ -486,6 +501,8 @@ function store() {
     tagline: null,
     forms: forms(),
     journal: postsOf().length > 0,
+    heroLink: heroLinkOf(null),
+    spotlights: spotlightsOf([]),
   };
 }
 

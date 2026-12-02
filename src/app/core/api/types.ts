@@ -57,6 +57,24 @@ export interface Store {
   forms: { contact: boolean; commission: boolean };
   /** The store has at least one published journal post: the header links /journal. */
   journal: boolean;
+  /** Where the hero's caption leads; null when the merchant set no link. */
+  heroLink: HeroLink | null;
+  /** Up to 3 tiles under the collections, active and inside their dates, in the merchant's order; [] when none. */
+  spotlights: Spotlight[];
+}
+
+/** GET /store's heroLink. `href` is a store path starting with "/" or an https:// address; `text` may be null. */
+export interface HeroLink {
+  href: string;
+  text: string | null;
+}
+
+/** A spotlight tile. `href` as HeroLink's; the image has its large size's width and height (null for an outside address). */
+export interface Spotlight {
+  eyebrow: string | null;
+  title: string;
+  href: string;
+  image: ProductImage;
 }
 
 export interface Category {

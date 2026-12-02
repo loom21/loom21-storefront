@@ -11,6 +11,8 @@ type Assert<T extends true> = T;
 
 export type SchemaCheck = [
   Assert<SameKeys<T.Store, Schemas['StoreResponse']>>,
+  Assert<SameKeys<T.HeroLink, Schemas['StoreHeroLinkResponse']>>,
+  Assert<SameKeys<T.Spotlight, Schemas['SpotlightResponse']>>,
   Assert<SameKeys<T.ShippingMethod, Schemas['ShippingMethodResponse']>>,
   Assert<SameKeys<T.Category, Schemas['CategoryResponse']>>,
   Assert<SameKeys<T.ProductImage, Schemas['ProductImageResponse']>>,

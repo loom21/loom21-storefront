@@ -643,6 +643,216 @@ test.describe('gallery theme: title blocks, empty states and forms (design pass 
   });
 });
 
+test.describe('hero link and spotlights (docs/SPOTLIGHT_PLAN.md)', () => {
+  const box = async (page: Page, testId: string) => (await page.getByTestId(testId).first().boundingBox())!;
+  const spotImage = {
+    thumb: `${MOCK}/img/spot/160/120.svg`,
+    normal: `${MOCK}/img/spot/400/300.svg`,
+    large: `${MOCK}/img/spot/1200/900.svg`,
+    width: 1200,
+    height: 900,
+  };
+
+  test('the caption: "Now", the link text and →, one link to heroLink.href, on the hero lower left', async ({ page, request }) => {
+    const html = await (await request.get(`${GALLERY}/`)).text();
+    // Rendered on the server, inside the hero, after its photo; the photo stays the only high-priority image.
+    expect(html).toMatch(/<a[^>]*class="gcap"[^>]*href="\/search\?q=glass"/);
+    expect(html.match(/<img[^>]*fetchpriority="high"[^>]*>/g)).toHaveLength(1);
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`${GALLERY}/`);
+    const caption = page.getByTestId('hero-link');
+    await expect(caption).toHaveCount(1);
+    await expect(caption).toHaveAttribute('href', '/search?q=glass');
+    await expect(caption.locator('.eyebrow')).toHaveText('Now');
+    await expect(caption.locator('.gcap__text')).toHaveText('Glass trees for Christmas →');
+    await expect(caption).toHaveCSS('padding', '20px 28px');
+    await expect(caption).toHaveCSS('max-width', '420px');
+    // Over the photo, at its lower left.
+    const hero = await page.getByTestId('hero').locator('img').boundingBox();
+    const cap = await box(page, 'hero-link');
+    expect(cap.x).toBeGreaterThan(hero!.x);
+    expect(cap.x).toBeLessThan(hero!.x + hero!.width / 3);
+    expect(cap.y + cap.height).toBeLessThan(hero!.y + hero!.height);
+    expect(cap.y + cap.height).toBeGreaterThan(hero!.y + hero!.height - 80);
+
+    // The router follows it, query included.
+    await caption.click();
+    await expect(page).toHaveURL(`${GALLERY}/search?q=glass`);
+  });
+
+  test('phone: the caption sits under the hero photo at full width', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    await page.goto(`${GALLERY}/`);
+    const hero = (await page.getByTestId('hero').locator('img').boundingBox())!;
+    const cap = await box(page, 'hero-link');
+    expect(cap.y).toBeGreaterThanOrEqual(hero.y + hero.height - 1);
+    expect(cap.width).toBeCloseTo(hero.width, 0);
+    await context.close();
+  });
+
+  test('three tiles in order after the collections bar, before "Available now"; each one link', async ({ page, request }) => {
+    const html = await (await request.get(`${GALLERY}/`)).text();
+    const at = (id: string) => html.indexOf(`data-testid="${id}"`);
+    expect(at('home-collections')).toBeLessThan(at('spotlights'));
+    expect(at('spotlights')).toBeLessThan(at('available-now'));
+    // Photos load lazily, never with high priority, with their sizes from the API.
+    const photos = html.slice(at('spotlights'), at('available-now')).match(/<img[^>]*>/g) ?? [];
+    expect(photos).toHaveLength(3);
+    for (const img of photos) {
+      expect(img).toContain('loading="lazy"');
+      expect(img).not.toContain('fetchpriority');
+      expect(img).toMatch(/width="1200"/);
+      expect(img).toMatch(/height="900"/);
+    }
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`${GALLERY}/`);
+    const tiles = page.getByTestId('spotlight');
+    await expect(tiles).toHaveCount(3);
+    await expect(tiles.locator('.gspot__title')).toHaveText(['Sea creatures in cyanotype →', 'Wreaths from the garden →', 'Gift cards →']);
+    // A tile without an eyebrow has none.
+    await expect(tiles.locator('.gspot__eyebrow')).toHaveText(['New', 'Made to order']);
+    await expect(tiles.nth(0)).toHaveAttribute('href', '/c/cyanotypes');
+    await expect(tiles.nth(1)).toHaveAttribute('href', '/pages/commissions');
+    // An https address: the same tab, rel="noopener".
+    await expect(tiles.nth(2)).toHaveAttribute('href', 'https://gifts.rosha.example/cards');
+    await expect(tiles.nth(2)).toHaveAttribute('rel', 'noopener');
+    await expect(tiles.nth(2)).not.toHaveAttribute('target', /.*/);
+    await expect(tiles.nth(0)).not.toHaveAttribute('target', /.*/);
+    // Each tile is one link (the photo, the eyebrow and the title in it).
+    await expect(page.getByTestId('spotlights').getByRole('link')).toHaveCount(3);
+
+    // Three equal columns, 24px apart; the photo 4:3, cropped to fill, on --surface.
+    const boxes = await Promise.all([0, 1, 2].map(async i => (await tiles.nth(i).boundingBox())!));
+    expect(boxes[1].x - (boxes[0].x + boxes[0].width)).toBeCloseTo(24, 0);
+    expect(boxes[1].width).toBeCloseTo(boxes[0].width, 0);
+    expect(boxes[1].y).toBeCloseTo(boxes[0].y, 0);
+    const photo = tiles.first().locator('.gspot__photo');
+    await expect(photo).toHaveCSS('aspect-ratio', '4 / 3');
+    await expect(photo.locator('img')).toHaveCSS('object-fit', 'cover');
+
+    // The router follows a store path.
+    await tiles.first().click();
+    await expect(page).toHaveURL(`${GALLERY}/c/cyanotypes`);
+  });
+
+  test('one or two spotlights keep a third of the row each, centred', async ({ page, request }) => {
+    const tile = (title: string, href: string) => ({ eyebrow: null, title, href, image: spotImage });
+    await request.post(`${MOCK}/__test/config`, { data: { spotlights: [tile('One', '/c/cyanotypes'), tile('Two', '/c/prints')] } });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`${GALLERY}/`);
+    const tiles = page.getByTestId('spotlight');
+    await expect(tiles).toHaveCount(2);
+    const row = page.getByTestId('spotlights');
+    const inner = await row.evaluate(e => {
+      const r = e.getBoundingClientRect();
+      const s = getComputedStyle(e);
+      return { left: r.left + parseFloat(s.paddingLeft), right: r.right - parseFloat(s.paddingRight) };
+    });
+    const [a, b] = await Promise.all([0, 1].map(async i => (await tiles.nth(i).boundingBox())!));
+    // A third of the row less the two gaps, as with three.
+    expect(a.width).toBeCloseTo((inner.right - inner.left - 48) / 3, 0);
+    expect(b.width).toBeCloseTo(a.width, 0);
+    expect(Math.abs(a.x - inner.left - (inner.right - (b.x + b.width)))).toBeLessThan(2);
+  });
+
+  test('phone: a row that scrolls sideways, tiles 78% wide, no scrollbar, reachable by keyboard', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    await page.goto(`${GALLERY}/`);
+    const row = page.getByTestId('spotlights');
+    await expect(row).toHaveCSS('overflow-x', 'auto');
+    await expect(row).toHaveCSS('scroll-snap-type', 'x mandatory');
+    await expect(row).toHaveCSS('scrollbar-width', 'none');
+    const width = await row.evaluate(
+      e => e.clientWidth - parseFloat(getComputedStyle(e).paddingLeft) - parseFloat(getComputedStyle(e).paddingRight),
+    );
+    const tile = (await page.getByTestId('spotlight').first().boundingBox())!;
+    expect(tile.width).toBeCloseTo(width * 0.78, 0);
+    // The first tile starts at the row's padding, not centred out of reach.
+    expect(tile.x).toBeCloseTo(await row.evaluate(e => parseFloat(getComputedStyle(e).paddingLeft)), 0);
+    // The page itself doesn't scroll sideways.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+    // Tab from the first tile to the third: the row scrolls it into view.
+    await page.getByTestId('spotlight').first().focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('spotlight').nth(2)).toBeFocused();
+    await expect.poll(() => row.evaluate(e => e.scrollLeft)).toBeGreaterThan(0);
+    await expect(page.getByTestId('spotlight').nth(2)).toBeInViewport();
+    await context.close();
+  });
+
+  test('none rendered without a hero link and with spotlights []', async ({ page, request }) => {
+    await request.post(`${MOCK}/__test/config`, { data: { heroLink: null, spotlights: [] } });
+    const html = await (await request.get(`${GALLERY}/`)).text();
+    expect(html).not.toContain('data-testid="hero-link"');
+    expect(html).not.toContain('data-testid="spotlights"');
+    expect(html).not.toMatch(/class="[^"]*\bg(spot|cap)\b/);
+    await page.goto(`${GALLERY}/`);
+    await expect(page.getByTestId('hero').locator('img')).toBeVisible();
+    await expect(page.getByTestId('hero-link')).toHaveCount(0);
+    await expect(page.getByTestId('spotlight')).toHaveCount(0);
+  });
+
+  test('nothing is fetched for them before the hero: no API call, the photos lazily after the hero photo', async ({ page, request }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`${GALLERY}/`);
+    await page.waitForLoadState('networkidle');
+    const lcp = await page.evaluate(
+      () =>
+        new Promise<string>(resolve =>
+          new PerformanceObserver(list => resolve((list.getEntries().at(-1) as PerformanceEntry & { url: string }).url)).observe({
+            type: 'largest-contentful-paint',
+            buffered: true,
+          }),
+        ),
+    );
+    expect(lcp).toContain('/img/hero/');
+    const resources = await page.evaluate(() => performance.getEntriesByType('resource').map(r => ({ name: r.name, start: r.startTime })));
+    const hero = resources.find(r => r.name.includes('/img/hero/'))!;
+    expect(hero).toBeTruthy();
+    // The hero is requested first (from the HTML, high priority); the spotlight photos only once laid out.
+    const first = resources.find(r => r.name.includes('/img/'));
+    expect(first?.name).toBe(hero.name);
+    for (const spot of resources.filter(r => r.name.includes('/img/spot-'))) expect(spot.start).toBeGreaterThan(hero.start);
+    // No preload for them, and no API call for them: they come with GET /store; the browser repeats nothing.
+    expect(await page.locator('link[rel="preload"][href*="/img/spot-"]').count()).toBe(0);
+    const calls = await log(request);
+    expect(calls.filter(c => /spotlight/i.test(c.path))).toEqual([]);
+    expect(calls.filter(c => c.origin && c.method === 'GET')).toEqual([]);
+  });
+
+  test('default theme: nothing new without them; with them, a "Now" chip and cards with 4:3 photos', async ({ page, request }) => {
+    const before = await (await request.get(`${DEFAULT}/`)).text();
+    expect(before).not.toContain('data-testid="hero-link"');
+    expect(before).not.toContain('data-testid="spotlights"');
+    expect(before).not.toContain('card__photo--wide');
+
+    await request.post(`${MOCK}/__test/config`, {
+      data: {
+        heroLink: { href: '/c/candles', text: 'Candles for winter' },
+        spotlights: [{ eyebrow: 'New', title: 'Beeswax candles', href: '/c/candles', image: spotImage }],
+      },
+    });
+    await page.goto(`${DEFAULT}/`);
+    const chip = page.getByTestId('hero-link');
+    await expect(chip).toHaveText('Now Candles for winter →');
+    await expect(chip).toHaveAttribute('href', '/c/candles');
+    await expect(chip).toHaveClass(/chip/);
+    const card = page.getByTestId('spotlight');
+    await expect(card).toHaveCount(1);
+    await expect(card).toHaveClass(/card/);
+    await expect(card.locator('.card__name')).toHaveText('Beeswax candles →');
+    await expect(card.locator('.card__photo')).toHaveCSS('aspect-ratio', '4 / 3');
+    await expect(card.locator('img')).toHaveAttribute('loading', 'lazy');
+    await expect(page.locator('[data-theme="gallery"], .gspot, .gcap')).toHaveCount(0);
+  });
+});
+
 test.describe('default theme', () => {
   test('looks as before: no gallery markup, no fonts, no gallery-only API calls', async ({ page, request }) => {
     const urls = [

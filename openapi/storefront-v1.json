@@ -1575,6 +1575,27 @@
         },
         "additionalProperties": false
       },
+      "SpotlightResponse": {
+        "type": "object",
+        "properties": {
+          "eyebrow": {
+            "type": "string",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "href": {
+            "type": "string",
+            "nullable": true
+          },
+          "image": {
+            "$ref": "#/components/schemas/ProductImageResponse"
+          }
+        },
+        "additionalProperties": false
+      },
       "StoreBitcoinResponse": {
         "type": "object",
         "properties": {
@@ -1595,6 +1616,20 @@
           },
           "commission": {
             "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StoreHeroLinkResponse": {
+        "type": "object",
+        "properties": {
+          "href": {
+            "type": "string",
+            "nullable": true
+          },
+          "text": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -1691,6 +1726,16 @@
           },
           "journal": {
             "type": "boolean"
+          },
+          "heroLink": {
+            "$ref": "#/components/schemas/StoreHeroLinkResponse"
+          },
+          "spotlights": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpotlightResponse"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
