@@ -26,10 +26,10 @@ test.beforeEach(async ({ request }) => {
 });
 
 test.describe('journal, gallery theme', () => {
-  test('the header links the journal after the collections, in the HTML from the server', async ({ browser }) => {
+  test('the header links the journal after Shop, in the HTML from the server', async ({ browser }) => {
     const page = await serverPage(browser, `${GALLERY}/`);
-    const nav = page.getByTestId('gallery-header').locator('.gheader__nav').first();
-    await expect(nav.getByRole('link').last()).toHaveText('Journal');
+    const nav = page.getByTestId('header-nav');
+    await expect(nav.getByRole('link').nth(1)).toHaveText('Journal');
     await expect(nav.getByTestId('journal-link')).toHaveAttribute('href', '/journal');
   });
 

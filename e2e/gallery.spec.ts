@@ -46,20 +46,79 @@ test.describe('gallery theme', () => {
     expect(high[0]).toMatch(/width="\d+" height="\d+"/);
     for (const line of ['Pressed flowers from my own garden', 'Cyanotypes and glass', 'Made slowly in Sofia']) expect(html).toContain(line);
     expect(html).toMatch(/<h1[^>]*>\s*Rosha\s*<\/h1>/);
-    // Content pages in the header, legal ones in the footer only.
+    // One nav row: Shop, Journal and the content pages; no legal pages and no categories (only the phone menu has those).
     const header = html.slice(html.indexOf('data-testid="gallery-header"'), html.indexOf('</header>'));
-    expect(header).toContain('href="/pages/about"');
-    expect(header).toContain('href="/pages/contact"');
-    expect(header).not.toContain('href="/pages/terms"');
-    expect(header).toContain('href="/c/pressed-flowers"');
+    const nav = header.slice(header.indexOf('data-testid="header-nav"'), header.indexOf('</nav>'));
+    expect(nav).toContain('href="/search"');
+    expect(nav).toContain('href="/pages/about"');
+    expect(nav).toContain('href="/pages/contact"');
+    expect(nav).not.toContain('href="/pages/terms"');
+    expect(nav).not.toContain('href="/c/');
   });
 
-  test('the footer lists only the legal pages', async ({ page }) => {
+  test('desktop header: one nav row in order, no categories, the menu hidden', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`${GALLERY}/c/cyanotypes`);
+    const header = page.getByTestId('gallery-header');
+    await expect(header.getByTestId('header-nav').getByRole('link')).toHaveText(['Shop', 'Journal', 'About', 'Contact', 'Commissions']);
+    // Shop is the current item on a collection.
+    await expect(header.getByRole('link', { name: 'Shop' })).toHaveAttribute('aria-current', 'page');
+    await expect(header.getByTestId('menu')).toBeHidden();
+    for (const name of ['Pressed flowers', 'Cyanotypes', 'Prints & cards']) await expect(header.getByRole('link', { name })).toBeHidden();
+  });
+
+  test('phone header: the menu opens, lists the links and the collections, and closes on navigation', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${GALLERY}/`);
-    const footer = page.locator('footer');
+    const header = page.getByTestId('gallery-header');
+    await expect(header.getByTestId('header-nav')).toBeHidden();
+    await expect(header.getByTestId('search-link')).toBeVisible();
+    await expect(header.getByTestId('cart-link')).toBeVisible();
+    const panel = header.getByTestId('menu-panel');
+    await expect(panel).toBeHidden();
+    await header.getByTestId('menu').locator('summary').click();
+    await expect(panel.getByRole('link')).toHaveText([
+      'Shop',
+      'Journal',
+      'About',
+      'Contact',
+      'Commissions',
+      'Pressed flowers',
+      'Cyanotypes',
+      'Prints & cards',
+    ]);
+    await panel.getByRole('link', { name: 'Cyanotypes' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Cyanotypes');
+    await expect(panel).toBeHidden();
+  });
+
+  test('phone header: the menu works without JavaScript', async ({ browser }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    await page.goto(`${GALLERY}/`);
+    const panel = page.getByTestId('menu-panel');
+    await expect(panel).toBeHidden();
+    await page.getByTestId('menu').locator('summary').click();
+    await expect(panel.getByRole('link', { name: 'About' })).toBeVisible();
+    await panel.getByRole('link', { name: 'About' }).click();
+    await expect(page).toHaveURL(`${GALLERY}/pages/about`);
+    await context.close();
+  });
+
+  test('the footer: collections, studio pages and journal, contact, legal pages, the base line', async ({ page }) => {
+    await page.goto(`${GALLERY}/`);
+    const footer = page.getByTestId('gallery-footer');
     await footer.scrollIntoViewIfNeeded();
-    await expect(footer.getByRole('link', { name: 'Terms' })).toBeVisible();
-    await expect(footer.getByRole('link', { name: 'About' })).toHaveCount(0);
+    const column = (name: string) => footer.getByRole('heading', { name, exact: true }).locator('..');
+    await expect(column('Shop').getByRole('link')).toHaveText(['Pressed flowers', 'Cyanotypes', 'Prints & cards']);
+    await expect(column('Studio').getByRole('link')).toHaveText(['About', 'Contact', 'Commissions', 'Journal']);
+    await expect(column('Contact').getByRole('link', { name: 'studio@rosha.example' })).toHaveAttribute(
+      'href',
+      'mailto:studio@rosha.example',
+    );
+    await expect(column('Information').getByRole('link')).toHaveText(['Terms']);
+    await expect(footer).toContainText('Pressed flowers from my own garden');
+    await expect(footer).toContainText(`© ${new Date().getFullYear()} Rosha`);
   });
 
   test('home shows only work that is available now', async ({ page, request }) => {
@@ -236,7 +295,7 @@ test.describe('gallery theme', () => {
     await request.post(`${MOCK}/__test/config`, { data: { allowedOrigins: ['https://rosha.example'] } });
     await page.goto(`${GALLERY}/`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Rosha');
-    await page.getByTestId('gallery-header').getByRole('link', { name: 'Pressed flowers' }).click();
+    await page.getByTestId('collections-bar').getByRole('link', { name: 'Pressed flowers' }).click();
     await expect(page.getByTestId('load-failed')).toBeVisible();
     await expect(page.getByTestId('not-found')).toHaveCount(0);
     // Once the API lets the browser in, "Try again" loads the page.

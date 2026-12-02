@@ -1,5 +1,7 @@
-import { ChangeDetectionStrategy, Component, afterNextRender, computed, inject, signal } from '@angular/core';
-import { Router, RouterLink, RouterLinkActive } from '@angular/router';
+import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
+import { filter, map } from 'rxjs';
 import { CartStore } from '../../core/cart/cart.store';
 import { pagesIn } from '../../core/gallery';
 import { TPipe } from '../../core/i18n/i18n.service';
@@ -7,8 +9,9 @@ import { StoreConfig } from '../../core/store/store-config';
 
 /**
  * The store's name or logo, a search box (a plain GET form, works without JavaScript), the journal when it has posts,
- * and the cart. Gallery theme: an accent band with the logo or name centred, the collections (then the journal) and
- * the content pages under it, search and cart icons.
+ * and the cart. Gallery theme (docs/DESIGN_PASS_PLAN.md, decisions 1-3): on paper, the logo left, one nav row centred
+ * (Shop, Journal, the content pages), search and cart right. The collections are not in it (the pages show them), except
+ * in the phone menu: a <details> disclosure, so it opens without JavaScript.
  */
 @Component({
   selector: 'app-header',
@@ -18,14 +21,35 @@ import { StoreConfig } from '../../core/store/store-config';
     <a class="skip" href="#main">{{ 'nav.skip' | t }}</a>
     @if (config.gallery()) {
       <header class="gheader" data-testid="gallery-header">
-        <div class="gheader__top container">
+        <div class="gheader__bar container">
           <a routerLink="/" class="gheader__brand">
             @if (config.store()?.logoUrl; as logo) {
-              <img [src]="logo" [alt]="config.store()?.name" height="64" />
+              <img [src]="logo" [alt]="config.store()?.name" height="48" />
             } @else {
               <span class="gheader__name">{{ config.store()?.name }}</span>
             }
           </a>
+          <nav class="gheader__nav" [attr.aria-label]="'gallery.pages' | t" data-testid="header-nav">
+            <ul>
+              <li>
+                <a routerLink="/search" [class.is-current]="inShop()" [attr.aria-current]="inShop() ? 'page' : null">{{
+                  'nav.shop' | t
+                }}</a>
+              </li>
+              @if (journal()) {
+                <li>
+                  <a routerLink="/journal" routerLinkActive="is-current" ariaCurrentWhenActive="page" data-testid="journal-link">{{
+                    'journal.title' | t
+                  }}</a>
+                </li>
+              }
+              @for (p of contentPages(); track p.type) {
+                <li>
+                  <a [routerLink]="['/pages', p.type]" routerLinkActive="is-current" ariaCurrentWhenActive="page">{{ p.title }}</a>
+                </li>
+              }
+            </ul>
+          </nav>
           <div class="gheader__tools">
             <a routerLink="/search" class="gheader__icon" [attr.aria-label]="'nav.search' | t" data-testid="search-link">
               <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
@@ -51,35 +75,50 @@ import { StoreConfig } from '../../core/store/store-config';
                 <span class="gheader__count" data-testid="cart-count">{{ cart.count() }}</span>
               }
             </a>
+            <!-- Below 900px: a disclosure that opens without JavaScript, closed again after each navigation. -->
+            <details class="gheader__menu" data-testid="menu" #menu (keydown.escape)="closeMenu(true)">
+              <summary class="gheader__icon" [attr.aria-label]="'nav.menu' | t">
+                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                  <path class="gheader__open" fill="currentColor" d="M3 6h18v2H3V6Zm0 5h18v2H3v-2Zm0 5h18v2H3v-2Z" />
+                  <path
+                    class="gheader__close"
+                    fill="currentColor"
+                    d="m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4 6.4 5Z"
+                  />
+                </svg>
+              </summary>
+              <nav class="gheader__panel" [attr.aria-label]="'nav.menu' | t" data-testid="menu-panel">
+                <ul class="container">
+                  <li>
+                    <a routerLink="/search">{{ 'nav.shop' | t }}</a>
+                  </li>
+                  @if (journal()) {
+                    <li>
+                      <a routerLink="/journal">{{ 'journal.title' | t }}</a>
+                    </li>
+                  }
+                  @for (p of contentPages(); track p.type) {
+                    <li>
+                      <a [routerLink]="['/pages', p.type]">{{ p.title }}</a>
+                    </li>
+                  }
+                </ul>
+                @if (config.categories().length) {
+                  <div class="container">
+                    <h2 class="gheader__panel-title">{{ 'gallery.collections' | t }}</h2>
+                    <ul>
+                      @for (c of config.categories(); track c.id) {
+                        <li>
+                          <a [routerLink]="['/c', c.slug]">{{ c.name }}</a>
+                        </li>
+                      }
+                    </ul>
+                  </div>
+                }
+              </nav>
+            </details>
           </div>
         </div>
-        @if (config.categories().length || journal()) {
-          <nav class="gheader__nav" [attr.aria-label]="'gallery.collections' | t">
-            <ul class="container">
-              @for (c of config.categories(); track c.id) {
-                <li>
-                  <a [routerLink]="['/c', c.slug]" routerLinkActive="is-current">{{ c.name }}</a>
-                </li>
-              }
-              @if (journal()) {
-                <li>
-                  <a routerLink="/journal" routerLinkActive="is-current" data-testid="journal-link">{{ 'journal.title' | t }}</a>
-                </li>
-              }
-            </ul>
-          </nav>
-        }
-        @if (contentPages().length) {
-          <nav class="gheader__nav gheader__nav--pages" [attr.aria-label]="'gallery.pages' | t" data-testid="content-pages">
-            <ul class="container">
-              @for (p of contentPages(); track p.type) {
-                <li>
-                  <a [routerLink]="['/pages', p.type]" routerLinkActive="is-current">{{ p.title }}</a>
-                </li>
-              }
-            </ul>
-          </nav>
-        }
       </header>
     } @else {
       <header class="header">
@@ -128,11 +167,35 @@ export class HeaderComponent {
   /** The cart lives in the browser: its count shows only after hydration, so the server's HTML never disagrees. */
   readonly ready = signal(false);
   readonly contentPages = computed(() => pagesIn(this.config.pages(), 'content'));
-  /** "Journal" after the collections (gallery) or before the cart (default), once a post is published. */
+  /** "Journal" after Shop (gallery) or before the cart (default), once a post is published. */
   readonly journal = computed(() => !!this.config.store()?.journal);
+  private readonly menu = viewChild<ElementRef<HTMLDetailsElement>>('menu');
+  private readonly url = toSignal(
+    this.router.events.pipe(
+      filter(e => e instanceof NavigationEnd),
+      map(e => e.urlAfterRedirects),
+    ),
+    { initialValue: this.router.url },
+  );
+  /** "Shop" is the current item on the search page, a collection and a product. */
+  readonly inShop = computed(() => /^\/(search|c\/|p\/)/.test(this.url()));
 
   constructor() {
     afterNextRender(() => this.ready.set(true));
+    this.router.events
+      .pipe(
+        filter(e => e instanceof NavigationEnd),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => this.closeMenu(false));
+  }
+
+  /** Closes the phone menu: after a navigation, or on Escape (which also puts the focus back on its button). */
+  closeMenu(focus: boolean): void {
+    const details = this.menu()?.nativeElement;
+    if (!details?.open) return;
+    details.open = false;
+    if (focus) details.querySelector('summary')?.focus();
   }
 
   search(event: Event): void {
