@@ -5,7 +5,9 @@ import bg from './i18n/bg.json';
 import en from './i18n/en.json';
 import { ApiError } from './api/api-error';
 import { SERVER_API_HEADERS, apiInterceptor } from './api/api.interceptor';
+import { StorefrontApi } from './api/storefront-api';
 import { CartStore } from './cart/cart.store';
+import { StoreConfig, galleryAccentRoles } from './store/store-config';
 import type { PageSummary } from './api/types';
 import { artworkFields, pagesIn, taglineLines, themeOf } from './gallery';
 import { clampQuantity, formatCountdown, formatDate, formatPrice, priceDisplay, withVat } from './format';
@@ -211,6 +213,36 @@ describe('the gallery theme', () => {
       originalCode: null,
       rest: [],
     });
+  });
+
+  it("derives the colour roles from the merchant's accent on <html>, for gallery stores only", async () => {
+    const html = document.documentElement;
+    const load = async (theme: string) => {
+      html.removeAttribute('style');
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: TENANT, useValue: tenant() },
+          {
+            provide: StorefrontApi,
+            useValue: { store: () => of({ theme, accentColor: '#7a1f2b' }), pages: () => of([]), categories: () => of([]) },
+          },
+        ],
+      });
+      await TestBed.inject(StoreConfig).load();
+    };
+
+    await load('gallery');
+    expect(html.style.getPropertyValue('--accent')).toBe('#7a1f2b');
+    expect(html.style.getPropertyValue('--store-accent')).toBe('#7a1f2b');
+    for (const [name, value] of Object.entries(galleryAccentRoles('#7a1f2b'))) expect(html.style.getPropertyValue(name), name).toBe(value);
+    expect(galleryAccentRoles('#7a1f2b')['--store-accent-ink-dark']).toBe('color-mix(in oklab, #7a1f2b 30%, white)');
+
+    await load('default');
+    expect(html.style.getPropertyValue('--accent')).toBe('#7a1f2b');
+    expect(html.getAttribute('style')).toBe('--accent: #7a1f2b;');
+    html.removeAttribute('style');
+    html.removeAttribute('data-theme');
   });
 
   it('splits pages into content (header) and legal (footer)', () => {

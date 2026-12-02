@@ -1022,14 +1022,23 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
  * only rules that match an element inside <html>: without `body` here they would be missing from the inlined CSS,
  * and the page would shift when the full stylesheet arrives. Because body declares --accent again, the merchant's
  * colour comes from --store-accent (StoreConfig sets it on <html> next to --accent), with Prussian blue as the default.
+ *
+ * Colour roles instead of one accent. --accent: buttons, bands, the cart count. --accent-deep: button hover, the
+ * footer's base. --accent-soft: the status pill, chips, selection. --accent-ink: links, the current item, eyebrows,
+ * icons, the focus ring. --accent-text: text on --accent. The deep, soft and dark-mode values are derived from the
+ * merchant's accent with color-mix (StoreConfig, galleryAccentRoles); the fallbacks here are Prussian blue's.
  */
 [data-theme='gallery'],
 [data-theme='gallery'] body {
   --accent: var(--store-accent, #24456e);
+  --accent-deep: var(--store-accent-deep, #1b3554);
+  --accent-soft: var(--store-accent-soft, #dfe5ec);
+  --accent-ink: var(--accent);
   --accent-text: #f4f1ea;
   --bg: #f4f1ea;
   --fg: #22211f;
-  --muted: #6b675f;
+  /* 5.7:1 on --bg, 5.1:1 on --surface */
+  --muted: #625e56;
   --surface: #eae5da;
   --border: #d9d3c6;
   --radius: 0;
@@ -1056,11 +1065,192 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
 @media (prefers-color-scheme: dark) {
   [data-theme='gallery'],
   [data-theme='gallery'] body {
+    --accent-deep: var(--store-accent-deep-dark, #10243a);
+    --accent-soft: var(--store-accent-soft-dark, #22364d);
+    /* At least 5:1 on --bg and --surface for any accent (StoreConfig); 9.3:1 for the default blue */
+    --accent-ink: var(--store-accent-ink-dark, #b9c4d3);
     --bg: #14202e;
     --fg: #f4f1ea;
+    /* 6.7:1 on --bg, 5.9:1 on --surface */
     --muted: #a9a59c;
     --surface: #1c2b3c;
     --border: #2c3d51;
+  }
+}
+
+/*
+ * Display type: Cormorant Garamond with the standard Cyrillic forms ("locl" off), as the design pass decided: the
+ * Bulgarian forms switch on for lang="bg" otherwise. Every rule that uses --font-display goes through this mixin.
+ */
+@mixin display-font {
+  font-family: var(--font-display);
+  font-feature-settings: 'locl' 0;
+}
+
+/* The type scale (design pass, section 2): D1-D5 in the display face, S1-S3 in the body face. Mixins, and classes below. */
+@mixin type-d1 {
+  @include display-font;
+  font-size: clamp(38px, 5vw, 64px);
+  font-weight: 300;
+  line-height: 1.1;
+}
+@mixin type-d2 {
+  @include display-font;
+  font-size: clamp(44px, 5vw, 68px);
+  font-weight: 300;
+  line-height: 1.05;
+}
+@mixin type-d3 {
+  @include display-font;
+  font-size: 44px;
+  line-height: 1.1;
+  @media (max-width: 600px) {
+    font-size: 32px;
+  }
+}
+@mixin type-d4 {
+  @include display-font;
+  font-size: 34px;
+  line-height: 1.2;
+}
+@mixin type-d5 {
+  @include display-font;
+  font-size: 26px;
+  line-height: 1.15;
+  @media (max-width: 600px) {
+    font-size: 19px;
+  }
+}
+@mixin type-s1 {
+  font-family: var(--font-body);
+  font-size: clamp(16px, 15px + 0.15vw, 17px);
+  line-height: 1.7;
+}
+@mixin type-s2 {
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.6;
+}
+@mixin type-s3 {
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+[data-theme='gallery'] {
+  .type-d1 {
+    @include type-d1;
+  }
+  .type-d2 {
+    @include type-d2;
+  }
+  .type-d3 {
+    @include type-d3;
+  }
+  .type-d4 {
+    @include type-d4;
+  }
+  .type-d5 {
+    @include type-d5;
+  }
+  .type-s1 {
+    @include type-s1;
+  }
+  .type-s2 {
+    @include type-s2;
+  }
+  .type-s3 {
+    @include type-s3;
+  }
+
+  /* Links in --accent-ink; tiles, cards, the collections bar and plain buttons keep the text colour. */
+  a {
+    color: var(--accent-ink);
+  }
+  a:where(.tile, .jfeature, .jcard, .jitem__cover, .post__prev, .post__next, .toggle, .button, .collections *) {
+    color: var(--fg);
+  }
+
+  /* Focus: a 2px --accent-ink ring; on the accent header band, in its text colour. */
+  :focus-visible {
+    outline: 2px solid var(--accent-ink);
+    outline-offset: 2px;
+  }
+  .gheader :focus-visible {
+    outline-color: var(--accent-text);
+  }
+
+  /* --accent's fill is too dark to see on the dark page, so --accent-ink there. */
+  input[type='checkbox'],
+  input[type='radio'] {
+    accent-color: var(--accent);
+    @media (prefers-color-scheme: dark) {
+      accent-color: var(--accent-ink);
+    }
+  }
+
+  /* Buttons: solid --accent, and .ghost (outlined in --accent-ink). Square, like the rest of the theme. */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 12px 28px;
+    border: 1px solid var(--accent);
+    border-radius: 0;
+    background: var(--accent);
+    color: var(--accent-text);
+    font: 500 15px/1.3 var(--font-body);
+    letter-spacing: 0.04em;
+    text-align: center;
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+      background-color 0.15s,
+      border-color 0.15s;
+  }
+  .btn:hover {
+    background: var(--accent-deep);
+    border-color: var(--accent-deep);
+  }
+  .btn.ghost {
+    background: transparent;
+    border-color: var(--accent-ink);
+    color: var(--accent-ink);
+  }
+  .btn.ghost:hover {
+    background: var(--accent-soft);
+  }
+  .btn:disabled,
+  .btn[aria-disabled='true'] {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* The eyebrow (S3 in --accent-ink) over a page title, and the title block every page type starts with. */
+  .eyebrow {
+    @include type-s3;
+    display: block;
+    margin: 0 0 12px;
+    color: var(--accent-ink);
+  }
+  .title-block {
+    padding-top: clamp(32px, 5vw, 72px);
+    padding-bottom: clamp(24px, 3vw, 40px);
+  }
+  .title-block h1 {
+    @include type-d1;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .title-block p:not(.eyebrow) {
+    margin: 16px 0 0;
+    max-width: 60ch;
+    color: var(--muted);
   }
 }
 
@@ -1069,13 +1259,10 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     padding-left: var(--pad);
     padding-right: var(--pad);
   }
-  a {
-    color: var(--fg);
-  }
   h1,
   h2,
   .display {
-    font-family: var(--font-display);
+    @include display-font;
     font-weight: 300;
     letter-spacing: 0;
     line-height: 1.1;
@@ -1146,7 +1333,7 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     width: auto;
   }
   .gheader__name {
-    font-family: var(--font-display);
+    @include display-font;
     font-weight: 300;
     font-size: clamp(28px, 4vw, 44px);
     line-height: 1.1;
@@ -1238,7 +1425,7 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
   }
   .tagline p {
     margin: 0;
-    font-family: var(--font-display);
+    @include display-font;
     font-weight: 300;
     font-size: clamp(28px, 4vw, 48px);
     line-height: 1.25;
@@ -1308,7 +1495,7 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
   }
   .tile__name {
     margin-top: 8px;
-    font-family: var(--font-display);
+    @include display-font;
     font-size: clamp(24px, 2vw, 28px);
     line-height: 1.1;
   }
@@ -1427,7 +1614,7 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     overflow-wrap: anywhere;
   }
   .gbuy__price {
-    font-family: var(--font-display);
+    @include display-font;
     font-size: 1.75rem;
   }
   .gbuy__sold,
@@ -1438,7 +1625,7 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
   }
   .gbuy__printof {
     margin: 0;
-    font-family: var(--font-display);
+    @include display-font;
     font-style: italic;
     font-size: 1.35rem;
   }
@@ -1472,8 +1659,7 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
   .mform .field input:focus,
   .mform .field textarea:focus,
   .mform .field select:focus {
-    outline: none;
-    border-bottom-color: var(--accent);
+    border-bottom-color: var(--accent-ink);
   }
   .mform .field input[aria-invalid='true'],
   .mform .field textarea[aria-invalid='true'],
@@ -1492,7 +1678,7 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     gap: var(--ggap);
   }
   .mform__about {
-    font-family: var(--font-display);
+    @include display-font;
     font-style: italic;
     font-size: 1.25rem;
   }
@@ -1500,14 +1686,14 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     border-radius: 0;
   }
   .mform__sent {
-    font-family: var(--font-display);
+    @include display-font;
     font-size: 1.5rem;
     background: none;
     border: none;
     padding: 0;
   }
   .gbuy__ask a {
-    font-family: var(--font-display);
+    @include display-font;
     font-style: italic;
     font-size: 1.25rem;
   }
@@ -1640,14 +1826,14 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
   }
   .post__body h2,
   .post__body h3 {
-    font-family: var(--font-display);
+    @include display-font;
     font-weight: 300;
   }
   .post__body .figure {
     margin: 32px 0;
   }
   .post__body .figure__caption {
-    font-family: var(--font-display);
+    @include display-font;
     font-style: italic;
     font-size: 1.05rem;
   }
@@ -1656,7 +1842,7 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     letter-spacing: 0.08em;
   }
   .post__nav-title {
-    font-family: var(--font-display);
+    @include display-font;
     font-size: clamp(22px, 2vw, 28px);
     line-height: 1.2;
   }

@@ -8,6 +8,23 @@ import { I18n } from '../i18n/i18n.service';
 import { TENANT } from '../tenant/tenant';
 
 /**
+ * The gallery theme's colour roles, derived from the merchant's accent (a #rrggbb colour) so that any accent works. The
+ * ratios give the design plan's values for the default Prussian blue (#24456e). In light mode the links (--accent-ink)
+ * are the accent itself. In dark mode they are mostly white: at 30% they stay above 5:1 on the dark --bg and --surface
+ * even for a black accent.
+ */
+export function galleryAccentRoles(accent: string): Record<string, string> {
+  return {
+    '--store-accent': accent,
+    '--store-accent-deep': `color-mix(in oklab, ${accent} 85%, black)`,
+    '--store-accent-soft': `color-mix(in oklab, ${accent} 14%, white)`,
+    '--store-accent-deep-dark': `color-mix(in oklab, ${accent} 65%, black)`,
+    '--store-accent-soft-dark': `color-mix(in oklab, ${accent} 40%, #14202e)`,
+    '--store-accent-ink-dark': `color-mix(in oklab, ${accent} 30%, white)`,
+  };
+}
+
+/**
  * The store (GET /store) and its published pages (GET /pages), loaded once before the first render
  * (app.config.ts). Sets the accent colour as the --accent CSS variable and the theme as data-theme on <html>, on the
  * server too, so the first paint is right. A gallery store also loads its categories here, for its header.
@@ -47,8 +64,9 @@ export class StoreConfig {
     const accent = store.accentColor;
     if (accent && /^#[0-9a-f]{6}$/i.test(accent)) {
       html.style.setProperty('--accent', accent);
-      // The gallery theme reads it from here (styles.scss: its tokens are on body too).
-      if (theme === 'gallery') html.style.setProperty('--store-accent', accent);
+      // The gallery theme reads them from here (styles.scss: its tokens are on body too, and the dark block picks the
+      // -dark ones), so they are not set as --accent-* directly.
+      if (theme === 'gallery') for (const [name, value] of Object.entries(galleryAccentRoles(accent))) html.style.setProperty(name, value);
     }
   }
 
