@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { ProductSummary } from '../core/api/types';
+import { priceLabel } from '../core/gallery';
 import { TPipe } from '../core/i18n/i18n.service';
 import { imageSize } from '../core/image-size';
 import { StoreConfig } from '../core/store/store-config';
@@ -9,7 +10,7 @@ import { PriceComponent } from './price.component';
 
 /**
  * A product in a grid: photo, name, price, availability; the whole card links to its page. Gallery theme: a tile of
- * --tile-ratio (the photo never cropped), the name in the display serif, then the price or "Sold". The photo's width and
+ * --tile-ratio (the photo never cropped), the name in the display serif (D5), then priceLabel's line. The photo's width and
  * height come from the API, so the browser reserves its space.
  */
 @Component({
@@ -34,10 +35,20 @@ import { PriceComponent } from './price.component';
           }
         </div>
         <span class="tile__name">{{ p.name }}</span>
-        @if (p.availability.status === 'out_of_stock') {
-          <span class="tile__sold" data-testid="sold">{{ 'gallery.sold' | t }}</span>
-        } @else {
-          <app-price class="tile__price" [amount]="p.price" [sats]="p.priceSats" />
+        @let l = label();
+        @switch (l.kind) {
+          @case ('price') {
+            <span class="tile__price" data-testid="price">{{ config.price(l.amount, null) }}</span>
+          }
+          @case ('onRequest') {
+            <span class="tile__label" data-testid="on-request">{{ 'gallery.priceOnRequest' | t }}</span>
+          }
+          @case ('sold') {
+            <span class="tile__label tile__label--sold" data-testid="sold">{{ 'gallery.sold' | t }}</span>
+          }
+          @case ('outOfStock') {
+            <span class="tile__label" data-testid="out-of-stock">{{ 'gallery.outOfStock' | t }}</span>
+          }
         }
       </a>
     } @else {
@@ -71,5 +82,7 @@ export class ProductCardComponent {
   readonly eager = input(false);
   /** Without a size from the API: 4:5 in the gallery theme, square otherwise (as before). */
   readonly size = computed(() => imageSize(this.product().image, 400, this.config.gallery() ? 500 : 400));
+  /** Gallery: the price in the store's currency (no sats), "Price on request", "Sold" or "Out of stock". */
+  readonly label = computed(() => priceLabel(this.product()));
   readonly link = computed(() => ['/p', this.product().slug ?? String(this.product().id)]);
 }

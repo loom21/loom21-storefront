@@ -21,9 +21,9 @@ type State =
   | { kind: 'ready'; category: Category; products: Paged<ProductSummary>; sort: ProductSort; available: boolean };
 
 /**
- * /c/:slug: one category's products, 24 a page, sorted. An unknown category is a 404. Gallery theme: sold work after
- * the rest, the collections bar, and an Available-only toggle kept in the URL (?available=1), so it's shareable and
- * rendered on the server.
+ * /c/:slug: one category's products, 24 a page, sorted. An unknown category is a 404. Gallery theme: the title block,
+ * the collections bar, a toolbar (count · Available only · sort), sold work after the rest; Available only is kept in
+ * the URL (?available=1), so it's shareable and rendered on the server.
  */
 @Component({
   selector: 'app-category-page',
@@ -34,8 +34,11 @@ type State =
     @switch (s.kind) {
       @case ('ready') {
         @if (gallery()) {
-          <div class="container section">
-            <h1 class="display display--center">{{ s.category.name }}</h1>
+          <div class="container gpage">
+            <header class="title-block title-block--center">
+              <p class="eyebrow">{{ 'gallery.collection' | t }}</p>
+              <h1>{{ s.category.name }}</h1>
+            </header>
             <app-collections-bar [current]="s.category.slug" />
             <app-product-list [paged]="s.products" [sort]="s.sort">
               <a

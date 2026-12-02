@@ -200,6 +200,57 @@ test.describe('gallery theme', () => {
     expect(await productCalls(request)).toContain('/products?category=pressed-flowers&sort=newest&page=1&pageSize=24&soldLast=true');
   });
 
+  test('a collection: title block, toolbar with the count, prices in euro only, sold in italics', async ({ page }) => {
+    await page.goto(`${GALLERY}/c/pressed-flowers`);
+    await expect(page.locator('.title-block .eyebrow')).toHaveText('Collection');
+    const bar = page.locator('.list-bar');
+    await expect(bar.getByTestId('count')).toHaveText('4 works');
+    await expect(bar.getByTestId('available-only')).toBeVisible();
+    await expect(bar.getByTestId('sort')).toBeVisible();
+    const first = page.getByTestId('tile').first();
+    // Euro only, never the sats a store with Lightning shows elsewhere.
+    await expect(first.getByTestId('price')).toHaveText('€120.00');
+    await expect(page.getByTestId('sold').first()).toHaveCSS('font-style', 'italic');
+
+    await page.goto(`${GALLERY}/search?q=pulsatilla`);
+    await expect(page.getByTestId('count')).toHaveText('1 work');
+  });
+
+  test('price 0: "Price on request" and no price', async ({ page, request }) => {
+    await request.post(`${MOCK}/__test/config`, { data: { price: { 201: 0 } } });
+    await page.goto(`${GALLERY}/c/pressed-flowers`);
+    const tile = page.getByTestId('tile').filter({ hasText: 'Pulsatilla vulgaris' });
+    await expect(tile.getByTestId('on-request')).toHaveText('Price on request');
+    await expect(tile.getByTestId('price')).toHaveCount(0);
+    await expect(tile).not.toContainText('€');
+  });
+
+  test('grids have 3 columns on a desktop and 2 on a 390px phone', async ({ page }) => {
+    const columns = async () => {
+      const tops = await page
+        .getByTestId('tile')
+        .evaluateAll(tiles => tiles.slice(0, 4).map(t => Math.round(t.getBoundingClientRect().top)));
+      return tops.filter(top => top === tops[0]).length;
+    };
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`${GALLERY}/c/pressed-flowers`);
+    expect(await columns()).toBe(3);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${GALLERY}/c/pressed-flowers`);
+    expect(await columns()).toBe(2);
+  });
+
+  test('search: title block, collections bar, sold work last', async ({ page, request }) => {
+    await page.goto(`${GALLERY}/search`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('All work');
+    await expect(page.getByTestId('collections-bar')).toBeVisible();
+    const names = await tileNames(page);
+    // Every sold original (Papaver rhoeas, Helleborus) comes after every available work.
+    expect(names.slice(-2).sort()).toEqual(['Helleborus', 'Papaver rhoeas']);
+    await expect(page.getByTestId('tile').last().getByTestId('sold')).toHaveText('Sold');
+    expect(await productCalls(request)).toContain('/products?sort=newest&page=1&pageSize=24&soldLast=true');
+  });
+
   test('"Available only" is in the URL: shareable, rendered on the server, and it toggles back', async ({ page, request }) => {
     await page.goto(`${GALLERY}/c/pressed-flowers`);
     await page.waitForLoadState('networkidle');

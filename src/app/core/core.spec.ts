@@ -9,7 +9,7 @@ import { StorefrontApi } from './api/storefront-api';
 import { CartStore } from './cart/cart.store';
 import { StoreConfig, galleryAccentRoles } from './store/store-config';
 import type { PageSummary } from './api/types';
-import { artworkFields, pagesIn, taglineLines, themeOf } from './gallery';
+import { artworkFields, isOriginal, pagesIn, priceLabel, taglineLines, themeOf } from './gallery';
 import { clampQuantity, formatCountdown, formatDate, formatPrice, priceDisplay, withVat } from './format';
 import { I18n } from './i18n/i18n.service';
 import { buildMessage, fieldErrors, isValidDeadline, todayIso } from './messages';
@@ -251,6 +251,30 @@ describe('the gallery theme', () => {
     const pages = [page('about', 'content'), page('terms', 'legal'), page('contact', 'content'), page('privacy', null)];
     expect(pagesIn(pages, 'content').map(p => p.type)).toEqual(['about', 'contact']);
     expect(pagesIn(pages, 'legal').map(p => p.type)).toEqual(['terms', 'privacy']);
+  });
+
+  it("labels a tile's price: the amount, on request, sold (originals) or out of stock (merch)", () => {
+    const status = (s: 'available' | 'out_of_stock') => ({ status: s, quantity: null, maxQuantity: s === 'available' ? 1 : 0 });
+    const art = { isService: false, price: 120, availability: status('available') };
+    const print = { ...art, customFields: [{ name: 'original_code', label: 'Original', value: 'RH-013' }] };
+    expect(priceLabel(art)).toEqual({ kind: 'price', amount: 120 });
+    expect(priceLabel({ ...art, price: 0 })).toEqual({ kind: 'onRequest' });
+    expect(priceLabel({ ...art, availability: status('out_of_stock') })).toEqual({ kind: 'sold' });
+    expect(priceLabel({ ...art, price: 0, availability: status('out_of_stock') })).toEqual({ kind: 'sold' });
+    expect(priceLabel({ ...print, availability: status('out_of_stock') })).toEqual({ kind: 'outOfStock' });
+    expect(priceLabel({ ...art, isService: true, availability: status('out_of_stock') })).toEqual({ kind: 'outOfStock' });
+    expect(isOriginal(art)).toBe(true);
+    expect(isOriginal({ ...art, customFields: [] })).toBe(true);
+    expect(isOriginal(print)).toBe(false);
+  });
+
+  it('counts works in the plural form of the language', () => {
+    TestBed.configureTestingModule({ providers: [{ provide: TENANT, useValue: tenant('a', 'bg') }] });
+    const bgTexts = TestBed.inject(I18n);
+    expect([0, 1, 2, 37].map(n => bgTexts.plural('gallery.count', n))).toEqual(['0 творби', '1 творба', '2 творби', '37 творби']);
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [{ provide: TENANT, useValue: tenant('a', 'en') }] });
+    expect(TestBed.inject(I18n).plural('gallery.count', 1)).toBe('1 work');
   });
 });
 

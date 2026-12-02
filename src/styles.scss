@@ -1291,7 +1291,6 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     border-radius: 0;
   }
   /* Three classes: the price component's own style (.price, weight 600) would win otherwise. */
-  app-price.tile__price .price,
   app-price.gbuy__price .price {
     font-weight: 400;
   }
@@ -1727,11 +1726,12 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
   .ggrid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: calc(var(--ggap) * 1.5) var(--ggap);
+    gap: 28px 14px;
   }
   @media (min-width: 900px) {
     .ggrid {
       grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 48px 40px;
     }
   }
   .tile {
@@ -1751,21 +1751,22 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
   }
   .tile__name {
     margin-top: 8px;
-    @include display-font;
-    font-size: clamp(24px, 2vw, 28px);
-    line-height: 1.1;
-    @media (max-width: 600px) {
-      font-size: 19px; /* two columns on a phone (D5) */
-    }
+    @include type-d5;
   }
   .tile:hover .tile__name {
     text-decoration: underline;
     text-decoration-thickness: 1px;
   }
-  .tile__sold,
-  .tile__price {
+  /* Under the title: the price (S2), or a muted label: "Price on request", "Out of stock", "Sold" in italics. */
+  .tile__price,
+  .tile__label {
+    @include type-s2;
+  }
+  .tile__label {
     color: var(--muted);
-    font-size: 0.9rem;
+  }
+  .tile__label--sold {
+    font-style: italic;
   }
   .gsection {
     margin-top: calc(var(--ggap) * 2);
@@ -1776,23 +1777,71 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     margin: 0 0 var(--ggap);
   }
 
-  /* Category: the Available-only toggle */
+  /* Collection and search: the toolbar row (count · Available only · sort) between hairlines */
+  .list-bar {
+    @include type-s2;
+    gap: 8px 24px;
+    padding: 10px 0;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    margin-bottom: clamp(24px, 3vw, 40px);
+  }
+  .list-bar .sort select {
+    background: var(--bg);
+    font: inherit;
+  }
+
+  /* The Available-only toggle: a link (so it works without JS and lands in the URL) drawn as a checkbox */
   .toggle {
     display: inline-flex;
     align-items: center;
     gap: 10px;
     min-height: 44px;
+    margin-right: auto;
     text-decoration: none;
-    letter-spacing: 0.08em;
   }
   .toggle__box {
-    width: 16px;
-    height: 16px;
-    border: 1px solid var(--fg);
+    position: relative;
+    flex: none;
+    width: 18px;
+    height: 18px;
+    border: 1px solid var(--muted);
+    background: var(--bg);
   }
   .toggle.is-on .toggle__box {
-    background: var(--fg);
-    box-shadow: inset 0 0 0 3px var(--bg);
+    border-color: var(--accent);
+    background: var(--accent);
+    @media (prefers-color-scheme: dark) {
+      border-color: var(--accent-ink);
+      background: var(--accent-ink);
+    }
+  }
+  .toggle.is-on .toggle__box::after {
+    content: '';
+    position: absolute;
+    left: 5px;
+    top: 1px;
+    width: 5px;
+    height: 10px;
+    border: solid var(--accent-text);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+    @media (prefers-color-scheme: dark) {
+      border-color: var(--bg);
+    }
+  }
+
+  /* A page that starts with a title block (which has its own top space) */
+  .gpage {
+    padding-bottom: clamp(48px, 6vw, 96px);
+  }
+
+  /* A title block over a grid: centred */
+  .title-block--center {
+    text-align: center;
+  }
+  .title-block--center p:not(.eyebrow) {
+    margin-inline: auto;
   }
 
   /* Product: thumbnails in a strip left of the photo from 1024 px, under it below */

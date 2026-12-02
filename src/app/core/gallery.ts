@@ -1,4 +1,4 @@
-import type { CustomField, PageSummary, PaymentMethodName, Store } from './api/types';
+import type { CustomField, PageSummary, PaymentMethodName, ProductSummary, Store } from './api/types';
 
 export type Theme = 'default' | 'gallery';
 
@@ -60,4 +60,32 @@ export function paymentKey(methods: readonly PaymentMethodName[]): string | null
 /** Content pages for a gallery store's header, legal ones for its footer. A page without a group counts as legal. */
 export function pagesIn(pages: PageSummary[], group: 'content' | 'legal'): PageSummary[] {
   return pages.filter(p => (p.group === 'content' ? 'content' : 'legal') === group);
+}
+
+/**
+ * Whether a product is an original (a one-off piece) rather than merch (prints, cards, gifts with an edition). The API
+ * has no flag for it, so: a service is never an original, and a print says it is one through its public `original_code`
+ * field (docs/artist-website-plan.md 2.3). A grid's ProductSummary has no custom fields, so there only services count
+ * as not original; the product page, which has the fields, also knows prints.
+ */
+export function isOriginal(product: Pick<ProductSummary, 'isService'> & { customFields?: CustomField[] | null }): boolean {
+  if (product.isService) return false;
+  return !artworkFields(product.customFields ?? []).originalCode;
+}
+
+/** What a gallery tile shows under the title (design pass, decisions 8, 9, 14). */
+export type PriceLabel =
+  /** The price, in the store's currency only (never sats in a grid). */
+  | { kind: 'price'; amount: number }
+  /** Price 0 and available: "Price on request". */
+  | { kind: 'onRequest' }
+  /** An original at stock 0. */
+  | { kind: 'sold' }
+  /** Merch at stock 0. */
+  | { kind: 'outOfStock' };
+
+export function priceLabel(product: Parameters<typeof isOriginal>[0] & Pick<ProductSummary, 'price' | 'availability'>): PriceLabel {
+  if (product.availability.status === 'out_of_stock') return { kind: isOriginal(product) ? 'sold' : 'outOfStock' };
+  if (product.price > 0) return { kind: 'price', amount: product.price };
+  return { kind: 'onRequest' };
 }

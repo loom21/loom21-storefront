@@ -2,11 +2,12 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { catchError, map, of, startWith, switchMap, tap } from 'rxjs';
-import { StorefrontApi } from '../../core/api/storefront-api';
+import { ProductQuery, StorefrontApi } from '../../core/api/storefront-api';
 import type { Paged, ProductSort, ProductSummary } from '../../core/api/types';
 import { I18n, TPipe } from '../../core/i18n/i18n.service';
 import { SeoService } from '../../core/seo/seo.service';
 import { StoreConfig } from '../../core/store/store-config';
+import { CollectionsBarComponent } from '../../shared/collections-bar.component';
 import { PAGE_SIZE, ProductListComponent, readPage, readSort } from './product-list.component';
 
 interface State {
@@ -15,15 +16,26 @@ interface State {
   products: Paged<ProductSummary> | null;
 }
 
-/** /search?q=: products whose name has the text; no text lists them all. Never indexed. */
+/**
+ * /search?q=: products whose name has the text; no text lists them all. Never indexed. Gallery theme: the title block
+ * (centred, as on a collection), the collections bar, and sold work after the rest.
+ */
 @Component({
   selector: 'app-search-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TPipe, ProductListComponent],
+  imports: [TPipe, ProductListComponent, CollectionsBarComponent],
   template: `
     @let s = state();
-    <div class="container section">
-      <h1>{{ s.q ? ('search.results' | t: { q: s.q }) : ('home.all' | t) }}</h1>
+    <div class="container" [class]="gallery() ? 'gpage' : 'section'">
+      @if (gallery()) {
+        <header class="title-block title-block--center">
+          <p class="eyebrow">{{ (s.q ? 'search.title' : 'nav.shop') | t }}</p>
+          <h1>{{ s.q ? ('search.results' | t: { q: s.q }) : ('home.allWork' | t) }}</h1>
+        </header>
+        <app-collections-bar />
+      } @else {
+        <h1>{{ s.q ? ('search.results' | t: { q: s.q }) : ('home.all' | t) }}</h1>
+      }
       <form class="search search--page" role="search" action="/search" method="get">
         <input
           type="search"
@@ -50,6 +62,7 @@ export class SearchPage {
   private readonly seo = inject(SeoService);
   private readonly i18n = inject(I18n);
   private readonly config = inject(StoreConfig);
+  readonly gallery = this.config.gallery;
 
   readonly state = toSignal(
     inject(ActivatedRoute).queryParamMap.pipe(
@@ -60,12 +73,12 @@ export class SearchPage {
       })),
       tap(({ q }) =>
         this.seo.set({
-          title: `${q ? this.i18n.t('search.results', { q }) : this.i18n.t('home.all')} | ${this.config.store()?.name ?? ''}`,
+          title: `${q ? this.i18n.t('search.results', { q }) : this.i18n.t(this.gallery() ? 'home.allWork' : 'home.all')} | ${this.config.store()?.name ?? ''}`,
           noindex: true,
         }),
       ),
       switchMap(({ q, sort, page }) =>
-        this.api.products({ q, sort, page, pageSize: PAGE_SIZE }).pipe(
+        this.api.products(this.query(q, sort, page)).pipe(
           map((products): State => ({ q, sort, products })),
           catchError(() => of<State>({ q, sort, products: null })),
           startWith<State>({ q, sort, products: null }),
@@ -74,4 +87,10 @@ export class SearchPage {
     ),
     { initialValue: { q: '', sort: 'newest', products: null } as State },
   );
+
+  /** A gallery store lists sold work last; default stores ask exactly what they always have. */
+  private query(q: string, sort: ProductSort, page: number): ProductQuery {
+    const query: ProductQuery = { q, sort, page, pageSize: PAGE_SIZE };
+    return this.gallery() ? { ...query, soldLast: true } : query;
+  }
 }

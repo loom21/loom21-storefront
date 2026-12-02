@@ -7,6 +7,7 @@
 //   GET  /__test/log       every API request seen, with the headers that matter
 //   POST /__test/reset     forget requests, checkouts and overrides
 //   POST /__test/config    { storeDisabled, checkoutAvailable, language, bitcoinOnly, hidePrices, stock: { [id]: n },
+//                            price: { [id]: before VAT } (0 = price on request),
 //                            theme (the bee shop's; the artist's store is always "gallery"),
 //                            paymentSeconds (how long a payment lives, 600 when not set),
 //                            failPayments (that many POST …/payments answer 502 payment_provider_error),
@@ -335,12 +336,13 @@ function reset() {
     checkouts: new Map(),
     idempotency: new Map(),
     messages: [],
-    config: { storeDisabled: false, checkoutAvailable: true, language: 'en', bitcoinOnly: false, hidePrices: false, stock: {} },
+    config: { storeDisabled: false, checkoutAvailable: true, language: 'en', bitcoinOnly: false, hidePrices: false, stock: {}, price: {} },
   };
 }
 reset();
 
 const stockOf = p => (p.id in state.config.stock ? state.config.stock[p.id] : p.stock);
+const priceOf = p => (p.id in (state.config.price ?? {}) ? state.config.price[p.id] : p.price);
 const MAX_LINE = 10;
 
 function availability(p) {
@@ -354,7 +356,7 @@ function availability(p) {
 
 function unitPrice(p, quantity) {
   const tier = [...p.priceTiers].reverse().find(t => quantity >= t.minQuantity);
-  return tier ? tier.unitPrice : p.price;
+  return tier ? tier.unitPrice : priceOf(p);
 }
 
 function summary(p) {
@@ -366,8 +368,8 @@ function summary(p) {
     brand: p.brand,
     measure: p.measure,
     isService: p.isService,
-    price: p.price,
-    priceSats: state.config.hidePrices ? null : sats(p.price),
+    price: priceOf(p),
+    priceSats: state.config.hidePrices ? null : sats(priceOf(p)),
     currency: 'EUR',
     image: p.images ? (p.art ? artPhoto(p.slug, p.ratio) : image(p.slug)) : null,
     availability: availability(p),
@@ -719,8 +721,8 @@ const server = createServer(async (req, res) => {
     const by = {
       newest: (a, b) => b.created - a.created,
       name: (a, b) => a.name.localeCompare(b.name),
-      price_asc: (a, b) => a.price - b.price,
-      price_desc: (a, b) => b.price - a.price,
+      price_asc: (a, b) => priceOf(a) - priceOf(b),
+      price_desc: (a, b) => priceOf(b) - priceOf(a),
     }[sort];
     const inStock = p => p.isService || stockOf(p) > 0;
     if (url.searchParams.get('available') === 'true') list = list.filter(inStock);

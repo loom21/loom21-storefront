@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import type { Paged, ProductSort, ProductSummary } from '../../core/api/types';
-import { TPipe } from '../../core/i18n/i18n.service';
+import { I18n, TPipe } from '../../core/i18n/i18n.service';
 import { StoreConfig } from '../../core/store/store-config';
 import { ProductCardComponent } from '../../shared/product-card.component';
 
@@ -28,7 +28,7 @@ export function readPage(value: string | null): number {
   template: `
     @let p = paged();
     <div class="list-bar">
-      <span class="muted">{{ 'catalog.count' | t: { n: p.totalCount } }}</span>
+      <span class="muted" data-testid="count">{{ count() }}</span>
       <ng-content />
       <label class="sort">
         {{ 'catalog.sort' | t }}
@@ -67,6 +67,12 @@ export class ProductListComponent {
   readonly paged = input.required<Paged<ProductSummary>>();
   readonly sort = input<ProductSort>('newest');
   readonly gallery = inject(StoreConfig).gallery;
+  private readonly i18n = inject(I18n);
+  /** "37 products"; in the gallery theme in the plural form the count needs: "1 творба", "37 творби". */
+  readonly count = computed(() => {
+    const n = this.paged().totalCount;
+    return this.gallery() ? this.i18n.plural('gallery.count', n) : this.i18n.t('catalog.count', { n });
+  });
 
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
