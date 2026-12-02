@@ -176,10 +176,26 @@ test.describe('gallery theme', () => {
     await expect(main).toHaveAttribute('width', '800');
     await expect(main).toHaveAttribute('height', '533');
     await expect(main).toHaveCSS('object-fit', 'contain');
-    // Square, unless that would be taller than 85% of the window.
-    const box = (await main.boundingBox())!;
+    // A square box no taller than min(80vh, 900px), centred in its column: no bands beside a square photo.
     const viewport = page.viewportSize()!;
-    expect(Math.abs(box.height - Math.min(box.width, viewport.height * 0.85))).toBeLessThan(2);
+    const fits = async () => {
+      const box = (await main.boundingBox())!;
+      const column = (await main.locator('..').boundingBox())!;
+      expect(Math.abs(box.width - box.height)).toBeLessThan(2);
+      expect(box.height).toBeLessThan(Math.min(viewport.height * 0.8, 900) + 1);
+      expect(Math.abs(box.x - column.x - (column.x + column.width - box.x - box.width))).toBeLessThan(2);
+      return box;
+    };
+    const loaded = await fits();
+    expect(loaded.height).toBeGreaterThan(Math.min(viewport.height * 0.8, 900) - 2);
+    // The box doesn't wait for the photo: the same size before it loads.
+    const blocked = await page.context().newPage();
+    await blocked.route('**/img/**', route => (route.request().resourceType() === 'image' ? undefined : route.continue()));
+    await blocked.goto(`${GALLERY}/p/eschscholzia-californica`, { waitUntil: 'domcontentloaded' });
+    const empty = (await blocked.locator('img.ggallery__main').boundingBox())!;
+    expect(Math.round(empty.width)).toBe(Math.round(loaded.width));
+    expect(Math.round(empty.height)).toBe(Math.round(loaded.height));
+    await blocked.close();
 
     await page.goto(`${GALLERY}/p/pulsatilla-vulgaris`);
     await expect(page.locator('.ggallery__thumb img').first()).toHaveAttribute('height', '100');
