@@ -9,10 +9,20 @@ import { StorefrontApi } from './api/storefront-api';
 import { CartStore } from './cart/cart.store';
 import { StoreConfig, galleryAccentRoles } from './store/store-config';
 import type { PageSummary } from './api/types';
-import { artworkFields, galleryStatus, isOriginal, pagesIn, priceLabel, returnable, taglineLines, themeOf } from './gallery';
+import {
+  GALLERY_ORIGINAL_CATEGORIES,
+  artworkFields,
+  artworkKind,
+  galleryStatus,
+  pagesIn,
+  priceLabel,
+  returnable,
+  taglineLines,
+  themeOf,
+} from './gallery';
 import { clampQuantity, formatCountdown, formatDate, formatPrice, priceDisplay, withVat } from './format';
 import { I18n } from './i18n/i18n.service';
-import { buildMessage, fieldErrors, isValidDeadline, todayIso } from './messages';
+import { buildMessage, fieldErrors, isValidDeadline, maskDate, parseDeadline, todayIso } from './messages';
 import { plainText } from './seo/seo.service';
 import { TENANT, Tenant } from './tenant/tenant';
 import { isSafeImageUrl, renderMarkdown } from '../shared/markdown.pipe';
@@ -213,6 +223,7 @@ describe('the gallery theme', () => {
       year: '2025',
       originalCode: 'RH-013',
       series: 'Zodiac',
+      kind: null,
       madeToOrder: true,
       rest: [fields[3]],
     });
@@ -221,6 +232,7 @@ describe('the gallery theme', () => {
       year: null,
       originalCode: null,
       series: null,
+      kind: null,
       madeToOrder: false,
       rest: [],
     });
@@ -228,19 +240,22 @@ describe('the gallery theme', () => {
     expect(artworkFields([{ name: 'made_to_order', label: 'Made to order', value: false }]).madeToOrder).toBe(false);
   });
 
-  it('a status pill: originals are one of a kind or sold, merch in stock or out of stock', () => {
-    const stock = (status: 'in_stock' | 'out_of_stock') => ({ status, quantity: null, maxQuantity: status === 'in_stock' ? 1 : 0 });
-    const print = [{ name: 'original_code', label: 'Original', value: 'RH-013' }];
-    expect(galleryStatus({ isService: false, availability: stock('in_stock') })).toBe('availableOriginal');
-    expect(galleryStatus({ isService: false, availability: stock('out_of_stock') })).toBe('sold');
-    expect(galleryStatus({ isService: false, customFields: print, availability: stock('in_stock') })).toBe('available');
-    expect(galleryStatus({ isService: false, customFields: print, availability: stock('out_of_stock') })).toBe('outOfStock');
+  it('a status pill: originals one of a kind or sold, editions in stock or out of stock, made to order always', () => {
+    const stock = (status: 'in_stock' | 'out_of_stock') => ({
+      availability: { status, quantity: null, maxQuantity: status === 'in_stock' ? 1 : 0 },
+    });
+    expect(galleryStatus(stock('in_stock'), 'original')).toBe('availableOriginal');
+    expect(galleryStatus(stock('out_of_stock'), 'original')).toBe('sold');
+    expect(galleryStatus(stock('in_stock'), 'edition')).toBe('available');
+    expect(galleryStatus(stock('out_of_stock'), 'edition')).toBe('outOfStock');
+    expect(galleryStatus(stock('out_of_stock'), 'madeToOrder')).toBe('madeToOrder');
   });
 
   it('the 14-day right of return: not for services or work made to order', () => {
-    expect(returnable({ isService: false, customFields: [] })).toBe(true);
-    expect(returnable({ isService: true, customFields: [] })).toBe(false);
-    expect(returnable({ isService: false, customFields: [{ name: 'made_to_order', label: 'Made to order', value: 'yes' }] })).toBe(false);
+    expect(returnable({ isService: false }, 'original')).toBe(true);
+    expect(returnable({ isService: false }, 'edition')).toBe(true);
+    expect(returnable({ isService: true }, 'edition')).toBe(false);
+    expect(returnable({ isService: false }, 'madeToOrder')).toBe(false);
   });
 
   it("derives the colour roles from the merchant's accent on <html>, for gallery stores only", async () => {
@@ -281,19 +296,40 @@ describe('the gallery theme', () => {
     expect(pagesIn(pages, 'legal').map(p => p.type)).toEqual(['terms', 'privacy']);
   });
 
-  it("labels a tile's price: the amount, on request, sold (originals) or out of stock (merch)", () => {
+  it("labels a tile's price: the amount, on request, sold (originals), out of stock (editions), never a stock state made to order", () => {
     const status = (s: 'available' | 'out_of_stock') => ({ status: s, quantity: null, maxQuantity: s === 'available' ? 1 : 0 });
-    const art = { isService: false, price: 120, availability: status('available') };
-    const print = { ...art, customFields: [{ name: 'original_code', label: 'Original', value: 'RH-013' }] };
-    expect(priceLabel(art)).toEqual({ kind: 'price', amount: 120 });
-    expect(priceLabel({ ...art, price: 0 })).toEqual({ kind: 'onRequest' });
-    expect(priceLabel({ ...art, availability: status('out_of_stock') })).toEqual({ kind: 'sold' });
-    expect(priceLabel({ ...art, price: 0, availability: status('out_of_stock') })).toEqual({ kind: 'sold' });
-    expect(priceLabel({ ...print, availability: status('out_of_stock') })).toEqual({ kind: 'outOfStock' });
-    expect(priceLabel({ ...art, isService: true, availability: status('out_of_stock') })).toEqual({ kind: 'outOfStock' });
-    expect(isOriginal(art)).toBe(true);
-    expect(isOriginal({ ...art, customFields: [] })).toBe(true);
-    expect(isOriginal(print)).toBe(false);
+    const art = { price: 120, availability: status('available') };
+    const out = { ...art, availability: status('out_of_stock') };
+    expect(priceLabel(art, 'original')).toEqual({ kind: 'price', amount: 120 });
+    expect(priceLabel({ ...art, price: 0 }, 'original')).toEqual({ kind: 'onRequest' });
+    expect(priceLabel(out, 'original')).toEqual({ kind: 'sold' });
+    expect(priceLabel({ ...out, price: 0 }, 'original')).toEqual({ kind: 'sold' });
+    expect(priceLabel(out, 'edition')).toEqual({ kind: 'outOfStock' });
+    expect(priceLabel(out, 'madeToOrder')).toEqual({ kind: 'price', amount: 120 });
+    expect(priceLabel({ ...out, price: 0 }, 'madeToOrder')).toEqual({ kind: 'onRequest' });
+  });
+
+  it('the kind: the public "kind" field, else original only in the original collections, else edition', () => {
+    const kind = (value: unknown) => [{ name: 'kind', label: 'Kind', value }];
+    const herbaria = { slug: 'herbarii', name: 'Хербарии' };
+    const prints = { slug: 'printove-i-kartichki', name: 'Принтове и картички' };
+    expect(artworkKind({ isService: false }, herbaria)).toBe('original');
+    expect(artworkKind({ isService: false }, { slug: 'custom-slug', name: 'ЦИАНОТИПИИ' })).toBe('original');
+    expect(artworkKind({ isService: false, customFields: [] }, prints)).toBe('edition');
+    expect(artworkKind({ isService: false }, null)).toBe('edition');
+    expect(artworkKind({ isService: false, customFields: kind('edition') }, herbaria)).toBe('edition');
+    expect(artworkKind({ isService: false, customFields: kind(' Original ') }, prints)).toBe('original');
+    expect(artworkKind({ isService: false, customFields: kind('made-to-order') }, herbaria)).toBe('madeToOrder');
+    expect(artworkKind({ isService: false, customFields: kind('made_to_order') }, prints)).toBe('madeToOrder');
+    // An unknown value counts as missing; the older made_to_order field still counts.
+    expect(artworkKind({ isService: false, customFields: kind('print') }, herbaria)).toBe('original');
+    expect(artworkKind({ isService: false, customFields: [{ name: 'made_to_order', label: 'M', value: 'yes' }] }, herbaria)).toBe(
+      'madeToOrder',
+    );
+    // A service is never an original.
+    expect(artworkKind({ isService: true, customFields: kind('original') }, herbaria)).toBe('edition');
+    expect(GALLERY_ORIGINAL_CATEGORIES).toContain('herbarii');
+    expect(GALLERY_ORIGINAL_CATEGORIES).toContain('tsianotipii');
   });
 
   it('counts works in the plural form of the language', () => {
@@ -347,6 +383,24 @@ describe('messages', () => {
     expect(isValidDeadline('2026-11-29', '2026-11-30')).toBe(false);
     expect(isValidDeadline('2027-02-30', '2026-11-30')).toBe(false);
     expect(isValidDeadline('14.02.2027', '2026-11-30')).toBe(false);
+  });
+
+  it('the date is typed as dd.mm.yyyy and sent as ISO', () => {
+    expect(parseDeadline('14.02.2027')).toBe('2027-02-14');
+    expect(parseDeadline(' 4/2/2027 ')).toBe('2027-02-04');
+    expect(parseDeadline('2027-02-14')).toBe('2027-02-14');
+    expect(parseDeadline('14.02.27')).toBeNull();
+    expect(parseDeadline('02/14')).toBeNull();
+    expect(maskDate('1')).toBe('1');
+    expect(maskDate('14')).toBe('14.');
+    expect(maskDate('14022027')).toBe('14.02.2027');
+    expect(maskDate('1.2.2027')).toBe('01.02.2027');
+    expect(maskDate('14.02.20271')).toBe('14.02.2027');
+    expect(buildMessage('commission', { ...values, deadline: '14.02.2027' }, null, 'bg').details).toEqual({
+      occasion: 'birthday',
+      budget: '60-120',
+      deadline: '2027-02-14',
+    });
   });
 
   it("a 422's errors name the form's fields", () => {

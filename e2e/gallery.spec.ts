@@ -251,6 +251,81 @@ test.describe('gallery theme', () => {
     expect(await productCalls(request)).toContain('/products?sort=newest&page=1&pageSize=24&soldLast=true');
   });
 
+  test('search: work with stock first, then name matches, then the sort (F2)', async ({ page, request }) => {
+    // "print": the print by its name, the fern only by its description ("A sun print"). By name, Fern would come first.
+    await page.goto(`${GALLERY}/search?q=print&sort=name`);
+    expect(await tileNames(page)).toEqual(['Helleborus, print', 'Fern']);
+    // The print sold out: the fern, which has stock, now leads although only its description matches.
+    await request.post(`${MOCK}/__test/config`, { data: { stock: { 203: 0 } } });
+    await page.goto(`${GALLERY}/search?q=print&sort=name`);
+    expect(await tileNames(page)).toEqual(['Fern', 'Helleborus, print']);
+    // Both match by name, newest first: the sold original after the print that has stock.
+    await request.post(`${MOCK}/__test/reset`, { data: {} });
+    await page.goto(`${GALLERY}/search?q=helleborus`);
+    expect(await tileNames(page)).toEqual(['Helleborus, print', 'Helleborus']);
+  });
+
+  test('an edition at stock 0 is "Out of stock" and asks when it will be back; an original is "Sold" (F1)', async ({ page, request }) => {
+    await request.post(`${MOCK}/__test/config`, { data: { stock: { 203: 0 }, forms: { contact: true, commission: true } } });
+    // Prints & cards isn't an original collection, and the print has no kind field: an edition.
+    await page.goto(`${GALLERY}/c/prints`);
+    const tile = page.getByTestId('tile').filter({ hasText: 'Helleborus, print' });
+    await expect(tile.getByTestId('out-of-stock')).toHaveText('Out of stock');
+    await expect(tile.getByTestId('sold')).toHaveCount(0);
+
+    await page.goto(`${GALLERY}/p/helleborus-print`);
+    await expect(page.getByTestId('status')).toHaveText('Out of stock');
+    const ask = page.getByTestId('ask-link');
+    await expect(ask).toHaveText('Ask when it will be back');
+    await expect(ask).toHaveClass(/\bbtn\b/);
+    await expect(ask).toHaveAttribute('href', '/pages/contact?product=helleborus-print');
+    await expect(page.getByTestId('commission-link')).toHaveCount(0);
+    await expect(page.getByTestId('add-to-cart')).toHaveCount(0);
+    await expect(page.locator('.gbuy')).not.toContainText('Sold');
+
+    // Pressed flowers is an original collection: the helleborus there is sold, with "Commission something similar".
+    await page.goto(`${GALLERY}/c/pressed-flowers`);
+    await expect(
+      page
+        .getByTestId('tile')
+        .filter({ hasText: /^Helleborus/ })
+        .getByTestId('sold'),
+    ).toHaveText('Sold');
+    await page.goto(`${GALLERY}/p/helleborus`);
+    await expect(page.getByTestId('status')).toHaveText('Sold');
+    await expect(page.getByTestId('commission-link')).toHaveText('Commission something similar');
+  });
+
+  test('made to order (kind field) never shows a stock state and keeps the cart (F1)', async ({ page, request }) => {
+    await page.goto(`${GALLERY}/p/eschscholzia-californica`);
+    await expect(page.getByTestId('status')).toHaveText('Made to order');
+    await expect(page.getByTestId('product-price')).toContainText('€120.00');
+    await expect(page.getByTestId('add-to-cart')).toBeVisible();
+    // Made for the buyer: no 14-day right of withdrawal among the assurances.
+    await expect(page.getByTestId('assurances')).not.toContainText('14');
+
+    await request.post(`${MOCK}/__test/config`, { data: { stock: { 202: 0 } } });
+    await page.goto(`${GALLERY}/p/eschscholzia-californica`);
+    await expect(page.getByTestId('status')).toHaveText('Made to order');
+    await expect(page.getByTestId('product-price')).toContainText('€120.00');
+    await expect(page.getByTestId('add-to-cart')).toBeVisible();
+    await expect(page.locator('.gbuy')).not.toContainText(/Sold|Out of stock/);
+  });
+
+  test('the collections bar marks the current collection in --accent-ink, 600, aria-current (F3)', async ({ page }) => {
+    await page.goto(`${GALLERY}/c/cyanotypes`);
+    const bar = page.getByTestId('collections-bar');
+    const current = bar.getByRole('link', { name: 'Cyanotypes' });
+    await expect(current).toHaveAttribute('aria-current', 'page');
+    await expect(current).toHaveCSS('font-weight', '600');
+    // The eyebrow is --accent-ink too.
+    const ink = await page.locator('.title-block .eyebrow').evaluate(e => getComputedStyle(e).color);
+    await expect(current).toHaveCSS('color', ink);
+    const other = bar.getByRole('link', { name: 'Pressed flowers' });
+    await expect(other).not.toHaveAttribute('aria-current', 'page');
+    await expect(other).not.toHaveCSS('color', ink);
+  });
+
   test('"Available only" is in the URL: shareable, rendered on the server, and it toggles back', async ({ page, request }) => {
     await page.goto(`${GALLERY}/c/pressed-flowers`);
     await page.waitForLoadState('networkidle');
@@ -540,7 +615,7 @@ test.describe('gallery theme: title blocks, empty states and forms (design pass 
     await expect(page.getByTestId('not-found-newest')).not.toContainText('Sold');
   });
 
-  test('form fields are boxed, 48px high; the consent box is 20px; the date has the store language', async ({ page, request }) => {
+  test('form fields are boxed, 48px high; the consent box is 20px; the date is text as dd.mm.yyyy', async ({ page, request }) => {
     await request.post(`${MOCK}/__test/config`, { data: { forms: { contact: true, commission: true } } });
     await page.goto(`${GALLERY}/pages/commissions`);
     const name = page.getByTestId('form-name');
@@ -548,7 +623,12 @@ test.describe('gallery theme: title blocks, empty states and forms (design pass 
     const consent = await page.getByTestId('form-consent').boundingBox();
     expect(consent?.width).toBe(20);
     expect(consent?.height).toBe(20);
-    await expect(page.getByTestId('form-deadline')).toHaveAttribute('lang', 'en');
+    // Text, not a date input: Chrome shows a date input in its own UI language's format, whatever the page's lang.
+    const date = page.getByTestId('form-deadline');
+    await expect(date).toHaveAttribute('type', 'text');
+    await expect(date).toHaveAttribute('inputmode', 'numeric');
+    await expect(date).toHaveAttribute('placeholder', 'dd.mm.yyyy');
+    expect((await date.boundingBox())?.height).toBe(48);
   });
 
   test('a store whose settings failed to load says so and offers to try again', async ({ page, request }) => {

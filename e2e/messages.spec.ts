@@ -18,11 +18,13 @@ const messagePosts = async (request: APIRequestContext): Promise<number> =>
     c => c.method === 'POST' && c.path === '/messages',
   ).length;
 
-/** A year from today, as <input type="date"> takes it. */
-function nextYear(): string {
+/** A year from today: as the shopper types it (dd.mm.yyyy) and as the API gets it (ISO). */
+function nextYear(): { typed: string; iso: string } {
   const d = new Date();
   d.setFullYear(d.getFullYear() + 1);
-  return d.toISOString().slice(0, 10);
+  const iso = d.toISOString().slice(0, 10);
+  const [y, m, day] = iso.split('-');
+  return { typed: `${day}.${m}.${y}`, iso };
 }
 
 /** The form is live (hydrated): Send is off until then. */
@@ -113,8 +115,11 @@ test.describe('message forms', () => {
   test('a sold piece: "Commission something similar" brings it onto the commission form with the details', async ({ page, request }) => {
     await config(request, { forms: { contact: true, commission: true } });
     await page.goto(`${GALLERY}/p/helleborus`);
-    // Sold: nothing to buy, so asking about it is the main action, and a commission the other one.
-    await expect(page.getByTestId('ask-link')).toHaveClass(/\bbtn\b/);
+    // A sold original: commissioning something similar is the main action, asking about it the other one.
+    await expect(page.getByTestId('status')).toHaveText('Sold');
+    await expect(page.getByTestId('commission-link')).toHaveClass(/\bbtn\b/);
+    await expect(page.getByTestId('commission-link')).toHaveText('Commission something similar');
+    await expect(page.getByTestId('ask-link')).not.toHaveClass(/\bbtn\b/);
     await expect(page.getByTestId('ask-link')).toHaveAttribute('href', '/pages/contact?product=helleborus');
     await page.getByTestId('commission-link').click();
     await expect(page).toHaveURL(`${GALLERY}/pages/commissions?product=helleborus`);
@@ -128,7 +133,9 @@ test.describe('message forms', () => {
     await page.getByTestId('form-plants').fill('lavender, sage from her garden');
     await page.getByTestId('form-size').selectOption('21x30');
     await page.getByTestId('form-budget').selectOption('60-120');
-    await page.getByTestId('form-deadline').fill(deadline);
+    // Typed as digits on a phone's number pad: the dots come by themselves.
+    await page.getByTestId('form-deadline').pressSequentially(deadline.typed.replaceAll('.', ''));
+    await expect(page.getByTestId('form-deadline')).toHaveValue(deadline.typed);
     await fill(page, 'Twelve small framed pieces for our shop, like this one.');
     await page.getByTestId('form-send').click();
     await expect(page.getByTestId('form-sent')).toContainText('Rosha will reply to maria@example.com');
@@ -140,7 +147,7 @@ test.describe('message forms', () => {
       plants: 'lavender, sage from her garden',
       size: '21x30',
       budget: '60-120',
-      deadline,
+      deadline: deadline.iso,
     });
   });
 
@@ -194,16 +201,18 @@ test.describe('message forms', () => {
     await page.getByTestId('form-name').fill('Maria');
     await page.getByTestId('form-email').fill('maria@');
     await page.getByTestId('form-message').fill('Short');
-    await page.getByTestId('form-deadline').fill('2020-01-01');
+    await page.getByTestId('form-deadline').fill('31.02.2027');
     await page.getByTestId('form-send').click();
     await expect(form).toContainText('Enter a valid email address');
     await expect(form).toContainText('Write at least 10 characters');
+    await expect(form).toContainText('Enter the date as dd.mm.yyyy');
+    await page.getByTestId('form-deadline').fill('01.01.2020');
     await expect(form).toContainText('Choose today or a later date');
     expect(await messagePosts(request)).toBe(0);
 
     await page.getByTestId('form-email').fill('maria@example.com');
     await page.getByTestId('form-message').fill('A wreath for the door, please.');
-    await page.getByTestId('form-deadline').fill(nextYear());
+    await page.getByTestId('form-deadline').fill(nextYear().typed);
     await page.getByTestId('form-consent').check();
     await page.getByTestId('form-send').click();
     await expect(page.getByTestId('form-sent')).toBeVisible();

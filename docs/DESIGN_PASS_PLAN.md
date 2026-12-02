@@ -216,3 +216,37 @@ Order: D1 → D2 → D3 → D4 → D5 → D6. API-1 and API-2 can run any time. 
 - A transparent logo (optional; decision 3 works without it).
 - About text and portrait; technique and frame per piece (or per series); delivery terms; the BG page titles (За мен, Как се прави, По поръчка, Работилници, Контакт) and the legal pages.
 - A or B lettering (`cormorant-bg-letterforms.png`).
+
+---
+
+## 6. Status after D1–D6, API-1, API-2 (checked in Chrome, 2026-12-02)
+
+**Matches the design:** paper header with one nav row and the logo without a box; phone menu (pages + Колекции); blue footer; home order (hero, intro, one collections bar, Налични сега 3/2 columns, За художника block, payment strip); product page (eyebrow, title, EUR + sats line, status pill, specs, cart only when priced, ask as the main action at price 0, assurance list, no product code, zoom dialog with Esc, arrows + scroll-snap + thumbnails, Още от…); title block on collection, search, cart, 404 (404 also shows the newest pieces); boxed form fields with 20px blue checkbox; journal back after the language switch (API-1); search matches the category ("цианотипия" → 39, API-2); contrast passes in light and dark.
+
+**Still to fix (code):**
+
+| # | Issue | Fix |
+|---|---|---|
+| F1 | Merch at stock 0 (Календар 2027, cards, candle) says "Продадена" and "Поръчай нещо подобно" instead of "Изчерпан" (decision 14) | An explicit public custom field, e.g. `kind` = original / edition / made-to-order, read by `priceLabel`; default "original" only in Хербарии and Цианотипии |
+| F2 | Search puts sold items first ("цианотипия": two sold pieces lead) | Availability first, then name match, then the sort |
+| F3 | Current collection in the bar is `--fg` 500, not `--accent-ink` 600 | Collections bar style |
+| F4 | Dark mode: the primary button is `#24456E` on `#14202E` (1.69:1), so it barely stands out | In dark: button background `--accent-ink` with `--bg` text, or a 1px paper border |
+| F5 | Date field shows mm/dd/yyyy (Chrome uses its own UI language, not `lang`) | Text input with a `дд.мм.гггг` mask, or day/month/year selects |
+| F6 | Optional: the hero is 560px of an 806px laptop screen, so the intro starts below the fold | `height: clamp(300px, 46vw, min(560px, 58vh))` |
+
+**Content (Look & SEO, Pages, products):** store name "Rosha Store" → "Roshá" (© line, titles); tagline; About page text and its heading (shows "Rosha Store" in the home block); footer text (English bio); legal pages published with BG titles (only "Shipping" shows); prices for the pieces at 0; replace the test journal post.
+
+**Prompt F (storefront, one session):**
+
+```
+Read docs/DESIGN_PASS_PLAN.md section 6 and fix F1–F6 in the gallery theme. F1: replace the original/merch guess in
+src/app/core/gallery.ts with a public custom field "kind" (original | edition | made-to-order; missing = original only for
+products in the categories listed in a GALLERY_ORIGINAL_CATEGORIES constant, else edition): sold originals say "Продадена" with
+"Поръчай нещо подобно"; editions at stock 0 say "Изчерпан" with "Попитай кога ще има отново"; made-to-order never shows a stock
+state and keeps the cart. Say which field name you used so the custom field can be created in Settings → Custom fields (public).
+F2: search results: products with stock first, then name matches, then the chosen sort (if the ordering is in the API, write
+the change there instead and tell me). F3: collections bar current item --accent-ink, weight 600, aria-current="page". F4: in
+dark mode the primary button uses --accent-ink as background and --bg as text (check 4.5:1 for the text and 3:1 against the page).
+F5: replace the date input in the commission form with a text field (placeholder дд.мм.гггг, inputmode numeric, validated,
+sent as ISO). F6: hero height clamp(300px, 46vw, min(560px, 58vh)). i18n in both files, e2e for F1–F3.
+```

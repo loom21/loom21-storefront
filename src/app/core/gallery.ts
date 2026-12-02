@@ -25,7 +25,9 @@ export const ARTWORK_FIELDS = {
   year: 'year',
   originalCode: 'original_code',
   series: 'series',
-  /** Yes on a piece made for the buyer (a wreath, a personalised card): no 14-day right of return. */
+  /** original, edition or made-to-order (see artworkKind). Must be public: the storefront only gets public fields. */
+  kind: 'kind',
+  /** Older: yes on a piece made for the buyer. Still counts as kind made-to-order. */
   madeToOrder: 'made_to_order',
 } as const;
 
@@ -36,6 +38,8 @@ export interface ArtworkFields {
   /** On a print: the original's product code. */
   originalCode: string | null;
   series: string | null;
+  /** The `kind` field's raw value, or null. */
+  kind: string | null;
   madeToOrder: boolean;
   /** The other public fields, shown in the specs list. */
   rest: CustomField[];
@@ -56,6 +60,7 @@ export function artworkFields(fields: CustomField[]): ArtworkFields {
     year: value(ARTWORK_FIELDS.year),
     originalCode: value(ARTWORK_FIELDS.originalCode),
     series: value(ARTWORK_FIELDS.series),
+    kind: value(ARTWORK_FIELDS.kind),
     madeToOrder: /^(true|yes|1|да)$/i.test(value(ARTWORK_FIELDS.madeToOrder) ?? ''),
     rest: fields.filter(f => !known.includes(f.name)),
   };
@@ -77,43 +82,81 @@ export function pagesIn(pages: PageSummary[], group: 'content' | 'legal'): PageS
 }
 
 /**
- * Whether a product is an original (a one-off piece) rather than merch (prints, cards, gifts with an edition). The API
- * has no flag for it, so: a service is never an original, and a print says it is one through its public `original_code`
- * field (docs/artist-website-plan.md 2.3). A grid's ProductSummary has no custom fields, so there only services count
- * as not original; the product page, which has the fields, also knows prints.
+ * What a piece is (design pass section 6, F1), from its public custom field `kind`:
+ * - `original`: one of a kind; at stock 0 it is sold.
+ * - `edition`: prints, cards, calendars; at stock 0 out of stock, and it can come back.
+ * - `made-to-order`: made for the buyer; never a stock state, and the cart stays.
+ * Without the field (or with a value it doesn't know), a piece in one of GALLERY_ORIGINAL_CATEGORIES is an original and
+ * anything else an edition. A service is never an original. The older made_to_order yes field still means made to order.
  */
-export function isOriginal(product: Pick<ProductSummary, 'isService'> & { customFields?: CustomField[] | null }): boolean {
-  if (product.isService) return false;
-  return !artworkFields(product.customFields ?? []).originalCode;
+export type ArtworkKind = 'original' | 'edition' | 'madeToOrder';
+
+/**
+ * The collections whose pieces are originals when they have no `kind`: Хербарии and Цианотипии, by the slugs Loom21
+ * transliterates them to or by name, and their English versions (the e2e mock's store). Compared in any case.
+ */
+export const GALLERY_ORIGINAL_CATEGORIES: readonly string[] = [
+  'herbarii',
+  'tsianotipii',
+  'Хербарии',
+  'Цианотипии',
+  'pressed-flowers',
+  'cyanotypes',
+];
+
+/** A product's category, as far as the caller knows it (a grid's ProductSummary has only its id). */
+export interface CategoryRef {
+  slug?: string | null;
+  name?: string | null;
+}
+
+const ORIGINAL_CATEGORIES = new Set(GALLERY_ORIGINAL_CATEGORIES.map(c => c.toLowerCase()));
+
+export function isOriginalCategory(category: CategoryRef | null | undefined): boolean {
+  return [category?.slug, category?.name].some(v => !!v && ORIGINAL_CATEGORIES.has(v.trim().toLowerCase()));
+}
+
+const KINDS: Record<string, ArtworkKind> = { original: 'original', edition: 'edition', 'made-to-order': 'madeToOrder' };
+
+export function artworkKind(
+  product: Pick<ProductSummary, 'isService'> & { customFields?: CustomField[] | null },
+  category: CategoryRef | null | undefined,
+): ArtworkKind {
+  const fields = artworkFields(product.customFields ?? []);
+  const kind = KINDS[(fields.kind ?? '').toLowerCase().replace(/[\s_]+/g, '-')] ?? (fields.madeToOrder ? 'madeToOrder' : null);
+  if (product.isService) return kind === 'madeToOrder' ? kind : 'edition';
+  return kind ?? (isOriginalCategory(category) ? 'original' : 'edition');
 }
 
 /** What a gallery tile shows under the title (design pass, decisions 8, 9, 14). */
 export type PriceLabel =
   /** The price, in the store's currency only (never sats in a grid). */
   | { kind: 'price'; amount: number }
-  /** Price 0 and available: "Price on request". */
+  /** Price 0 and available (or made to order): "Price on request". */
   | { kind: 'onRequest' }
   /** An original at stock 0. */
   | { kind: 'sold' }
-  /** Merch at stock 0. */
+  /** An edition at stock 0. */
   | { kind: 'outOfStock' };
 
-export function priceLabel(product: Parameters<typeof isOriginal>[0] & Pick<ProductSummary, 'price' | 'availability'>): PriceLabel {
-  if (product.availability.status === 'out_of_stock') return { kind: isOriginal(product) ? 'sold' : 'outOfStock' };
+export function priceLabel(product: Pick<ProductSummary, 'price' | 'availability'>, kind: ArtworkKind): PriceLabel {
+  if (product.availability.status === 'out_of_stock' && kind !== 'madeToOrder')
+    return { kind: kind === 'original' ? 'sold' : 'outOfStock' };
   if (product.price > 0) return { kind: 'price', amount: product.price };
   return { kind: 'onRequest' };
 }
 
-/** The product page's status pill (decisions 10, 14): only an original is one of a kind, or sold. */
-export type GalleryStatus = 'availableOriginal' | 'available' | 'sold' | 'outOfStock';
+/** The product page's status pill (decisions 10, 14): only an original is one of a kind, or sold; made to order has no stock state. */
+export type GalleryStatus = 'availableOriginal' | 'available' | 'sold' | 'outOfStock' | 'madeToOrder';
 
-export function galleryStatus(product: Parameters<typeof isOriginal>[0] & Pick<ProductSummary, 'availability'>): GalleryStatus {
-  const original = isOriginal(product);
+export function galleryStatus(product: Pick<ProductSummary, 'availability'>, kind: ArtworkKind): GalleryStatus {
+  if (kind === 'madeToOrder') return 'madeToOrder';
+  const original = kind === 'original';
   if (product.availability.status === 'out_of_stock') return original ? 'sold' : 'outOfStock';
   return original ? 'availableOriginal' : 'available';
 }
 
 /** Whether the 14-day right of withdrawal applies: not to a service, nor to work made to order. */
-export function returnable(product: Pick<ProductSummary, 'isService'> & { customFields: CustomField[] }): boolean {
-  return !product.isService && !artworkFields(product.customFields).madeToOrder;
+export function returnable(product: Pick<ProductSummary, 'isService'>, kind: ArtworkKind): boolean {
+  return !product.isService && kind !== 'madeToOrder';
 }

@@ -17,8 +17,9 @@ interface State {
 }
 
 /**
- * /search?q=: products whose name has the text; no text lists them all. Never indexed. Gallery theme: the title block
- * (centred, as on a collection), the collections bar, and sold work after the rest.
+ * /search?q=: products whose name, category or description has the text (the API's search); no text lists them all.
+ * Never indexed. Gallery theme: the title block (centred, as on a collection), the collections bar, and soldLast: the
+ * API puts work with stock first, then name matches, then the sort (design pass section 6, F2).
  */
 @Component({
   selector: 'app-search-page',

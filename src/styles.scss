@@ -1214,6 +1214,25 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     background: var(--accent-deep);
     border-color: var(--accent-deep);
   }
+  /*
+   * Dark mode (section 6, F4): --accent is too dark on the dark page (1.7:1 for the blue), so the primary button is
+   * --accent-ink with --bg text: StoreConfig keeps --accent-ink at 5:1 or more on --bg for any accent (9.3:1 for the
+   * blue), which is both the text's contrast (4.5:1 needed) and the button's against the page (3:1 needed).
+   */
+  @media (prefers-color-scheme: dark) {
+    .btn:not(.ghost),
+    .button--primary {
+      border-color: var(--accent-ink);
+      background: var(--accent-ink);
+      color: var(--bg);
+    }
+    .btn:not(.ghost):hover,
+    .button--primary:hover {
+      border-color: var(--fg);
+      background: var(--fg);
+      filter: none;
+    }
+  }
   .btn.ghost {
     background: transparent;
     border-color: var(--accent-ink);
@@ -1568,7 +1587,8 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
   .ghero img {
     display: block;
     width: 100%;
-    height: clamp(300px, 46vw, 560px);
+    /* At most 58% of the screen's height, so the intro starts above the fold on a laptop (section 6, F6). */
+    height: clamp(300px, 46vw, min(560px, 58vh));
     object-fit: cover;
   }
   .gintro {
@@ -1715,7 +1735,8 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     text-decoration: underline;
   }
   .collections a.is-current {
-    font-weight: 500;
+    color: var(--accent-ink);
+    font-weight: 600;
   }
 
   /* Grid and tiles: 3 columns, 2 below 900px (decision 11), boxes of --tile-ratio, the photo never cropped */

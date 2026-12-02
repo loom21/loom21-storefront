@@ -6,7 +6,17 @@ import { ApiError } from '../core/api/api-error';
 import { StorefrontApi } from '../core/api/storefront-api';
 import type { Budget, CommissionSize, MessageType, Occasion } from '../core/api/types';
 import { I18n, TPipe, TextKey, TextParams } from '../core/i18n/i18n.service';
-import { BUDGETS, MessageField, OCCASIONS, SIZES, buildMessage, fieldErrors, isValidDeadline, todayIso } from '../core/messages';
+import {
+  BUDGETS,
+  MessageField,
+  OCCASIONS,
+  SIZES,
+  buildMessage,
+  fieldErrors,
+  isValidDeadline,
+  maskDate,
+  parseDeadline,
+} from '../core/messages';
 import { StoreConfig } from '../core/store/store-config';
 
 /** The piece a message is about ("Ask about this piece", "Commission something similar"). */
@@ -29,7 +39,14 @@ const text =
     return null;
   };
 
-const deadline: ValidatorFn = control => (!control.value || isValidDeadline(String(control.value)) ? null : { pastDate: true });
+/** Empty, or dd.mm.yyyy (badDate otherwise) of today or later (pastDate). */
+const deadline: ValidatorFn = control => {
+  const text = String(control.value ?? '').trim();
+  if (!text) return null;
+  const iso = parseDeadline(text);
+  if (!iso || !isValidDeadline(iso, '0000-01-01')) return { badDate: true };
+  return isValidDeadline(iso) ? null : { pastDate: true };
+};
 
 /**
  * The contact form, or the commission form with its details (occasion, plants, size, budget, wanted by). Posts to
@@ -162,10 +179,13 @@ const deadline: ValidatorFn = control => (!control.value || isValidDeadline(Stri
               <label class="field">
                 <span>{{ 'form.deadline' | t }}</span>
                 <input
-                  type="date"
+                  type="text"
+                  inputmode="numeric"
+                  autocomplete="off"
+                  maxlength="10"
                   formControlName="deadline"
-                  [min]="today"
-                  [attr.lang]="lang"
+                  [placeholder]="'form.datePlaceholder' | t"
+                  (input)="maskDeadline($event)"
                   [attr.aria-invalid]="!!error('deadline')"
                   data-testid="form-deadline"
                 />
@@ -252,9 +272,6 @@ export class MessageFormComponent {
   readonly occasions = OCCASIONS;
   readonly sizes = SIZES;
   readonly budgets = BUDGETS;
-  readonly today = todayIso();
-  /** The store's language on the date field, so the picker can follow it rather than the browser's. */
-  readonly lang = this.i18n.language;
 
   readonly storeName = computed(() => this.config.store()?.name ?? '');
   readonly supportEmail = computed(() => this.config.store()?.supportEmail ?? null);
@@ -295,11 +312,20 @@ export class MessageFormComponent {
       if (e['email']) return say('form.invalidEmail');
       if (e['minlength']) return say('form.tooShort', { n: e['minlength'].requiredLength });
       if (e['maxlength']) return say('form.tooLong', { n: e['maxlength'].requiredLength });
+      if (e['badDate']) return say('form.badDate');
       if (e['pastDate']) return say('form.pastDate');
       return say('form.invalid');
     }
     if (this.serverErrors().includes(name)) return this.i18n.t(name === 'email' ? 'form.invalidEmail' : 'form.invalid');
     return null;
+  }
+
+  /** The date field's dots as the shopper types (not while deleting, so a dot can be taken back). */
+  maskDeadline(event: Event): void {
+    if (!(event as InputEvent).inputType?.startsWith('insert')) return;
+    const input = event.target as HTMLInputElement;
+    const masked = maskDate(input.value);
+    if (masked !== input.value) this.form.controls.deadline.setValue(masked);
   }
 
   async submit(): Promise<void> {

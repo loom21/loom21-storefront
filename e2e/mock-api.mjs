@@ -215,10 +215,17 @@ const galleryProducts = [
   ]),
   artwork(201, 'pulsatilla-vulgaris', 'Pulsatilla vulgaris', flowers, 'RH-020', 1, 8, [size('21×30'), year(2026)], 3),
   artwork(204, 'octopus', 'Octopus', cyanotypes, 'RH-102', 1, 7, [size('20×25'), year(2026)]),
-  // A landscape frame (3:2) among the portrait ones.
-  { ...artwork(202, 'eschscholzia-californica', 'Eschscholzia californica', flowers, 'RH-031', 1, 6, [year(2026)]), ratio: [3, 2] },
+  // A landscape frame (3:2) among the portrait ones, made to order (the public field kind): never sold or out of stock.
+  {
+    ...artwork(202, 'eschscholzia-californica', 'Eschscholzia californica', flowers, 'RH-031', 1, 6, [
+      year(2026),
+      { name: 'kind', label: 'Kind', value: 'made-to-order' },
+    ]),
+    ratio: [3, 2],
+  },
   // Older cyanotypes, all available: with them, more than the home page's six works are available.
-  artwork(206, 'fern', 'Fern', cyanotypes, 'RH-103', 1, 5, [size('20×25'), year(2026)]),
+  // Its description has "print" (the search tests: a match by description, after one by name).
+  artwork(206, 'fern', 'Fern', cyanotypes, 'RH-103', 1, 5, [size('20×25'), year(2026)], 1, 'A sun print on cotton paper.'),
   artwork(207, 'queen-annes-lace', "Queen Anne's lace", cyanotypes, 'RH-104', 1, 4, [size('20×25'), year(2025)]),
   artwork(208, 'ginkgo', 'Ginkgo', cyanotypes, 'RH-105', 1, 3, [size('20×25'), year(2025)]),
 ];
@@ -280,7 +287,7 @@ const postSummary = ({ slug, language, title, excerpt, cover, publishedAt, updat
 });
 
 // The fields a store shows publicly; GET /products?field= on any other answers 422, like the real API.
-const GALLERY_PUBLIC_FIELDS = ['size_cm', 'year', 'original_code'];
+const GALLERY_PUBLIC_FIELDS = ['size_cm', 'year', 'original_code', 'kind'];
 const galleryPages = [
   {
     type: 'about',
@@ -715,8 +722,10 @@ const server = createServer(async (req, res) => {
       const c = cats.find(x => x.slug === category || x.id === category);
       list = c ? list.filter(p => p.categoryId === c.id) : [];
     }
+    // q: the name, the category's name or the public description, like the API (without its Bulgarian stemming).
     const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
-    if (q) list = list.filter(p => p.name.toLowerCase().includes(q));
+    const byName = p => !!q && p.name.toLowerCase().includes(q);
+    if (q) list = list.filter(p => byName(p) || [p.category, p.publicDescription].some(t => t?.toLowerCase().includes(q)));
     const sort = url.searchParams.get('sort') || 'newest';
     if (!['newest', 'name', 'price_asc', 'price_desc'].includes(sort))
       return problem(res, 422, 'validation_failed', { errors: { sort: ['bad sort'] } });
@@ -738,8 +747,9 @@ const server = createServer(async (req, res) => {
       const value = field.slice(at + 1);
       list = list.filter(p => p.customFields.some(f => f.name === name && String(f.value) === value));
     }
-    // soldLast: what's in stock first, each part in the sort's order (a stable sort keeps it).
+    // With soldLast what's in stock first, then name matches, then the sort's order (stable sorts keep each part's order).
     list.sort(by);
+    if (q) list.sort((a, b) => Number(byName(b)) - Number(byName(a)));
     if (url.searchParams.get('soldLast') === 'true') list.sort((a, b) => Number(inStock(b)) - Number(inStock(a)));
     const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
     const pageSize = Math.min(50, Math.max(1, Number(url.searchParams.get('pageSize')) || 20));

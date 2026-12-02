@@ -7,7 +7,7 @@ import { ProductQuery, StorefrontApi } from '../../core/api/storefront-api';
 import type { Product, ProductImage, ProductSummary } from '../../core/api/types';
 import { CartStore } from '../../core/cart/cart.store';
 import { clampQuantity, formatSats, withVat } from '../../core/format';
-import { ARTWORK_FIELDS, artworkFields, galleryStatus, paymentKey, returnable } from '../../core/gallery';
+import { ARTWORK_FIELDS, artworkFields, artworkKind, galleryStatus, paymentKey, returnable } from '../../core/gallery';
 import { responseStatus } from '../../core/http-status';
 import { I18n, TPipe, TextKey } from '../../core/i18n/i18n.service';
 import { ImageSize, imageSize } from '../../core/image-size';
@@ -167,6 +167,8 @@ const NO_RELATED: Related = { prints: [], original: null, more: [] };
                     }
                   </p>
                 } @else if (pill !== 'sold' && pill !== 'outOfStock') {
+                  <!-- Price 0 (made to order too, at any stock). -->
+
                   <p class="gbuy__price gbuy__price--label" data-testid="on-request">{{ 'gallery.priceOnRequest' | t }}</p>
                 }
                 @if (satsLine(); as sats) {
@@ -241,18 +243,22 @@ const NO_RELATED: Related = { prints: [], original: null, more: [] };
                       {{ 'product.added' | t }} · <a routerLink="/cart">{{ 'product.viewCart' | t }}</a>
                     </p>
                   }
-                } @else if (askLink() || commissionLink()) {
+                } @else if (pill === 'sold' && commissionLink(); as product) {
+                  <!-- A sold original: commission something similar (or still ask about it). -->
                   <div class="gactions">
+                    <a class="btn" routerLink="/pages/commissions" [queryParams]="{ product }" data-testid="commission-link">{{
+                      'product.commissionSimilar' | t
+                    }}</a>
                     @if (askLink(); as product) {
-                      <a class="btn" routerLink="/pages/contact" [queryParams]="{ product }" data-testid="ask-link">{{
-                        'product.askAbout' | t
-                      }}</a>
+                      <a routerLink="/pages/contact" [queryParams]="{ product }" data-testid="ask-link">{{ 'product.askAbout' | t }}</a>
                     }
-                    @if (commissionLink(); as product) {
-                      <a routerLink="/pages/commissions" [queryParams]="{ product }" data-testid="commission-link">{{
-                        'product.commissionSimilar' | t
-                      }}</a>
-                    }
+                  </div>
+                } @else if (askLink(); as product) {
+                  <!-- An edition out of stock: ask when it's back; anything else unbuyable: ask about it. -->
+                  <div class="gactions">
+                    <a class="btn" routerLink="/pages/contact" [queryParams]="{ product }" data-testid="ask-link">{{
+                      (pill === 'outOfStock' ? 'product.askRestock' : 'product.askAbout') | t
+                    }}</a>
                   </div>
                 }
 
@@ -523,11 +529,20 @@ export class ProductPage {
     });
   }
 
-  /** Gallery: the status pill (an original "one of a kind" or "Sold"; merch "In stock" or "Out of stock"). */
+  /** Gallery: original, edition or made to order (the public `kind` field, else the collection). */
+  readonly kind = computed(() => {
+    const p = this.product();
+    return p ? artworkKind(p, { slug: p.categorySlug, name: p.category }) : 'edition';
+  });
+
+  /** Gallery: the status pill (an original "one of a kind" or "Sold"; an edition "In stock" or "Out of stock"; "Made to order"). */
   readonly gstatus = computed(() => {
     const p = this.product();
-    return p ? galleryStatus(p) : 'available';
+    return p ? galleryStatus(p, this.kind()) : 'available';
   });
+
+  /** Gallery: made to order has no stock state, so stock 0 doesn't hide its price, cart or assurances. */
+  private readonly outOfStock = computed(() => this.product()?.availability.status === 'out_of_stock' && this.kind() !== 'madeToOrder');
 
   /** Gallery: the category, and the series when the merchant made that field public. */
   readonly eyebrow = computed(() => [this.product()?.category, this.artwork().series].filter(Boolean).join(' · '));
@@ -535,7 +550,7 @@ export class ProductPage {
   /** Gallery: a price above 0 can go in the cart (when the store takes orders); otherwise the piece is asked about. */
   readonly buyable = computed(() => {
     const p = this.product();
-    return !!p && p.price > 0 && p.availability.status !== 'out_of_stock';
+    return !!p && p.price > 0 && !this.outOfStock();
   });
 
   /** Gallery: the price (D4) in the store's display, sats only for a Bitcoin-only store; null for price 0 or sold. */
@@ -555,7 +570,7 @@ export class ProductPage {
     const p = this.product();
     const store = this.config.store();
     if (!p || !store || !this.priceText() || !p.priceSats || this.config.display() === 'sats') return null;
-    if (!store.paymentMethods.includes('lightning') || p.availability.status === 'out_of_stock') return null;
+    if (!store.paymentMethods.includes('lightning') || this.outOfStock()) return null;
     return formatSats(withVat(p.priceSats, store.vat), this.i18n.locale);
   });
 
@@ -578,11 +593,11 @@ export class ProductPage {
   readonly assurances = computed(() => {
     const p = this.product();
     const store = this.config.store();
-    if (!p || !store || p.availability.status === 'out_of_stock') return null;
+    if (!p || !store || this.outOfStock()) return null;
     const a = {
       payment: this.config.canOrder() && p.price > 0 ? paymentKey(store.paymentMethods) : null,
       shipping: p.isService ? null : (this.config.pages().find(page => page.type === 'shipping') ?? null),
-      returns: returnable(p),
+      returns: returnable(p, this.kind()),
     };
     return a.payment || a.shipping || a.returns ? a : null;
   });
@@ -597,10 +612,10 @@ export class ProductPage {
     return p && this.hasForm('contact', 'contact') ? (p.slug ?? String(p.id)) : null;
   });
 
-  /** Gallery: the product for "Commission something similar", on sold work, when the store takes commissions. */
+  /** Gallery: the product for "Commission something similar", on a sold original, when the store takes commissions. */
   readonly commissionLink = computed(() => {
     const p = this.product();
-    return p && p.availability.status === 'out_of_stock' && this.hasForm('commission', 'commissions') ? (p.slug ?? String(p.id)) : null;
+    return p && this.gstatus() === 'sold' && this.hasForm('commission', 'commissions') ? (p.slug ?? String(p.id)) : null;
   });
 
   private readonly zoomDialog = viewChild<ElementRef<HTMLDialogElement>>('zoom');

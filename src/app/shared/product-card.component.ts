@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { ProductSummary } from '../core/api/types';
-import { priceLabel } from '../core/gallery';
+import { artworkKind, priceLabel } from '../core/gallery';
 import { TPipe } from '../core/i18n/i18n.service';
 import { imageSize } from '../core/image-size';
 import { StoreConfig } from '../core/store/store-config';
@@ -82,7 +82,14 @@ export class ProductCardComponent {
   readonly eager = input(false);
   /** Without a size from the API: 4:5 in the gallery theme, square otherwise (as before). */
   readonly size = computed(() => imageSize(this.product().image, 400, this.config.gallery() ? 500 : 400));
-  /** Gallery: the price in the store's currency (no sats), "Price on request", "Sold" or "Out of stock". */
-  readonly label = computed(() => priceLabel(this.product()));
+  /**
+   * Gallery: the price in the store's currency (no sats), "Price on request", "Sold" or "Out of stock". A grid's product
+   * has no custom fields, so its kind comes from its collection (GALLERY_ORIGINAL_CATEGORIES).
+   */
+  readonly label = computed(() => {
+    const p = this.product();
+    const category = this.config.categories().find(c => c.id === p.categoryId);
+    return priceLabel(p, artworkKind(p, category));
+  });
   readonly link = computed(() => ['/p', this.product().slug ?? String(this.product().id)]);
 }
