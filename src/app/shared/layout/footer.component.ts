@@ -22,7 +22,7 @@ import { StoreConfig } from '../../core/store/store-config';
           <div class="gfooter__brand">
             <a routerLink="/" class="gfooter__home">
               @if (store?.logoUrl; as logo) {
-                <img [src]="logo" [alt]="store?.name" height="48" loading="lazy" />
+                <img [src]="logo" [alt]="store?.name" height="44" loading="lazy" />
               } @else {
                 <span class="gfooter__name">{{ store?.name }}</span>
               }

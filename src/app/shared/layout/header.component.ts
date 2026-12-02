@@ -24,7 +24,7 @@ import { StoreConfig } from '../../core/store/store-config';
         <div class="gheader__bar container">
           <a routerLink="/" class="gheader__brand">
             @if (config.store()?.logoUrl; as logo) {
-              <img [src]="logo" [alt]="config.store()?.name" height="48" />
+              <img [src]="logo" [alt]="config.store()?.name" height="40" />
             } @else {
               <span class="gheader__name">{{ config.store()?.name }}</span>
             }
