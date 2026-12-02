@@ -473,7 +473,9 @@ test.describe('gallery theme', () => {
 
   test('a content page renders; an image from a non-https address shows its alt text', async ({ page }) => {
     await page.goto(`${GALLERY}/pages/about`);
-    await expect(page.getByTestId('page-body').getByRole('heading', { level: 1 })).toHaveText('About');
+    // The Markdown's "# About" is the title block's h1, not repeated in the body.
+    await expect(page.getByTestId('page-title')).toHaveText('About');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
     await expect(page.getByTestId('page-body')).toContainText('The garden');
     await expect(page.getByTestId('page-body').locator('img')).toHaveCount(0);
   });
@@ -491,6 +493,73 @@ test.describe('gallery theme', () => {
     await request.post(`${MOCK}/__test/config`, { data: { allowedOrigins: null } });
     await page.getByTestId('load-failed').getByRole('button').click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pressed flowers');
+  });
+});
+
+test.describe('gallery theme: title blocks, empty states and forms (design pass D6)', () => {
+  test('a journal post without a cover is a text-only card: no image box', async ({ page }) => {
+    await page.goto(`${GALLERY}/journal`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Journal');
+    const textCard = page.getByTestId('journal-card').filter({ hasText: 'Botanical wishlist at One Gallery' });
+    await expect(textCard).toHaveClass(/jcard--text/);
+    await expect(textCard.locator('.jcard__cover')).toHaveCount(0);
+    await expect(textCard.locator('time')).toBeVisible();
+    await expect(textCard.locator('.jcard__excerpt')).toBeVisible();
+    // A post with a cover keeps its box.
+    await expect(page.getByTestId('journal-card').nth(1).locator('.jcard__cover img')).toHaveCount(1);
+  });
+
+  test('an empty cart: the title block, one line, "Go to the shop" and the collections', async ({ page }) => {
+    await page.goto(`${GALLERY}/cart`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your cart');
+    await expect(page.getByTestId('cart-empty')).toHaveText('Your cart is empty.');
+    const shop = page.getByTestId('to-shop');
+    await expect(shop).toHaveText('Go to the shop');
+    await expect(shop).toHaveAttribute('href', '/search');
+    await expect(page.getByTestId('collections-bar')).toBeVisible();
+    await shop.click();
+    await expect(page).toHaveURL(`${GALLERY}/search`);
+  });
+
+  test('an empty checkout looks the same', async ({ page }) => {
+    await page.goto(`${GALLERY}/checkout`);
+    const empty = page.getByTestId('checkout-empty');
+    await expect(empty.getByRole('heading', { level: 1 })).toHaveText('Checkout');
+    await expect(empty.getByTestId('to-shop')).toBeVisible();
+    await expect(empty.getByTestId('collections-bar')).toBeVisible();
+  });
+
+  test('the 404: the empty state and the three newest available works', async ({ page }) => {
+    const response = await page.goto(`${GALLERY}/nowhere/at/all`);
+    expect(response?.status()).toBe(404);
+    const notFound = page.getByTestId('not-found');
+    await expect(notFound.getByRole('heading', { level: 1 })).toHaveText('Page not found');
+    await expect(notFound.getByTestId('to-shop')).toBeVisible();
+    await expect(notFound.getByTestId('collections-bar')).toBeVisible();
+    await expect(page.getByTestId('not-found-newest').getByTestId('tile')).toHaveCount(3);
+    await expect(page.getByTestId('not-found-newest')).not.toContainText('Sold');
+  });
+
+  test('form fields are boxed, 48px high; the consent box is 20px; the date has the store language', async ({ page, request }) => {
+    await request.post(`${MOCK}/__test/config`, { data: { forms: { contact: true, commission: true } } });
+    await page.goto(`${GALLERY}/pages/commissions`);
+    const name = page.getByTestId('form-name');
+    expect((await name.boundingBox())?.height).toBe(48);
+    const consent = await page.getByTestId('form-consent').boundingBox();
+    expect(consent?.width).toBe(20);
+    expect(consent?.height).toBe(20);
+    await expect(page.getByTestId('form-deadline')).toHaveAttribute('lang', 'en');
+  });
+
+  test('a store whose settings failed to load says so and offers to try again', async ({ page, request }) => {
+    await request.post(`${MOCK}/__test/config`, { data: { failStore: true } });
+    const response = await page.goto(`${GALLERY}/`);
+    expect(response?.status()).toBe(503);
+    await expect(page.getByTestId('store-failed')).toBeVisible();
+    await expect(page.getByTestId('store-unavailable')).toHaveCount(0);
+    await request.post(`${MOCK}/__test/config`, { data: { failStore: false } });
+    await page.getByTestId('store-failed').getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pressed flowers from my own garden');
   });
 });
 

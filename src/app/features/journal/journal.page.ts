@@ -36,15 +36,17 @@ type State = { kind: 'loading' } | { kind: 'missing' } | { kind: 'failed' } | { 
       @case ('ready') {
         @let p = s.paged;
         @if (gallery()) {
-          <div class="container section gjournal" data-testid="journal">
-            <h1 class="display display--center">{{ 'journal.title' | t }}</h1>
+          <div class="container gpage gjournal" data-testid="journal">
+            <header class="title-block title-block--center">
+              <h1>{{ 'journal.title' | t }}</h1>
+            </header>
             @if (featured(); as f) {
-              <a class="jfeature" [routerLink]="['/journal', f.slug]" data-testid="journal-featured">
-                <div class="jfeature__cover">
-                  @if (f.cover) {
+              <a class="jfeature" [class.jfeature--text]="!f.cover" [routerLink]="['/journal', f.slug]" data-testid="journal-featured">
+                @if (f.cover) {
+                  <div class="jfeature__cover">
                     <img [src]="f.cover.large" alt="" width="1600" height="900" fetchpriority="high" decoding="async" />
-                  }
-                </div>
+                  </div>
+                }
                 <div class="jfeature__text">
                   <time class="jdate" [attr.datetime]="f.publishedAt">{{ date(f.publishedAt) }}</time>
                   <h2 class="jfeature__title">{{ f.title }}</h2>
@@ -55,9 +57,10 @@ type State = { kind: 'loading' } | { kind: 'missing' } | { kind: 'failed' } | { 
             @if (grid().length) {
               <div class="jgrid">
                 @for (post of grid(); track post.slug; let i = $index) {
-                  <a class="jcard" [routerLink]="['/journal', post.slug]" data-testid="journal-card">
-                    <div class="jcard__cover">
-                      @if (post.cover) {
+                  <!-- A post without a cover is a text-only card: no empty image box. -->
+                  <a class="jcard" [class.jcard--text]="!post.cover" [routerLink]="['/journal', post.slug]" data-testid="journal-card">
+                    @if (post.cover) {
+                      <div class="jcard__cover">
                         <img
                           [src]="post.cover.normal"
                           alt=""
@@ -66,8 +69,8 @@ type State = { kind: 'loading' } | { kind: 'missing' } | { kind: 'failed' } | { 
                           [attr.loading]="i < 3 && !featured() ? 'eager' : 'lazy'"
                           decoding="async"
                         />
-                      }
-                    </div>
+                      </div>
+                    }
                     <time class="jdate" [attr.datetime]="post.publishedAt">{{ date(post.publishedAt) }}</time>
                     <h2 class="jcard__title">{{ post.title }}</h2>
                     <p class="jcard__excerpt">{{ post.excerpt }}</p>

@@ -8,6 +8,7 @@ import { clampQuantity } from '../../core/format';
 import { I18n, TPipe, TextKey } from '../../core/i18n/i18n.service';
 import { SeoService } from '../../core/seo/seo.service';
 import { StoreConfig } from '../../core/store/store-config';
+import { EmptyStateComponent } from '../../shared/empty-state.component';
 
 /**
  * /cart (rendered in the browser): the cart priced by POST /quotes every time it changes, so names, prices, VAT and
@@ -16,91 +17,105 @@ import { StoreConfig } from '../../core/store/store-config';
 @Component({
   selector: 'app-cart-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, TPipe],
+  imports: [RouterLink, TPipe, EmptyStateComponent],
   template: `
-    <div class="container section cart">
-      <h1>{{ 'cart.title' | t }}</h1>
-      @for (w of warnings(); track w) {
-        <p class="notice" role="status">{{ w }}</p>
-      }
-      @if (error()) {
-        <p class="notice notice--error" role="alert">{{ error() }}</p>
-      }
-      @if (cart.items().length === 0) {
-        <p class="muted" data-testid="cart-empty">{{ 'cart.empty' | t }}</p>
-        <a class="button" routerLink="/">{{ 'cart.continue' | t }}</a>
-      } @else if (quote(); as q) {
-        <ul class="lines" data-testid="cart-lines">
-          @for (line of q.lines; track line.productId) {
-            <li class="line">
-              <span class="line__name">{{ line.name }}</span>
-              <div class="stepper" role="group" [attr.aria-label]="'product.quantity' | t">
-                <button type="button" (click)="set(line, line.quantity - 1)" [attr.aria-label]="'product.less' | t">−</button>
-                <input
-                  type="number"
-                  inputmode="numeric"
-                  min="1"
-                  [max]="line.maxQuantity"
-                  [value]="line.quantity"
-                  (change)="set(line, $any($event.target).value)"
-                  [attr.aria-label]="'product.quantity' | t"
-                />
+    @if (config.gallery() && cart.items().length === 0) {
+      <app-empty-state [title]="'cart.title' | t" [text]="'cart.empty' | t" lineTestId="cart-empty">
+        @for (w of warnings(); track w) {
+          <p class="notice" role="status">{{ w }}</p>
+        }
+      </app-empty-state>
+    } @else {
+      <div class="container cart" [class]="config.gallery() ? 'gpage' : 'section'">
+        @if (config.gallery()) {
+          <header class="title-block">
+            <h1>{{ 'cart.title' | t }}</h1>
+          </header>
+        } @else {
+          <h1>{{ 'cart.title' | t }}</h1>
+        }
+        @for (w of warnings(); track w) {
+          <p class="notice" role="status">{{ w }}</p>
+        }
+        @if (error()) {
+          <p class="notice notice--error" role="alert">{{ error() }}</p>
+        }
+        @if (cart.items().length === 0) {
+          <p class="muted" data-testid="cart-empty">{{ 'cart.empty' | t }}</p>
+          <a class="button" routerLink="/">{{ 'cart.continue' | t }}</a>
+        } @else if (quote(); as q) {
+          <ul class="lines" data-testid="cart-lines">
+            @for (line of q.lines; track line.productId) {
+              <li class="line">
+                <span class="line__name">{{ line.name }}</span>
+                <div class="stepper" role="group" [attr.aria-label]="'product.quantity' | t">
+                  <button type="button" (click)="set(line, line.quantity - 1)" [attr.aria-label]="'product.less' | t">−</button>
+                  <input
+                    type="number"
+                    inputmode="numeric"
+                    min="1"
+                    [max]="line.maxQuantity"
+                    [value]="line.quantity"
+                    (change)="set(line, $any($event.target).value)"
+                    [attr.aria-label]="'product.quantity' | t"
+                  />
+                  <button
+                    type="button"
+                    (click)="set(line, line.quantity + 1)"
+                    [disabled]="line.quantity >= line.maxQuantity"
+                    [attr.aria-label]="'product.more' | t"
+                  >
+                    +
+                  </button>
+                </div>
+                <span class="line__total">{{ config.amount(line.lineTotal) }}</span>
                 <button
                   type="button"
-                  (click)="set(line, line.quantity + 1)"
-                  [disabled]="line.quantity >= line.maxQuantity"
-                  [attr.aria-label]="'product.more' | t"
+                  class="link-button"
+                  (click)="remove(line.productId)"
+                  [attr.aria-label]="'cart.removeItem' | t: { name: line.name }"
                 >
-                  +
+                  {{ 'cart.remove' | t }}
                 </button>
-              </div>
-              <span class="line__total">{{ config.amount(line.lineTotal) }}</span>
-              <button
-                type="button"
-                class="link-button"
-                (click)="remove(line.productId)"
-                [attr.aria-label]="'cart.removeItem' | t: { name: line.name }"
-              >
-                {{ 'cart.remove' | t }}
-              </button>
-            </li>
+              </li>
+            }
+          </ul>
+          <dl class="totals">
+            <dt>{{ 'cart.subtotal' | t }}</dt>
+            <dd>{{ config.amount(q.subtotal) }}</dd>
+            @if (config.store()?.shippingMethods?.length) {
+              <dt>{{ 'cart.shipping' | t }}</dt>
+              <dd class="muted">{{ 'cart.shippingLater' | t }}</dd>
+            }
+            @if (q.vat.amount > 0) {
+              <dt>{{ 'cart.vat' | t: { rate: q.vat.rate } }}</dt>
+              <dd>{{ config.amount(q.vat.amount) }}</dd>
+            }
+            <dt class="totals__total">{{ 'cart.total' | t }}</dt>
+            <dd class="totals__total" data-testid="cart-total">{{ config.amount(q.total, q.totalSats) }}</dd>
+          </dl>
+          <p class="muted small">{{ 'cart.pricesExplained' | t }}</p>
+          @if (!config.canOrder()) {
+            <p class="notice">{{ 'store.checkoutUnavailable' | t }}</p>
           }
-        </ul>
-        <dl class="totals">
-          <dt>{{ 'cart.subtotal' | t }}</dt>
-          <dd>{{ config.amount(q.subtotal) }}</dd>
-          @if (config.store()?.shippingMethods?.length) {
-            <dt>{{ 'cart.shipping' | t }}</dt>
-            <dd class="muted">{{ 'cart.shippingLater' | t }}</dd>
-          }
-          @if (q.vat.amount > 0) {
-            <dt>{{ 'cart.vat' | t: { rate: q.vat.rate } }}</dt>
-            <dd>{{ config.amount(q.vat.amount) }}</dd>
-          }
-          <dt class="totals__total">{{ 'cart.total' | t }}</dt>
-          <dd class="totals__total" data-testid="cart-total">{{ config.amount(q.total, q.totalSats) }}</dd>
-        </dl>
-        <p class="muted small">{{ 'cart.pricesExplained' | t }}</p>
-        @if (!config.canOrder()) {
-          <p class="notice">{{ 'store.checkoutUnavailable' | t }}</p>
+          <div class="actions">
+            <a class="button" routerLink="/">{{ 'cart.continue' | t }}</a>
+            <a
+              class="button button--primary"
+              routerLink="/checkout"
+              [class.is-disabled]="!canCheckout()"
+              [attr.aria-disabled]="!canCheckout()"
+              (click)="!canCheckout() && $event.preventDefault()"
+              data-testid="checkout"
+            >
+              {{ 'cart.checkout' | t }}
+            </a>
+          </div>
+        } @else {
+          <p class="muted" aria-busy="true">{{ 'cart.updating' | t }}</p>
         }
-        <div class="actions">
-          <a class="button" routerLink="/">{{ 'cart.continue' | t }}</a>
-          <a
-            class="button button--primary"
-            routerLink="/checkout"
-            [class.is-disabled]="!canCheckout()"
-            [attr.aria-disabled]="!canCheckout()"
-            (click)="!canCheckout() && $event.preventDefault()"
-            data-testid="checkout"
-          >
-            {{ 'cart.checkout' | t }}
-          </a>
-        </div>
-      } @else {
-        <p class="muted" aria-busy="true">{{ 'cart.updating' | t }}</p>
-      }
-    </div>
+      </div>
+    }
   `,
 })
 export class CartPage {

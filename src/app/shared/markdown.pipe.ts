@@ -51,7 +51,7 @@ const figures = new Marked({
 
 export type MarkdownStyle = 'plain' | 'figures';
 
-/** Markdown → HTML for a product's description or a store page; 'figures' for a journal post. */
+/** Markdown → HTML for a product's description or a store page; 'figures' for a journal post and a gallery store's pages. */
 export function renderMarkdown(text: string | null | undefined, style: MarkdownStyle = 'plain'): string {
   if (!text) return '';
   return (style === 'figures' ? figures : markdown).parse(text, { async: false }) as string;

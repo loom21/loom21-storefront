@@ -165,6 +165,7 @@ const deadline: ValidatorFn = control => (!control.value || isValidDeadline(Stri
                   type="date"
                   formControlName="deadline"
                   [min]="today"
+                  [attr.lang]="lang"
                   [attr.aria-invalid]="!!error('deadline')"
                   data-testid="form-deadline"
                 />
@@ -252,6 +253,8 @@ export class MessageFormComponent {
   readonly sizes = SIZES;
   readonly budgets = BUDGETS;
   readonly today = todayIso();
+  /** The store's language on the date field, so the picker can follow it rather than the browser's. */
+  readonly lang = this.i18n.language;
 
   readonly storeName = computed(() => this.config.store()?.name ?? '');
   readonly supportEmail = computed(() => this.config.store()?.supportEmail ?? null);

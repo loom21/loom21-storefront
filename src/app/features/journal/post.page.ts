@@ -48,19 +48,23 @@ export function shareLinks(url: string, title: string, image: string | null): { 
               <img [src]="p.cover.large" alt="" width="1600" height="900" fetchpriority="high" decoding="async" />
             </div>
           }
-          <div class="container section post__main">
+          <div class="container post__main" [class]="gallery() ? 'gpage' : 'section'">
             <div class="post__column">
               @if (gallery()) {
-                <p class="post__back">
-                  <a routerLink="/journal">{{ 'journal.title' | t }}</a>
-                </p>
+                <header class="title-block">
+                  <p class="eyebrow">
+                    <a routerLink="/journal">{{ 'journal.title' | t }}</a>
+                  </p>
+                  <h1>{{ p.title }}</h1>
+                  <time class="post__date" [attr.datetime]="p.publishedAt" data-testid="post-date">{{ date(p.publishedAt) }}</time>
+                </header>
               } @else {
                 <nav class="crumbs" aria-label="breadcrumb">
                   <a routerLink="/">{{ 'nav.home' | t }}</a> / <a routerLink="/journal">{{ 'journal.title' | t }}</a>
                 </nav>
+                <h1 class="post__title">{{ p.title }}</h1>
+                <time class="post__date" [attr.datetime]="p.publishedAt" data-testid="post-date">{{ date(p.publishedAt) }}</time>
               }
-              <h1 class="post__title">{{ p.title }}</h1>
-              <time class="post__date" [attr.datetime]="p.publishedAt" data-testid="post-date">{{ date(p.publishedAt) }}</time>
               @if (p.cover && !gallery()) {
                 <img class="post__image" [src]="p.cover.large" alt="" width="1200" height="675" fetchpriority="high" decoding="async" />
               }

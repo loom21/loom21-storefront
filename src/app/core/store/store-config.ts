@@ -47,6 +47,11 @@ export class StoreConfig {
   readonly gallery = computed(() => this.theme() === 'gallery');
   /** Gallery stores only (the collections in the header); empty for default stores. */
   readonly categories = signal<Category[]>([]);
+  /**
+   * Why GET /store failed, when it did: 'unavailable' when the API refused the store (storefront off, key revoked: a
+   * 4xx), 'failed' when it couldn't answer (no connection, a 5xx, rate limited), which a retry may fix.
+   */
+  readonly loadError = signal<'unavailable' | 'failed' | null>(null);
 
   async load(): Promise<void> {
     if (!this.tenantId) return; // the build reading the routes: no store

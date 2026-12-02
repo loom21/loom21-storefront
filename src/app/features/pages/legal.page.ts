@@ -31,11 +31,26 @@ const FORM_PAGES: Record<string, MessageType> = { contact: 'contact', commission
     @let s = state();
     @switch (s.kind) {
       @case ('ready') {
-        <article class="container section prose prose--page" [innerHTML]="body(s.page) | markdown" data-testid="page-body"></article>
-        @if (formFor(s.page.type); as kind) {
-          <section class="container mform-section">
-            <app-message-form [kind]="kind" [product]="product()" (removeProduct)="clearProduct()" />
-          </section>
+        @if (gallery()) {
+          @let h = heading(s.page);
+          <div class="container gpage gread">
+            <header class="title-block">
+              <h1 data-testid="page-title">{{ h.title }}</h1>
+            </header>
+            <article class="prose gprose" [innerHTML]="h.body | markdown: 'figures'" data-testid="page-body"></article>
+            @if (formFor(s.page.type); as kind) {
+              <section class="mform-section">
+                <app-message-form [kind]="kind" [product]="product()" (removeProduct)="clearProduct()" />
+              </section>
+            }
+          </div>
+        } @else {
+          <article class="container section prose prose--page" [innerHTML]="body(s.page) | markdown" data-testid="page-body"></article>
+          @if (formFor(s.page.type); as kind) {
+            <section class="container mform-section">
+              <app-message-form [kind]="kind" [product]="product()" (removeProduct)="clearProduct()" />
+            </section>
+          }
         }
       }
       @case ('missing') {
@@ -112,8 +127,31 @@ export class LegalPage {
     });
   }
 
+  readonly gallery = this.config.gallery;
+
   /** The page's own heading when its Markdown has none. */
   body(page: Page): string {
     return /^\s*#\s/.test(page.bodyMarkdown) ? page.bodyMarkdown : `# ${page.title}\n\n${page.bodyMarkdown}`;
   }
+
+  /** Gallery: the title block's title and the Markdown under it. */
+  heading(page: Page): PageHeading {
+    return pageHeading(page.title, page.bodyMarkdown);
+  }
+}
+
+export interface PageHeading {
+  title: string;
+  body: string;
+}
+
+/**
+ * A page's title and the rest of its Markdown, for the gallery's title block: the Markdown's leading `# heading` when
+ * it starts with one (taken out of the body, so it isn't there twice), otherwise the page's title.
+ */
+export function pageHeading(title: string, markdown: string): PageHeading {
+  const match = /^\s*#[ \t]+(.+?)[ \t#]*(?:\r?\n|$)/.exec(markdown);
+  const heading = match?.[1].trim();
+  if (!match || !heading) return { title, body: markdown };
+  return { title: heading, body: markdown.slice(match[0].length).replace(/^\s+/, '') };
 }

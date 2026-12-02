@@ -11,6 +11,7 @@
 //                            theme (the bee shop's; the artist's store is always "gallery"),
 //                            paymentSeconds (how long a payment lives, 600 when not set),
 //                            failPayments (that many POST …/payments answer 502 payment_provider_error),
+//                            failStore (GET /store answers 500, as when the API is down; storeDisabled is a refusal),
 //                            forms: { contact, commission } (both stores; both off when not set),
 //                            rateLimitMessages (POST /messages answers 429 rate_limited),
 //                            journal (the bee shop's two posts are published; the artist's journal always is),
@@ -652,7 +653,8 @@ const server = createServer(async (req, res) => {
   if (serverSecret && serverSecret !== SECRET && serverSecret !== HOST_SECRET) return problem(res, 401, 'invalid_server_secret');
 
   let m;
-  if (req.method === 'GET' && route === '/store') return send(res, 200, store());
+  if (req.method === 'GET' && route === '/store')
+    return state.config.failStore ? problem(res, 500, 'internal_error') : send(res, 200, store());
   if (req.method === 'GET' && route === '/categories') return send(res, 200, catalog().categories);
   if (req.method === 'GET' && route === '/pages')
     return send(
