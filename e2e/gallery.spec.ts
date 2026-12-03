@@ -165,6 +165,9 @@ test.describe('gallery theme', () => {
     for (const b of boxes.slice(1)) expect(b.left).toBeGreaterThan(boxes[0].right);
     expect(Math.round(boxes[1].top)).toBe(Math.round(boxes[2].top));
     expect(boxes[3].top).toBeGreaterThan(boxes[1].bottom);
+    // H2: the large tile is as tall as the two small rows, its photo covering the stretched box.
+    expect(Math.abs(boxes[0].bottom - Math.max(boxes[3].bottom, boxes[4].bottom))).toBeLessThanOrEqual(1);
+    await expect(tiles.first().locator('img')).toHaveCSS('object-fit', 'cover');
     // Mounted prints: each photo in a mat.
     await expect(now.locator('.gmat > .tile__photo')).toHaveCount(5);
 
@@ -188,6 +191,14 @@ test.describe('gallery theme', () => {
     await expect(promise.getByTestId('promise-original').getByRole('link')).toHaveAttribute('href', '/c/pressed-flowers');
     const columns = await promise.locator('.gpromise > li').evaluateAll(items => items.map(i => Math.round(i.getBoundingClientRect().top)));
     expect(new Set(columns).size).toBe(1);
+    // H6: 96px from the band to the footer, nothing more under the band.
+    const gap = () =>
+      page.evaluate(
+        () =>
+          document.querySelector('[data-testid="gallery-footer"]')!.getBoundingClientRect().top -
+          document.querySelector('.gpromise')!.getBoundingClientRect().bottom,
+      );
+    expect(Math.round(await gap())).toBe(96);
     // The browser repeats none of the server's calls (the About page and the first piece included).
     expect((await log(request)).filter(c => c.origin && c.method === 'GET')).toEqual([]);
 
@@ -198,6 +209,8 @@ test.describe('gallery theme', () => {
     expect(Math.round(phone[0].width)).toBe(Math.round(await wall.evaluate(e => e.getBoundingClientRect().width)));
     expect(phone[1].top).toBeGreaterThan(phone[0].bottom);
     expect(Math.round(phone[1].top)).toBe(Math.round(phone[2].top));
+    await expect(tiles.first().locator('img')).toHaveCSS('object-fit', 'contain');
+    expect(Math.round(await gap())).toBe(64);
     const stacked = await promise.locator('.gpromise > li').evaluateAll(items => items.map(i => Math.round(i.getBoundingClientRect().top)));
     expect(new Set(stacked).size).toBe(3);
   });
@@ -225,6 +238,10 @@ test.describe('gallery theme', () => {
       const sprig = heading.locator('svg.gsechead__sprig');
       await expect(sprig).toHaveAttribute('aria-hidden', 'true');
       await expect(sprig.locator('path[fill="currentColor"]')).toHaveCount(1);
+      // H3: 120×26 with a 1.6 stem.
+      const box = (await sprig.boundingBox())!;
+      expect([Math.round(box.width), Math.round(box.height)]).toEqual([120, 26]);
+      await expect(sprig.locator('path[fill="none"]')).toHaveAttribute('stroke-width', '1.6');
       await expect(heading).toHaveCSS('text-align', 'center');
       expect(await sprig.evaluate(e => getComputedStyle(e).color)).toBe(
         await page.evaluate(c => {
@@ -269,6 +286,11 @@ test.describe('gallery theme', () => {
     await expect(print).toHaveAttribute('aria-hidden', 'true');
     await expect(print).toHaveAttribute('src', '/images/gallery/cyanotype-botanicals.svg');
     await expect(print).toHaveCSS('opacity', '0.16');
+    // H1: masked to the two edges (opaque at the ends, clear in the middle).
+    await expect(print).toHaveCSS(
+      'mask-image',
+      /^linear-gradient\(to right, rgb\(0, 0, 0\) .*rgba\(0, 0, 0, 0\) .*rgba\(0, 0, 0, 0\) .*rgb\(0, 0, 0\) /,
+    );
     await expect(page.locator('.gfooter__cols')).toHaveCSS('padding-top', '88px');
 
     await page.setViewportSize({ width: 390, height: 844 });
@@ -501,6 +523,8 @@ test.describe('gallery theme', () => {
     const more = page.getByTestId('more');
     await expect(more.getByRole('heading', { level: 2 })).toHaveText('More from Pressed flowers');
     await expect(more.getByTestId('more-link')).toHaveAttribute('href', '/c/pressed-flowers');
+    // H5: one arrow, from the template (the text has none of its own).
+    await expect(more.getByTestId('more-link')).toHaveText('The whole collection →');
     expect(await more.locator('.tile__name').allTextContents()).toEqual([
       'Pulsatilla vulgaris',
       'Eschscholzia californica',
@@ -1115,6 +1139,24 @@ test.describe('product page: fold-outs, phone buy bar, paying with Bitcoin (docs
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('heading', { level: 2 })).toHaveText('How do I pay with Bitcoin?');
     await expect(dialog.locator('ol b')).toHaveText(['Open a Lightning wallet', 'Scan the QR code', 'Done']);
+    // H4: the numbers in 40px --accent-soft circles, 22px display numerals in --accent-ink.
+    const n = dialog.locator('.gbtc__n').first();
+    await expect(n).toHaveCSS('width', '40px');
+    await expect(n).toHaveCSS('height', '40px');
+    await expect(n).toHaveCSS('font-size', '22px');
+    await expect(n).toHaveCSS('font-family', /Cormorant Garamond/);
+    const [soft, ink, bg, color] = await n.evaluate(e => {
+      const resolve = (v: string) => {
+        const probe = document.createElement('i');
+        probe.style.color = getComputedStyle(document.documentElement).getPropertyValue(v);
+        document.body.append(probe);
+        const c = getComputedStyle(probe).color;
+        probe.remove();
+        return c;
+      };
+      return [resolve('--accent-soft'), resolve('--accent-ink'), getComputedStyle(e).backgroundColor, getComputedStyle(e).color];
+    });
+    expect([bg, color]).toEqual([soft, ink]);
     await expect(dialog).toContainText('straight to the wallet of Rosha, with no bank in between');
     await expect(dialog.getByTestId('btc-card')).toHaveText('No wallet? Pay by card.');
     await page.keyboard.press('Escape');

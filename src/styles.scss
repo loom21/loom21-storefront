@@ -1523,8 +1523,12 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
    * Footer (decision 13): an --accent band with four columns (brand, Shop, Studio, Contact over Information) and an
    * --accent-deep base line; two columns on phones. The logo is inverted and screen-blended onto the band.
    */
+  /* H6: the same space above the footer on every page, the promise band included (it adds none of its own under it). */
   .gfooter {
-    margin-top: clamp(48px, 8vw, 120px);
+    margin-top: 96px;
+    @media (max-width: 899.98px) {
+      margin-top: 64px;
+    }
     background: var(--accent);
     color: var(--accent-text);
     font-size: 15px;
@@ -1555,6 +1559,19 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     transform: translateX(-50%);
     opacity: 0.16;
     pointer-events: none;
+    /*
+     * H1: the print only at the screen's two edges, clear behind the columns in the middle. The print is centred and
+     * wider than a phone, so the stops are measured from its centre in vw, not in % of the print.
+     */
+    --edge-mask: linear-gradient(
+      to right,
+      #000 calc(50% - 30vw),
+      transparent calc(50% - 14vw),
+      transparent calc(50% + 14vw),
+      #000 calc(50% + 30vw)
+    );
+    -webkit-mask-image: var(--edge-mask);
+    mask-image: var(--edge-mask);
   }
   .gfooter__cols {
     position: relative;
@@ -1768,8 +1785,8 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
   }
   .gsechead__sprig {
     flex: none;
-    width: 96px;
-    height: 21px;
+    width: 120px;
+    height: 26px;
     margin-bottom: 8px;
     color: var(--accent-ink);
   }
@@ -1873,6 +1890,35 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
   .gwall > :not(:first-child) .tile__name {
     font-size: 21px;
   }
+  /*
+   * H2: on desktop, with the two small rows filled (4+ pieces), the large tile is as tall as both rows: the card, its mat
+   * and the photo box stretch, and the photo covers the box (it would otherwise end short of the small tiles' bottom).
+   */
+  @media (min-width: 900px) {
+    .gwall:has(> :nth-child(4)) > :first-child {
+      align-self: stretch;
+      display: flex;
+      flex-direction: column;
+      .tile {
+        flex: 1;
+      }
+      .gmat {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+      }
+      .tile__photo {
+        position: relative;
+        flex: 1;
+        aspect-ratio: auto;
+      }
+      .tile__photo img {
+        position: absolute;
+        inset: 0;
+        object-fit: cover;
+      }
+    }
+  }
   @media (max-width: 899.98px) {
     .gwall {
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1965,7 +2011,7 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
     gap: 32px;
-    margin: calc(var(--ggap) * 2.5) 0 var(--ggap);
+    margin: calc(var(--ggap) * 2.5) 0 0;
     padding: 40px 0;
     border-top: 1px solid var(--border);
     border-bottom: 1px solid var(--border);
@@ -2684,13 +2730,14 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     flex: none;
     align-items: center;
     justify-content: center;
-    width: 30px;
-    height: 30px;
-    border: 1px solid var(--accent-ink);
+    width: 40px;
+    height: 40px;
     border-radius: 50%;
+    background: var(--accent-soft);
     color: var(--accent-ink);
     @include display-font;
-    font-size: 18px;
+    font-size: 22px;
+    line-height: 1;
   }
   .gbtc__steps b {
     display: block;

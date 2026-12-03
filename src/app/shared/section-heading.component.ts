@@ -12,17 +12,18 @@ import { RouterLink } from '@angular/router';
   imports: [RouterLink],
   host: { class: 'gsechead' },
   template: `
-    <svg class="gsechead__sprig" viewBox="0 0 120 26" width="96" height="21" aria-hidden="true" focusable="false">
+    <!-- H3: 120×26, a 1.6 stem, the leaves 20% larger round where they meet the stem. -->
+    <svg class="gsechead__sprig" viewBox="0 0 120 26" width="120" height="26" aria-hidden="true" focusable="false">
       <path
         fill="none"
         stroke="currentColor"
-        stroke-width="1.3"
+        stroke-width="1.6"
         stroke-linecap="round"
-        d="M8 15 18.4 14.4 28.8 13.8 39.2 13.3 49.5 12.9 59.9 12.6 70.3 12.4 80.7 12.4 91.1 12.6 101.5 12.9 111.9 13.6"
+        d="M4 15 14.4 14.4 24.8 13.8 35.2 13.3 45.5 12.9 55.9 12.6 66.3 12.4 76.7 12.4 87.1 12.6 97.5 12.9 107.9 13.6"
       />
       <path
         fill="currentColor"
-        d="M28.8 13.8Q34.9 12.3 36.9 5.3 30 7.6 28.8 13.8ZM49.5 12.9Q51 18.6 57.6 19.8 55.4 13.4 49.5 12.9ZM70.3 12.4Q75.7 11.9 77.1 5.9 71 7 70.3 12.4ZM91.1 12.6Q91.4 17.6 97 18.2 96.2 12.7 91.1 12.6ZM111.9 13.6Q116.2 16.8 121.9 14.2 116.6 10.8 111.9 13.6Z"
+        d="M24.8 13.8Q32.12 12 34.52 3.6 26.24 6.36 24.8 13.8ZM45.5 12.9Q47.3 19.74 55.22 21.18 52.58 13.5 45.5 12.9ZM66.3 12.4Q72.78 11.8 74.46 4.6 67.14 5.92 66.3 12.4ZM87.1 12.6Q87.46 18.6 94.18 19.32 93.22 12.72 87.1 12.6ZM107.9 13.6Q113.06 17.44 119.9 14.32 113.54 10.24 107.9 13.6Z"
       />
     </svg>
     @if (eyebrow(); as text) {
