@@ -1,7 +1,8 @@
 import { APIRequestContext, Locator, Page, expect, test } from '@playwright/test';
 
-// The gallery theme: the artist's store of the mock API (key l21_pk_live_gallery) on port 4103. Its photos come from
-// the mock itself, so every request a page makes goes to the store or the API.
+// The gallery theme: the artist's store of the mock API (key l21_pk_live_gallery) on port 4103, in the rosha theme (it
+// extends gallery: THEME_OVERRIDE, playwright.config.ts), and on 4104 in the plain gallery theme (the "themes" tests at
+// the end). Its photos come from the mock itself, so every request a page makes goes to the store or the API.
 const MOCK = 'http://localhost:5179';
 const GALLERY = 'http://localhost:4103';
 const DEFAULT = 'http://localhost:4100';
@@ -37,7 +38,7 @@ test.beforeEach(async ({ request }) => {
 test.describe('gallery theme', () => {
   test('the server renders the theme, the hero, the tagline and the header with content pages', async ({ request }) => {
     const html = await (await request.get(`${GALLERY}/`)).text();
-    expect(html).toMatch(/<html[^>]* data-theme="gallery"/);
+    expect(html).toMatch(/<html[^>]* data-theme="rosha"/);
     expect(html).toContain('data-testid="gallery-header"');
     // The hero is the largest paint: the only image fetched with high priority, with its size given.
     const high = html.match(/<img[^>]*fetchpriority="high"[^>]*>/g) ?? [];
@@ -263,7 +264,7 @@ test.describe('gallery theme', () => {
   test('signature styling: paper grain, a sticky translucent header, the cyanotype footer, muted breadcrumbs', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(`${GALLERY}/p/pulsatilla-vulgaris`);
-    await expect(page.locator('body')).toHaveCSS('background-image', /\/images\/gallery\/paper-grain\.png/);
+    await expect(page.locator('body')).toHaveCSS('background-image', /\/themes\/gallery\/paper-grain\.png/);
     const header = page.getByTestId('gallery-header');
     await expect(header).toHaveCSS('position', 'sticky');
     // 92% of --bg (#f4f1ea); color-mix serialises as color(srgb …).
@@ -284,7 +285,7 @@ test.describe('gallery theme', () => {
     const print = page.getByTestId('gallery-footer').locator('img.gfooter__print');
     await expect(print).toHaveAttribute('alt', '');
     await expect(print).toHaveAttribute('aria-hidden', 'true');
-    await expect(print).toHaveAttribute('src', '/images/gallery/cyanotype-botanicals.svg');
+    await expect(print).toHaveAttribute('src', '/themes/rosha/cyanotype-botanicals.svg');
     await expect(print).toHaveCSS('opacity', '0.16');
     // H1: masked to the two edges (opaque at the ends, clear in the middle).
     // Desktop: the plan's stops, in % of the print.
@@ -1226,5 +1227,63 @@ test.describe('default theme', () => {
     // GET /categories only from the pages that list them, not for the header.
     const categoryCalls = (await log(request)).filter(c => c.path === '/categories' && !c.origin);
     expect(categoryCalls).toHaveLength(2); // home, category page
+  });
+});
+
+test.describe('themes (docs/THEMES_PLAN.md)', () => {
+  const PLAIN = 'http://localhost:4104';
+  const themeFiles = (urls: string[]) => urls.filter(u => /\/theme-[a-z-]+\.css/.test(u)).map(u => new URL(u).pathname);
+
+  test("the server links the store's theme stylesheet only, preloaded, versioned by its content", async ({ request }) => {
+    for (const [base, id] of [
+      [GALLERY, 'rosha'],
+      [PLAIN, 'gallery'],
+      [DEFAULT, 'default'],
+    ] as const) {
+      const html = await (await request.get(`${base}/`)).text();
+      expect(html, id).toMatch(new RegExp(`<html[^>]* data-theme="${id}"`));
+      // The <link>s (the l21-themes tag lists every theme's URL, for client-rendered pages).
+      const links = (html.match(/<link [^>]*>/g) ?? []).filter(l => /theme-[a-z-]+\.css/.test(l));
+      const href = String.raw`href="/theme-${id}\.css\?v=[0-9a-f]{8}"`;
+      expect(links[0], id).toMatch(new RegExp(String.raw`^<link rel="preload" as="style" ${href}>$`));
+      expect(links[1], id).toMatch(new RegExp(String.raw`^<link rel="stylesheet" ${href} data-theme-style`));
+      expect(
+        links.every(l => l.includes(`/theme-${id}.css?v=`)),
+        id,
+      ).toBe(true);
+    }
+  });
+
+  test('a default store loads its theme sheet, and no theme fonts or assets', async ({ page }) => {
+    const urls = [...(await requestsOf(page, `${DEFAULT}/`)), ...(await requestsOf(page, `${DEFAULT}/p/raw-honey`))];
+    expect([...new Set(themeFiles(urls))]).toEqual(['/theme-default.css']);
+    expect(urls.filter(u => u.includes('/fonts/') || u.includes('/themes/'))).toEqual([]);
+  });
+
+  test("the plain gallery theme: a thin rule over section titles, no footer art, none of rosha's files", async ({ page }) => {
+    const urls = await requestsOf(page, `${PLAIN}/`);
+    expect([...new Set(themeFiles(urls))]).toEqual(['/theme-gallery.css']);
+    expect(urls.some(u => u.includes('/themes/rosha/'))).toBe(false);
+    expect(urls.some(u => u.includes('/fonts/cormorant-garamond'))).toBe(true);
+    const heading = page.getByTestId('available-now').locator('.gsechead');
+    await expect(heading.locator('svg')).toHaveCount(0);
+    const rule = heading.locator('.gsechead__rule');
+    await expect(rule).toHaveCSS('height', '1px');
+    await expect(page.getByTestId('gallery-footer')).toBeVisible();
+    await expect(page.getByTestId('gallery-footer').locator('img.gfooter__print')).toHaveCount(0);
+    // The gallery's display face keeps the language's own forms; rosha turns "locl" off.
+    await expect(page.getByTestId('intro').locator('h1')).toHaveCSS('font-feature-settings', 'normal');
+    await page.goto(`${GALLERY}/`);
+    await expect(page.getByTestId('intro').locator('h1')).toHaveCSS('font-feature-settings', '"locl" 0');
+  });
+
+  test('a client-rendered page (the cart) links its theme in the browser before it shows', async ({ page }) => {
+    const html = await (await page.request.get(`${GALLERY}/cart`)).text();
+    expect(html).not.toContain('data-theme=');
+    expect(html).toContain('<script id="l21-themes" type="application/json">');
+    await page.goto(`${GALLERY}/cart`);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'rosha');
+    await expect(page.locator('link[data-theme-style]')).toHaveAttribute('href', /^\/theme-rosha\.css\?v=[0-9a-f]{8}$/);
+    await expect(page.locator('body')).toHaveCSS('background-image', /paper-grain\.png/);
   });
 });

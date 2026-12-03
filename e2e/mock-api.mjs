@@ -1,6 +1,8 @@
 // A fake Loom21 Storefront API (/storefront/v1) for local runs and the Playwright tests: a small bee shop, prices
 // before VAT, a checkout that is paid when the test says so; and an artist's store in the gallery theme (key
 // l21_pk_live_gallery) whose photos the mock serves itself (/img/…), so its pages load nothing from anywhere else.
+// The API says "gallery" for it; the e2e servers show it in the rosha theme (4103 and rosha.localhost, through
+// THEME_OVERRIDE) and in the plain gallery theme (4104, gallery.localhost), until the API returns rosha (THEMES_PLAN, T2).
 // Not the real thing: the real API's rules live in loom21.
 //   node e2e/mock-api.mjs            → http://localhost:5179/storefront/v1
 // Test controls (not part of the real API):
@@ -41,7 +43,10 @@ const HOSTS = {
   'bees.localhost': { storefrontId: 1, publishableKey: KEY, language: 'en', isEnabled: true },
   'pchelin.localhost': { storefrontId: 2, publishableKey: BG_KEY, language: 'bg', isEnabled: true },
   'closed.localhost': { storefrontId: 3, publishableKey: KEY, language: 'en', isEnabled: false },
+  // The artist's store twice: the store server's THEME_OVERRIDE=4:rosha makes rosha.localhost the rosha theme (as for
+  // Nadya's storefront until the API returns rosha); gallery.localhost stays the plain gallery theme.
   'rosha.localhost': { storefrontId: 4, publishableKey: GALLERY_KEY, language: 'en', isEnabled: true },
+  'gallery.localhost': { storefrontId: 5, publishableKey: GALLERY_KEY, language: 'en', isEnabled: true },
   // Looked up by one test only, so the store server hasn't cached it.
   'fresh.localhost': { storefrontId: 1, publishableKey: KEY, language: 'en', isEnabled: true },
 };

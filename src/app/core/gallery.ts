@@ -1,11 +1,4 @@
-import type { CustomField, PageSummary, PaymentMethodName, ProductSummary, Store } from './api/types';
-
-export type Theme = 'default' | 'gallery';
-
-/** The store's theme: only "gallery" changes the look; anything else, null or missing is the default. */
-export function themeOf(store: Pick<Store, 'theme'> | null | undefined): Theme {
-  return store?.theme === 'gallery' ? 'gallery' : 'default';
-}
+import type { CustomField, PageSummary, PaymentMethodName, ProductSummary } from './api/types';
 
 /** The tagline's lines (one per line break), at most 3, without empty ones. */
 export function taglineLines(tagline: string | null | undefined): string[] {

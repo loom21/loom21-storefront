@@ -18,7 +18,6 @@ import {
   priceLabel,
   returnable,
   taglineLines,
-  themeOf,
 } from './gallery';
 import { clampQuantity, formatCountdown, formatDate, formatPrice, priceDisplay, withVat } from './format';
 import { I18n } from './i18n/i18n.service';
@@ -198,12 +197,6 @@ describe('the API interceptor', () => {
 });
 
 describe('the gallery theme', () => {
-  it('only "gallery" switches it on', () => {
-    expect(themeOf({ theme: 'gallery' })).toBe('gallery');
-    for (const theme of ['default', 'Gallery', '', null]) expect(themeOf({ theme }), String(theme)).toBe('default');
-    expect(themeOf(null)).toBe('default');
-  });
-
   it('shows at most three tagline lines, without empty ones', () => {
     expect(taglineLines('Pressed flowers\r\n\n  Cyanotypes  \nGlass\nOne too many')).toEqual(['Pressed flowers', 'Cyanotypes', 'Glass']);
     expect(taglineLines(null)).toEqual([]);
@@ -263,6 +256,10 @@ describe('the gallery theme', () => {
 
   it("derives the colour roles from the merchant's accent on <html>, for gallery stores only", async () => {
     const html = document.documentElement;
+    // As on a server-rendered page: the theme's stylesheet is linked already, so load() doesn't wait for one.
+    const sheet = document.createElement('link');
+    sheet.setAttribute('data-theme-style', '');
+    document.head.appendChild(sheet);
     const load = async (theme: string) => {
       html.removeAttribute('style');
       TestBed.resetTestingModule();
@@ -289,6 +286,51 @@ describe('the gallery theme', () => {
     expect(html.getAttribute('style')).toBe('--accent: #7a1f2b;');
     html.removeAttribute('style');
     html.removeAttribute('data-theme');
+    sheet.remove();
+  });
+
+  it('sets the resolved theme on <html>: rosha through the override, the tiled grid only for the gallery family', async () => {
+    const html = document.documentElement;
+    const sheet = document.createElement('link');
+    sheet.setAttribute('data-theme-style', '');
+    document.head.appendChild(sheet);
+    const load = async (theme: string | null, themeOverride?: string) => {
+      html.removeAttribute('style');
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: TENANT, useValue: { ...tenant(), themeOverride } },
+          {
+            provide: StorefrontApi,
+            useValue: { store: () => of({ theme, accentColor: null }), pages: () => of([]), categories: () => of([]) },
+          },
+        ],
+      });
+      const config = TestBed.inject(StoreConfig);
+      await config.load();
+      return config;
+    };
+
+    const rosha = await load('gallery', 'rosha');
+    expect(html.getAttribute('data-theme')).toBe('rosha');
+    expect(rosha.gallery()).toBe(true);
+    expect(rosha.layout().footer).toBe('band');
+    expect(Object.keys(rosha.slots()).sort()).toEqual(['footer-art', 'section-divider']);
+    expect(html.style.getPropertyValue('--grid-desktop')).toBe('3');
+
+    const gallery = await load('gallery');
+    expect(html.getAttribute('data-theme')).toBe('gallery');
+    expect(gallery.slots()).toEqual({});
+
+    // The override only replaces gallery; an unknown theme is the default.
+    for (const theme of ['default', 'nope', null]) {
+      const config = await load(theme, 'rosha');
+      expect(html.getAttribute('data-theme'), String(theme)).toBe('default');
+      expect(config.gallery()).toBe(false);
+      expect(html.getAttribute('style')).toBeNull();
+    }
+    html.removeAttribute('data-theme');
+    sheet.remove();
   });
 
   it('splits pages into content (header) and legal (footer)', () => {

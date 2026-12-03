@@ -686,8 +686,10 @@ export class ProductPage {
     return !!p && !p.isService;
   });
 
-  /** G13: the buy bar's price, when the piece can go in the cart; null leaves the bar out. */
-  readonly barPrice = computed(() => (this.buyable() && this.config.canOrder() ? this.priceText() : null));
+  /** G13: the buy bar's price, when the theme has the bar (stickyBuyBar) and the piece can go in the cart; null leaves it out. */
+  readonly barPrice = computed(() =>
+    this.config.layout().stickyBuyBar && this.buyable() && this.config.canOrder() ? this.priceText() : null,
+  );
   /** G13: the main button has scrolled out of view above (under the sticky header). */
   readonly barShown = signal(false);
   private readonly addButton = viewChild<ElementRef<HTMLElement>>('addButton');

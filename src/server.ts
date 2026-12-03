@@ -1,12 +1,13 @@
 import { AngularNodeAppEngine, createNodeRequestHandler, isMainModule, writeResponseToNodeResponse } from '@angular/ssr/node';
 import express from 'express';
 import { join } from 'node:path';
-import type { ServerRequestContext } from './app/core/tenant/tenant';
+import type { ServerRequestContext, ThemeStyles } from './app/core/tenant/tenant';
 import { EnvError, StorefrontEnv, readEnv } from './server/env';
 import { HtmlCache, isCacheable } from './server/html-cache';
 import { RssBuilder } from './server/rss';
 import { SitemapBuilder, robotsTxt, storeUnavailableHtml } from './server/sitemap';
 import { withTenant } from './server/tenant-tag';
+import { readThemeStyles, withThemeStyles } from './server/theme-styles';
 import { ResolvedTenant, TenantResolver, createTenantResolver } from './server/tenant-resolver';
 
 const browserDistFolder = join(import.meta.dirname, '../browser');
@@ -15,6 +16,8 @@ export interface StoreServerDeps {
   env: StorefrontEnv;
   resolver?: TenantResolver;
   fetchFn?: typeof fetch;
+  /** The theme stylesheets' URLs by bundle name; read from the built browser files when not given (tests give them). */
+  themeStyles?: ThemeStyles;
 }
 
 /**
@@ -33,7 +36,12 @@ function allowedHosts(env: StorefrontEnv): string[] {
  * The store's Express app: /healthz, /robots.txt, /sitemap.xml and /journal/rss.xml per store, the built browser files, then every
  * other request rendered by Angular for its store, with the 30-second page cache for catalog pages.
  */
-export function createStoreServer({ env, resolver = createTenantResolver(env), fetchFn = fetch }: StoreServerDeps): express.Express {
+export function createStoreServer({
+  env,
+  resolver = createTenantResolver(env),
+  fetchFn = fetch,
+  themeStyles = readThemeStyles(browserDistFolder),
+}: StoreServerDeps): express.Express {
   const app = express();
   app.disable('x-powered-by');
   // Behind Caddy or another proxy: req.ip is the shopper's (X-Forwarded-For), which the API's per-IP limits count.
@@ -126,7 +134,7 @@ export function createStoreServer({ env, resolver = createTenantResolver(env), f
         return;
       }
 
-      const context: ServerRequestContext = { tenant, clientIp: req.ip ?? null, serverSecret: resolved.serverSecret };
+      const context: ServerRequestContext = { tenant, clientIp: req.ip ?? null, serverSecret: resolved.serverSecret, themeStyles };
       const response = await angularApp.handle(req, context);
       if (!response) return next();
 
@@ -136,8 +144,9 @@ export function createStoreServer({ env, resolver = createTenantResolver(env), f
         return;
       }
 
-      // Every page, server- or client-rendered, gets the store's public tenant (never a secret).
-      const body = withTenant(await response.text(), tenant);
+      // Every page, server- or client-rendered, gets the store's public tenant (never a secret) and the theme stylesheets'
+      // URLs (a client-rendered page links its theme in the browser).
+      const body = withThemeStyles(withTenant(await response.text(), tenant), themeStyles);
       const headers: [string, string][] = [];
       response.headers.forEach((value, name) => {
         if (name !== 'content-length') headers.push([name, value]);
@@ -191,6 +200,11 @@ if (isMainModule(import.meta.url) || process.env['pm_id']) {
   entry.listen(env.port, error => {
     if (error) throw error;
     console.log(`Loom21 storefront (${env.mode} mode) listening on http://localhost:${env.port}`);
+    if (env.themeOverrides.length)
+      console.warn(
+        `Loom21 storefront: THEME_OVERRIDE ${env.themeOverrides.map(o => `${o.storefrontId}:${o.theme}`).join(',')} is for local/dev ` +
+          'runs only, until the API returns the theme (docs/THEMES_PLAN.md, T2).',
+      );
   });
 }
 

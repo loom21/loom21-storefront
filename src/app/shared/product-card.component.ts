@@ -21,8 +21,8 @@ import { PriceComponent } from './price.component';
     @let p = product();
     @if (config.gallery()) {
       <a class="tile" [class.tile--feature]="feature()" [routerLink]="link()" data-testid="tile">
-        <div class="gmat">
-          <div class="tile__photo gmat__pic">
+        <div [class.gmat]="mat()">
+          <div class="tile__photo" [class.gmat__pic]="mat()">
             @if (p.image) {
               <img
                 [src]="feature() ? p.image.large : p.image.normal"
@@ -84,6 +84,8 @@ import { PriceComponent } from './price.component';
 })
 export class ProductCardComponent {
   readonly config = inject(StoreConfig);
+  /** The card switch: the tile's photo in a mounted mat (mat) or bare (plain). */
+  readonly mat = computed(() => this.config.layout().card === 'mat');
   readonly product = input.required<ProductSummary>();
   /** The first cards on a page load at once (they are the largest paint). */
   readonly eager = input(false);

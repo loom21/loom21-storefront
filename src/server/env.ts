@@ -25,6 +25,17 @@ export interface StorefrontEnv {
    */
   trustProxy: boolean | number;
   port: number;
+  /**
+   * THEME_OVERRIDE, local/dev only until the API returns the theme (docs/THEMES_PLAN.md, T1; remove after T2):
+   * `8:rosha` serves storefront 8 in the rosha theme where GET /store says "gallery". Hosted mode matches the storefront
+   * id from the host lookup; single mode serves one store and doesn't know its id, so its one entry applies.
+   */
+  themeOverrides: ThemeOverride[];
+}
+
+export interface ThemeOverride {
+  storefrontId: number;
+  theme: string;
 }
 
 function trustProxy(value: string | undefined): boolean | number {
@@ -35,6 +46,18 @@ function trustProxy(value: string | undefined): boolean | number {
 }
 
 export class EnvError extends Error {}
+
+function themeOverrides(value: string | undefined): ThemeOverride[] {
+  const entries = (value ?? '')
+    .split(',')
+    .map(e => e.trim())
+    .filter(Boolean);
+  return entries.map(entry => {
+    const match = /^(\d+):([a-z0-9-]+)$/.exec(entry);
+    if (!match) throw new EnvError(`THEME_OVERRIDE must be storefront id:theme (e.g. 8:rosha), got "${entry}".`);
+    return { storefrontId: Number(match[1]), theme: match[2] };
+  });
+}
 
 const trimSlash = (url: string) => url.replace(/\/+$/, '');
 
@@ -64,12 +87,15 @@ export function readEnv(env: Record<string, string | undefined> = process.env): 
     htmlCacheSeconds: Math.max(0, Number(env['HTML_CACHE_SECONDS'] ?? 30) || 0),
     trustProxy: trustProxy(env['TRUST_PROXY']),
     port: Number(env['PORT']) || 4000,
+    themeOverrides: themeOverrides(env['THEME_OVERRIDE']),
   };
 
   if (mode === 'single') {
     if (!result.publishableKey?.startsWith('l21_pk_'))
       throw new EnvError('LOOM21_PUBLISHABLE_KEY is required in single mode (l21_pk_live_…, Settings → Storefronts → Developer).');
     if (!result.publicBaseUrl) throw new EnvError('PUBLIC_BASE_URL is required in single mode, e.g. https://shop.example.com.');
+    if (result.themeOverrides.length > 1)
+      throw new EnvError('THEME_OVERRIDE takes one entry in single mode (the store server serves one store).');
     if (result.serverSecret && !result.serverSecret.startsWith('l21_ss_'))
       throw new EnvError('LOOM21_SERVER_SECRET must start with l21_ss_ (Settings → Storefronts → Developer → Server secret).');
   } else {

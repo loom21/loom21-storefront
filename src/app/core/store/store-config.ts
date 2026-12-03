@@ -1,11 +1,13 @@
-import { DOCUMENT, Injectable, computed, inject, signal } from '@angular/core';
+import { DOCUMENT, Injectable, PLATFORM_ID, Type, computed, inject, signal } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
 import { firstValueFrom } from 'rxjs';
 import { StorefrontApi } from '../api/storefront-api';
 import type { Category, PageSummary, Store } from '../api/types';
 import { formatPrice, priceDisplay, withVat } from '../format';
-import { Theme, themeOf } from '../gallery';
 import { I18n } from '../i18n/i18n.service';
-import { TENANT } from '../tenant/tenant';
+import { THEME_STYLES, TENANT } from '../tenant/tenant';
+import { resolveTheme, storeThemeId } from '../../../themes/registry';
+import type { LayoutSwitches, ResolvedTheme, SlotName } from '../../../themes/types';
 
 /**
  * The gallery theme's colour roles, derived from the merchant's accent (a #rrggbb colour) so that any accent works. The
@@ -24,10 +26,15 @@ export function galleryAccentRoles(accent: string): Record<string, string> {
   };
 }
 
+/** Waits this long at most for a client-rendered page's theme stylesheet before rendering anyway. */
+const STYLESHEET_WAIT_MS = 3000;
+
 /**
  * The store (GET /store) and its published pages (GET /pages), loaded once before the first render
- * (app.config.ts). Sets the accent colour as the --accent CSS variable and the theme as data-theme on <html>, on the
- * server too, so the first paint is right. A gallery store also loads its categories here, for its header.
+ * (app.config.ts). Resolves the store's theme (docs/THEMES_PLAN.md: src/themes/registry.ts) and loads its slot
+ * components, sets the accent colour as the --accent CSS variable and the theme as data-theme on <html>, and links the
+ * theme's stylesheet: on the server too, so the first paint is right. A gallery store also loads its categories here,
+ * for its header and footer.
  */
 @Injectable({ providedIn: 'root' })
 export class StoreConfig {
@@ -37,14 +44,25 @@ export class StoreConfig {
   /** The store's own address, for absolute URLs (canonical, JSON-LD). */
   readonly baseUrl = inject(TENANT).baseUrl;
   private readonly tenantId = inject(TENANT).id;
+  private readonly themeOverride = inject(TENANT).themeOverride ?? null;
+  private readonly themeStyles = inject(THEME_STYLES);
+  private readonly browser = isPlatformBrowser(inject(PLATFORM_ID));
 
   readonly store = signal<Store | null>(null);
   readonly pages = signal<PageSummary[]>([]);
   readonly display = computed(() => priceDisplay(this.store()?.bitcoin ?? { hidePrices: false, bitcoinOnly: false }));
   readonly canOrder = computed(() => !!this.store()?.checkoutAvailable);
-  readonly theme = signal<Theme>('default');
-  /** For the few templates that differ in the gallery theme; tokens in styles.scss do the rest. */
-  readonly gallery = computed(() => this.theme() === 'gallery');
+  /** The store's theme with what it inherits (resolveTheme). */
+  readonly theme = signal<ResolvedTheme>(resolveTheme(null));
+  /** The theme's layout switches, as the templates render them (header, hero, home sections, grid, card, footer…). */
+  readonly layout = computed<LayoutSwitches>(() => this.theme().layout);
+  /**
+   * The theme is gallery or extends it (rosha): pages use the gallery's markup (title blocks, tiles, the g* classes its
+   * stylesheet styles) where no layout switch decides.
+   */
+  readonly gallery = computed(() => this.theme().lineage.includes('gallery'));
+  /** The theme's slot components, loaded before the first render (SlotOutletComponent). */
+  readonly slots = signal<Partial<Record<SlotName, Type<unknown>>>>({});
   /** Gallery stores only (the collections in the header); empty for default stores. */
   readonly categories = signal<Category[]>([]);
   /**
@@ -59,20 +77,75 @@ export class StoreConfig {
       firstValueFrom(this.api.store()),
       firstValueFrom(this.api.pages()).catch(() => [] as PageSummary[]),
     ]);
-    const theme = themeOf(store);
-    if (theme === 'gallery') this.categories.set(await firstValueFrom(this.api.categories()).catch(() => [] as Category[]));
+    const theme = resolveTheme(storeThemeId(store.theme, this.themeOverride));
+    const gallery = theme.lineage.includes('gallery');
+    const [categories, slots] = await Promise.all([
+      gallery ? firstValueFrom(this.api.categories()).catch(() => [] as Category[]) : Promise.resolve([]),
+      this.loadSlots(theme),
+    ]);
+    if (gallery) this.categories.set(categories);
     this.store.set(store);
     this.pages.set(pages);
     this.theme.set(theme);
+    this.slots.set(slots);
     const html = this.document.documentElement;
-    html.setAttribute('data-theme', theme);
+    html.setAttribute('data-theme', theme.id);
     const accent = store.accentColor;
     if (accent && /^#[0-9a-f]{6}$/i.test(accent)) {
       html.style.setProperty('--accent', accent);
-      // The gallery theme reads them from here (styles.scss: its tokens are on body too, and the dark block picks the
-      // -dark ones), so they are not set as --accent-* directly.
-      if (theme === 'gallery') for (const [name, value] of Object.entries(galleryAccentRoles(accent))) html.style.setProperty(name, value);
+      // The gallery theme reads them from here (its tokens are on body too, and the dark block picks the -dark ones),
+      // so they are not set as --accent-* directly.
+      if (gallery) for (const [name, value] of Object.entries(galleryAccentRoles(accent))) html.style.setProperty(name, value);
     }
+    if (gallery) {
+      // The tiled grid's columns (the grid switch; .ggrid reads them).
+      const { desktop, tablet, phone } = theme.layout.grid;
+      html.style.setProperty('--grid-desktop', String(desktop));
+      html.style.setProperty('--grid-tablet', String(tablet));
+      html.style.setProperty('--grid-phone', String(phone));
+    }
+    await this.linkStylesheet(theme.stylesheet);
+  }
+
+  /** The theme's slot components (lazy chunks: a store loads only its own theme's). A slot that fails stays empty. */
+  private async loadSlots(theme: ResolvedTheme): Promise<Partial<Record<SlotName, Type<unknown>>>> {
+    const entries = await Promise.all(
+      Object.entries(theme.slots).map(async ([name, load]) => [name, await load().catch(() => null)] as const),
+    );
+    return Object.fromEntries(entries.filter(([, component]) => component)) as Partial<Record<SlotName, Type<unknown>>>;
+  }
+
+  /**
+   * Links the theme's stylesheet (theme-<id>.css, with its version from the server). On the server it goes into the
+   * page's <head> after styles.css, with a preload at the top of <head>; the build's critical CSS step then inlines the
+   * rules the page uses and loads the rest without blocking, as it does for styles.css. In the browser a server-rendered
+   * page has it already; a client-rendered one (cart, checkout) adds it and waits for it (at most 3 s), so the first
+   * render is styled.
+   */
+  private async linkStylesheet(bundle: string): Promise<void> {
+    const doc = this.document;
+    if (doc.head.querySelector('link[data-theme-style]')) return;
+    const href = this.themeStyles[bundle] ?? `/${bundle}.css`;
+    const link = doc.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = href;
+    link.setAttribute('data-theme-style', '');
+    if (!this.browser) {
+      const preload = doc.createElement('link');
+      preload.rel = 'preload';
+      preload.setAttribute('as', 'style');
+      preload.href = href;
+      doc.head.insertBefore(preload, doc.head.firstChild);
+      doc.head.appendChild(link);
+      return;
+    }
+    await new Promise<void>(resolve => {
+      const done = () => resolve();
+      link.addEventListener('load', done, { once: true });
+      link.addEventListener('error', done, { once: true });
+      setTimeout(done, STYLESHEET_WAIT_MS);
+      doc.head.appendChild(link);
+    });
   }
 
   /** A unit price as the buyer pays it (VAT included), in the shop's display. Sats are scaled with the VAT too. */

@@ -1,0 +1,2144 @@
+/*
+ * The gallery theme (docs/THEMES_PLAN.md, section 3): for artists. A paper ground, no cards, borders or shadows, large
+ * tiles (--tile-ratio) that never crop the work, a light display serif for names and statements, a plain sans for the
+ * rest. Fonts are self-hosted in /fonts (latin and cyrillic, OFL: see the licence files there); only theme-gallery.css
+ * and the themes extending it declare them, so default stores load no fonts at all.
+ *
+ * Everything is in mixins, so that a theme extending gallery (rosha) compiles the same rules under its own root:
+ * `@include gallery.fonts; @include gallery.rules(":root:where([data-theme='rosha'])");` then its own tokens and rules.
+ * The root is :root:where([data-theme=…]): <html> only, with the specificity [data-theme=…] always had, so the rules
+ * win and lose against the base stylesheet exactly as before.
+ */
+$latin:
+  U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191,
+  U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+$cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+
+@mixin face($family, $file, $weight, $style: normal) {
+  @font-face {
+    font-family: $family;
+    src: url('/fonts/#{$file}-latin-#{$weight}-#{$style}.woff2') format('woff2');
+    font-weight: $weight;
+    font-style: $style;
+    font-display: swap;
+    unicode-range: $latin;
+  }
+  @font-face {
+    font-family: $family;
+    src: url('/fonts/#{$file}-cyrillic-#{$weight}-#{$style}.woff2') format('woff2');
+    font-weight: $weight;
+    font-style: $style;
+    font-display: swap;
+    unicode-range: $cyrillic;
+  }
+}
+@mixin fonts {
+  @include face('Cormorant Garamond', 'cormorant-garamond', 300);
+  @include face('Cormorant Garamond', 'cormorant-garamond', 400);
+  @include face('Cormorant Garamond', 'cormorant-garamond', 400, italic);
+  @include face('Inter', 'inter', 400);
+  @include face('Inter', 'inter', 500);
+}
+
+/*
+ * Display type: every rule that uses --font-display goes through this mixin, with the theme's --display-features
+ * (normal here; rosha turns the Bulgarian "locl" forms off, as Nadya's design pass decided).
+ */
+@mixin display-font {
+  font-family: var(--font-display);
+  font-feature-settings: var(--display-features);
+}
+
+/* The type scale (design pass, section 2): D1-D5 in the display face, S1-S3 in the body face. Mixins, and classes below. */
+@mixin type-d1 {
+  @include display-font;
+  font-size: clamp(38px, 5vw, 64px);
+  font-weight: 300;
+  line-height: 1.1;
+}
+@mixin type-d2 {
+  @include display-font;
+  font-size: clamp(44px, 5vw, 68px);
+  font-weight: 300;
+  line-height: 1.05;
+}
+@mixin type-d3 {
+  @include display-font;
+  font-size: 44px;
+  line-height: 1.1;
+  @media (max-width: 600px) {
+    font-size: 32px;
+  }
+}
+@mixin type-d4 {
+  @include display-font;
+  font-size: 34px;
+  line-height: 1.2;
+}
+@mixin type-d5 {
+  @include display-font;
+  font-size: 26px;
+  line-height: 1.15;
+  @media (max-width: 600px) {
+    font-size: 19px;
+  }
+}
+@mixin type-s1 {
+  font-family: var(--font-body);
+  font-size: clamp(16px, 15px + 0.15vw, 17px);
+  line-height: 1.7;
+}
+@mixin type-s2 {
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.6;
+}
+@mixin type-s3 {
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+/* The hero caption under the photo instead of over it (a hero without a photo, and on phones). */
+@mixin gcap-static {
+  position: static;
+  max-width: none;
+  padding: 16px var(--pad);
+  border-bottom: 1px solid var(--border);
+}
+
+/* The theme's tokens and rules under $root (a selector for <html>, e.g. ":root:where([data-theme='gallery'])"). */
+@mixin rules($root) {
+  /*
+ * The tokens are set on <html> and again on body. The build inlines each page's critical CSS (beasties), and it keeps
+ * only rules that match an element inside <html>: without `body` here they would be missing from the inlined CSS,
+ * and the page would shift when the full stylesheet arrives. Because body declares --accent again, the merchant's
+ * colour comes from --store-accent (StoreConfig sets it on <html> next to --accent), with Prussian blue as the default.
+ *
+ * Colour roles instead of one accent. --accent: buttons, bands, the cart count. --accent-deep: button hover, the
+ * footer's base. --accent-soft: the status pill, chips, selection. --accent-ink: links, the current item, eyebrows,
+ * icons, the focus ring. --accent-text: text on --accent. The deep, soft and dark-mode values are derived from the
+ * merchant's accent with color-mix (StoreConfig, galleryAccentRoles); the fallbacks here are Prussian blue's.
+ */
+  #{$root},
+  #{$root} body {
+    --accent: var(--store-accent, #24456e);
+    --accent-deep: var(--store-accent-deep, #1b3554);
+    --accent-soft: var(--store-accent-soft, #dfe5ec);
+    --accent-ink: var(--accent);
+    --accent-text: #f4f1ea;
+    --bg: #f4f1ea;
+    --fg: #22211f;
+    /* 5.7:1 on --bg, 5.1:1 on --surface */
+    --muted: #625e56;
+    --surface: #eae5da;
+    --border: #d9d3c6;
+    --radius: 0;
+    --max: 1440px;
+    --pad: clamp(16px, 4vw, 80px);
+    --ggap: clamp(16px, 2.5vw, 40px);
+    /*
+   * The box of a tile and of the product page's photo, as width / height in one number (1, or calc(4 / 5) for portrait):
+   * aspect-ratio takes it, and the product photo's width is computed from it. Any frame fits inside uncropped.
+   */
+    --tile-ratio: 1;
+    --photo-max-height: min(80vh, 900px);
+    --font-display: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+    --font-body: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    /* Mounted prints (docs/SIGNATURE_PLAN.md, G4): the mat, its inner line round the photo, its shadow. */
+    --card-bg: #fbfaf6;
+    --card-line: rgba(34, 33, 31, 0.12);
+    --card-shadow: 0 1px 2px rgba(34, 33, 31, 0.06), 0 18px 30px -22px rgba(34, 33, 31, 0.45);
+    --card-shadow-hover: 0 1px 2px rgba(34, 33, 31, 0.06), 0 26px 40px -24px rgba(34, 33, 31, 0.55);
+    --header-shadow: rgba(34, 33, 31, 0.35);
+    /*
+   * The rest of the theme contract (docs/THEMES_PLAN.md, 2.1), with the values the rules below use today. Not every
+   * rule reads them yet; they adopt them as theme settings (T4) need them.
+   */
+    --radius-sm: 0;
+    --display-weight: 300;
+    --display-features: normal;
+    --gap-grid: var(--ggap);
+    --space-section: calc(var(--ggap) * 2);
+    --space-block: var(--ggap);
+    --card-pad: 7%;
+    --header-bg: color-mix(in srgb, var(--bg) 92%, transparent);
+    --header-fg: var(--fg);
+    --footer-bg: var(--accent);
+    --footer-fg: var(--accent-text);
+    --focus-ring: var(--accent-ink);
+    font-family: var(--font-body);
+    font-size: 16px;
+    line-height: 1.7;
+    letter-spacing: 0.02em;
+  }
+  /* G1: handmade paper, a 240 px tile (none in dark mode). */
+  #{$root} body {
+    background: var(--bg) url('/themes/gallery/paper-grain.png') repeat;
+    background-size: 240px;
+    color: var(--fg);
+  }
+  @media (prefers-color-scheme: dark) {
+    #{$root},
+    #{$root} body {
+      --accent-deep: var(--store-accent-deep-dark, #10243a);
+      --accent-soft: var(--store-accent-soft-dark, #22364d);
+      /* At least 5:1 on --bg and --surface for any accent (StoreConfig); 9.3:1 for the default blue */
+      --accent-ink: var(--store-accent-ink-dark, #b9c4d3);
+      --bg: #14202e;
+      --fg: #f4f1ea;
+      /* 6.7:1 on --bg, 5.9:1 on --surface */
+      --muted: #a9a59c;
+      --surface: #1c2b3c;
+      --border: #2c3d51;
+      --card-bg: #1c2b3c;
+      --card-line: rgba(244, 241, 234, 0.12);
+      --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 18px 30px -22px rgba(0, 0, 0, 0.7);
+      --card-shadow-hover: 0 1px 2px rgba(0, 0, 0, 0.2), 0 26px 40px -24px rgba(0, 0, 0, 0.8);
+      --header-shadow: color-mix(in srgb, var(--bg), black 55%);
+    }
+    #{$root} body {
+      background-image: none;
+    }
+  }
+
+  #{$root} {
+    .type-d1 {
+      @include type-d1;
+    }
+    .type-d2 {
+      @include type-d2;
+    }
+    .type-d3 {
+      @include type-d3;
+    }
+    .type-d4 {
+      @include type-d4;
+    }
+    .type-d5 {
+      @include type-d5;
+    }
+    .type-s1 {
+      @include type-s1;
+    }
+    .type-s2 {
+      @include type-s2;
+    }
+    .type-s3 {
+      @include type-s3;
+    }
+
+    /* Links in --accent-ink; tiles, cards, the collections bar and plain buttons keep the text colour. */
+    a {
+      color: var(--accent-ink);
+    }
+    a:where(.tile, .gcap, .gspot__tile, .jfeature, .jcard, .jitem__cover, .post__prev, .post__next, .toggle, .button, .collections *) {
+      color: var(--fg);
+    }
+
+    /* Focus: a 2px --accent-ink ring (on the footer band, in its text colour). */
+    :focus-visible {
+      outline: 2px solid var(--accent-ink);
+      outline-offset: 2px;
+    }
+
+    /* --accent's fill is too dark to see on the dark page, so --accent-ink there. */
+    input[type='checkbox'],
+    input[type='radio'] {
+      accent-color: var(--accent);
+      @media (prefers-color-scheme: dark) {
+        accent-color: var(--accent-ink);
+      }
+    }
+
+    /* Buttons: solid --accent, and .ghost (outlined in --accent-ink). Square, like the rest of the theme. */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      min-height: 48px;
+      padding: 12px 28px;
+      border: 1px solid var(--accent);
+      border-radius: 0;
+      background: var(--accent);
+      color: var(--accent-text);
+      font: 500 15px/1.3 var(--font-body);
+      letter-spacing: 0.04em;
+      text-align: center;
+      text-decoration: none;
+      cursor: pointer;
+      transition:
+        background-color 0.15s,
+        border-color 0.15s;
+    }
+    .btn:hover {
+      background: var(--accent-deep);
+      border-color: var(--accent-deep);
+    }
+    /*
+   * Dark mode (section 6, F4): --accent is too dark on the dark page (1.7:1 for the blue), so the primary button is
+   * --accent-ink with --bg text: StoreConfig keeps --accent-ink at 5:1 or more on --bg for any accent (9.3:1 for the
+   * blue), which is both the text's contrast (4.5:1 needed) and the button's against the page (3:1 needed).
+   */
+    @media (prefers-color-scheme: dark) {
+      .btn:not(.ghost),
+      .button--primary {
+        border-color: var(--accent-ink);
+        background: var(--accent-ink);
+        color: var(--bg);
+      }
+      .btn:not(.ghost):hover,
+      .button--primary:hover {
+        border-color: var(--fg);
+        background: var(--fg);
+        filter: none;
+      }
+    }
+    .btn.ghost {
+      background: transparent;
+      border-color: var(--accent-ink);
+      color: var(--accent-ink);
+    }
+    .btn.ghost:hover {
+      background: var(--accent-soft);
+    }
+    .btn:disabled,
+    .btn[aria-disabled='true'] {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    /* The eyebrow (S3 in --accent-ink) over a page title, and the title block every page type starts with. */
+    .eyebrow {
+      @include type-s3;
+      display: block;
+      margin: 0 0 12px;
+      color: var(--accent-ink);
+    }
+    .title-block {
+      padding-top: clamp(32px, 5vw, 72px);
+      padding-bottom: clamp(24px, 3vw, 40px);
+    }
+    .title-block h1 {
+      @include type-d1;
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
+    .title-block p:not(.eyebrow) {
+      margin: 16px 0 0;
+      max-width: 60ch;
+      color: var(--muted);
+    }
+  }
+
+  #{$root} {
+    .container {
+      padding-left: var(--pad);
+      padding-right: var(--pad);
+    }
+    h1,
+    h2,
+    .display {
+      @include display-font;
+      font-weight: 300;
+      letter-spacing: 0;
+      line-height: 1.1;
+    }
+    .display {
+      font-size: clamp(40px, 6vw, 80px);
+      margin: 0 0 var(--ggap);
+    }
+    .display--center {
+      text-align: center;
+    }
+    .button {
+      border-radius: 0;
+      letter-spacing: 0.08em;
+    }
+    .button--primary {
+      color: var(--accent-text);
+    }
+    .stepper,
+    .search input,
+    .notice,
+    fieldset,
+    .field input,
+    .field textarea,
+    .field select,
+    .sort select,
+    .checkout__summary,
+    .pay__box {
+      border-radius: 0;
+    }
+    .prose img {
+      border-radius: 0;
+    }
+
+    /*
+   * Header (design pass, decisions 1-3): the logo left, one nav row centred, search, cart and (below 900px) the menu
+   * right. The account logo is black on white: multiply drops the white on paper; in dark mode it is inverted and
+   * screen-blended, so no white box either way. G2: it stays at the top, 92% paper with a light blur over the page, a
+   * hairline and a soft shadow under it. Anchors scroll clear of it (scroll-padding).
+   */
+    & {
+      scroll-padding-top: 88px;
+    }
+    .gheader {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: color-mix(in srgb, var(--bg) 92%, transparent);
+      backdrop-filter: saturate(1.2) blur(6px);
+      box-shadow:
+        0 1px 0 var(--border),
+        0 6px 18px -14px var(--header-shadow);
+    }
+    .gheader a {
+      color: var(--fg);
+      text-decoration: none;
+    }
+    .gheader__bar {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 24px;
+      min-height: 80px;
+    }
+    .gheader__brand {
+      justify-self: start;
+      display: inline-flex;
+      align-items: center;
+    }
+    /* Sized by height so a wide wordmark keeps its width; max-width replaces the global 100%, which collapses it here. */
+    .gheader__brand img {
+      display: block;
+      height: 40px;
+      width: auto;
+      max-width: 200px;
+      object-fit: contain;
+      mix-blend-mode: multiply;
+      @media (prefers-color-scheme: dark) {
+        filter: invert(1);
+        mix-blend-mode: screen;
+      }
+    }
+    .gheader__name {
+      @include display-font;
+      font-weight: 400;
+      font-size: 28px;
+      line-height: 1.1;
+    }
+    .gheader__nav ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 4px 32px;
+    }
+    /* S2; a fixed line height, so the row keeps its height when the web font replaces the fallback (no layout shift). */
+    .gheader__nav a {
+      display: block;
+      padding: 8px 0;
+      font-size: 15px;
+      line-height: 24px;
+      white-space: nowrap;
+    }
+    .gheader__nav a:hover {
+      color: var(--accent-ink);
+    }
+    .gheader__nav a.is-current {
+      color: var(--accent-ink);
+      font-weight: 500;
+    }
+    .gheader__tools {
+      justify-self: end;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .gheader__icon {
+      position: relative;
+      display: inline-grid;
+      place-items: center;
+      width: 44px;
+      height: 44px;
+      color: var(--fg);
+      cursor: pointer;
+    }
+    .gheader__icon:hover {
+      color: var(--accent-ink);
+    }
+    .gheader__count {
+      position: absolute;
+      top: 2px;
+      right: 0;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: var(--accent-text);
+      font-size: 0.7rem;
+      line-height: 18px;
+      text-align: center;
+    }
+
+    /* The phone menu: a <details> disclosure; its panel spans the header's width under the hairline. */
+    .gheader__menu {
+      display: none;
+    }
+    .gheader__menu > summary {
+      list-style: none;
+    }
+    .gheader__menu > summary::-webkit-details-marker {
+      display: none;
+    }
+    .gheader__close,
+    .gheader__menu[open] .gheader__open {
+      display: none;
+    }
+    .gheader__menu[open] .gheader__close {
+      display: inline;
+    }
+    .gheader__panel {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      max-height: calc(100vh - 80px);
+      overflow-y: auto;
+      padding: 8px 0 24px;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+    }
+    .gheader__panel ul {
+      list-style: none;
+      margin: 0;
+      padding-top: 0;
+      padding-bottom: 0;
+    }
+    .gheader__panel .container ul {
+      padding: 0;
+    }
+    .gheader__panel a {
+      display: block;
+      padding: 10px 0;
+      font-size: 17px;
+      line-height: 24px;
+    }
+    .gheader__panel-title {
+      @include type-s3;
+      margin: 16px 0 4px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      color: var(--accent-ink);
+    }
+    @media (max-width: 899.98px) {
+      .gheader__bar {
+        grid-template-columns: 1fr auto;
+        min-height: 64px;
+        gap: 12px;
+      }
+      .gheader__nav {
+        display: none;
+      }
+      .gheader__menu {
+        display: block;
+      }
+      .gheader__brand img {
+        height: 32px;
+      }
+      .gheader__name {
+        font-size: 24px;
+      }
+    }
+
+    /*
+   * Footer (decision 13): an --accent band with four columns (brand, Shop, Studio, Contact over Information) and an
+   * --accent-deep base line; two columns on phones. The logo is inverted and screen-blended onto the band.
+   */
+    /* H6: the same space above the footer on every page, the promise band included (it adds none of its own under it). */
+    .gfooter {
+      margin-top: 96px;
+      @media (max-width: 899.98px) {
+        margin-top: 64px;
+      }
+      background: var(--accent);
+      color: var(--accent-text);
+      font-size: 15px;
+    }
+    .gfooter a {
+      color: var(--accent-text);
+      text-decoration: none;
+    }
+    .gfooter a:hover {
+      text-decoration: underline;
+      text-underline-offset: 4px;
+    }
+    .gfooter :focus-visible {
+      outline-color: var(--accent-text);
+    }
+    /* The band holds the footer-art slot (rosha's cyanotype print), behind the columns. */
+    .gfooter__band {
+      position: relative;
+      overflow: hidden;
+    }
+    .gfooter__cols {
+      position: relative;
+      display: grid;
+      grid-template-columns: 1.4fr 1fr 1fr 1fr;
+      gap: 40px clamp(24px, 4vw, 64px);
+      padding-top: 88px;
+      padding-bottom: clamp(40px, 6vw, 72px);
+    }
+    .gfooter ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 8px;
+    }
+    .gfooter__brand p {
+      margin: 12px 0 0;
+      max-width: 32ch;
+      color: color-mix(in oklab, var(--accent-text) 82%, var(--accent));
+    }
+    .gfooter__brand p + p {
+      margin-top: 0;
+    }
+    .gfooter__home {
+      display: inline-block;
+    }
+    .gfooter__home img {
+      display: block;
+      height: 44px;
+      width: auto;
+      max-width: 200px;
+      object-fit: contain;
+      filter: invert(1);
+      mix-blend-mode: screen;
+    }
+    .gfooter__name {
+      @include display-font;
+      font-size: 30px;
+      line-height: 1.1;
+    }
+    .gfooter__title {
+      @include type-s3;
+      margin: 0 0 16px;
+      color: color-mix(in oklab, var(--accent-text) 82%, var(--accent));
+    }
+    .gfooter__stack {
+      display: grid;
+      align-content: start;
+      gap: 32px;
+    }
+    .gfooter__base {
+      background: var(--accent-deep);
+      font-size: 13px;
+    }
+    .gfooter__base-inner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px 24px;
+      padding-top: 16px;
+      padding-bottom: 16px;
+    }
+    .gfooter__text {
+      white-space: pre-line;
+    }
+    @media (max-width: 899.98px) {
+      .gfooter__cols {
+        grid-template-columns: 1fr 1fr;
+        padding-top: 56px;
+      }
+      .gfooter__brand {
+        grid-column: 1 / -1;
+      }
+    }
+
+    /*
+   * Home (design pass D3): hero, intro, collections bar, "Available now", the About block, the payment and delivery
+   * strip.
+   */
+    .ghero img {
+      display: block;
+      width: 100%;
+      /* At most 58% of the screen's height, so the intro starts above the fold on a laptop (section 6, F6). */
+      height: clamp(300px, 46vw, min(560px, 58vh));
+      object-fit: cover;
+    }
+    /*
+   * The hero link (docs/SPOTLIGHT_PLAN.md): a paper caption on the photo's lower left; on a phone, and with no photo,
+   * under it at full width. The photo stays the largest paint.
+   */
+    .ghero {
+      position: relative;
+    }
+    .gcap {
+      position: absolute;
+      left: var(--pad);
+      bottom: 32px;
+      display: block;
+      max-width: 420px;
+      padding: 20px 28px;
+      background: color-mix(in srgb, var(--bg) 94%, transparent);
+      text-decoration: none;
+    }
+    .gcap .eyebrow {
+      margin: 0;
+    }
+    .gcap__text {
+      @include type-d5;
+      display: block;
+      margin-top: 6px;
+      line-height: 1.2;
+    }
+    .gcap:hover .gcap__text {
+      text-decoration: underline;
+      text-decoration-thickness: 1px;
+      text-underline-offset: 4px;
+    }
+    .ghero--bare .gcap {
+      @include gcap-static;
+    }
+    @media (max-width: 899.98px) {
+      .gcap {
+        @include gcap-static;
+      }
+    }
+
+    /*
+   * Spotlights: up to 3 tiles after the collections bar, a third of the row each (1 or 2 centred at the same width);
+   * below 900px a row that scrolls sideways, one tile and a bit of the next in view, without a scrollbar.
+   */
+    .gspot {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: calc((100% - 48px) / 3);
+      justify-content: center;
+      gap: 24px;
+      list-style: none;
+      margin-top: calc(var(--ggap) * 1.5);
+      margin-bottom: calc(var(--ggap) * 2);
+    }
+    .gspot__tile {
+      display: block;
+      text-decoration: none;
+    }
+    /* In a mat (G4); the photo itself is cropped to 4:3. */
+    .gspot__photo {
+      aspect-ratio: 4 / 3;
+      background: var(--surface);
+    }
+    .gspot__photo img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .gspot__eyebrow {
+      margin: 20px 0 0;
+    }
+    .gspot__title {
+      @include type-d5;
+      display: block;
+      margin-top: 10px;
+    }
+    .gspot__tile:hover .gspot__title {
+      text-decoration: underline;
+      text-decoration-thickness: 1px;
+      text-underline-offset: 4px;
+    }
+    @media (max-width: 899.98px) {
+      .gspot {
+        display: flex;
+        /* Not centred: a centred row that overflows would push its first tile out of reach on the left. */
+        justify-content: flex-start;
+        gap: 14px;
+        overflow-x: auto;
+        scroll-snap-type: x mandatory;
+        scroll-padding-inline: var(--pad);
+        scrollbar-width: none;
+        /* Room for a tile's focus ring and its mat's shadow, which the scroller would clip. */
+        padding-top: 4px;
+        padding-bottom: 24px;
+      }
+      .gspot::-webkit-scrollbar {
+        display: none;
+      }
+      .gspot > li {
+        flex: 0 0 78%;
+        scroll-snap-align: start;
+      }
+    }
+    /*
+   * G3: a section's title centred under the section-divider slot (a thin rule in --accent-ink; rosha: the sprig), an
+   * optional eyebrow above it and an optional link under it (SectionHeadingComponent).
+   */
+    .gsechead {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      text-align: center;
+    }
+    /* The same 34 px as rosha's sprig and its margin, so a heading sits in the same place in either theme. */
+    .gsechead__rule {
+      flex: none;
+      width: 48px;
+      height: 1px;
+      margin: 12px 0 21px;
+      background: var(--accent-ink);
+    }
+    .gsechead .eyebrow {
+      margin: 0;
+    }
+    .gsechead__title {
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
+    h2.gsechead__title {
+      @include type-d3;
+    }
+    h1.gsechead__title {
+      @include type-d1;
+      max-width: 20ch;
+    }
+    .gsechead__link {
+      @include type-s2;
+      display: inline-block;
+      padding: 6px 0;
+      letter-spacing: 0.04em;
+      text-decoration: none;
+    }
+    .gsechead__link:hover {
+      text-decoration: underline;
+    }
+    :is(.ghome__section, .gsection) > .gsechead {
+      margin-bottom: var(--ggap);
+    }
+
+    /*
+   * G4: mounted prints. The photo's box (a tile's, a spotlight's, the About photo's, the product photo's) sits in a light
+   * mat with a 1 px line round it and a soft shadow; a linked one lifts 3 px on hover.
+   */
+    .gmat {
+      display: block;
+      padding: 7%;
+      background: var(--card-bg);
+      box-shadow: var(--card-shadow);
+      transition:
+        transform 0.35s ease,
+        box-shadow 0.35s ease;
+    }
+    .gmat__pic {
+      display: block;
+      overflow: hidden;
+      outline: 1px solid var(--card-line);
+      outline-offset: 0;
+    }
+    a:hover > .gmat {
+      transform: translateY(-3px);
+      box-shadow: var(--card-shadow-hover);
+    }
+    @media (max-width: 899.98px) {
+      .gmat {
+        padding: 6%;
+      }
+    }
+
+    .gintro {
+      padding-top: clamp(32px, 6vw, 80px);
+      padding-bottom: clamp(16px, 3vw, 40px);
+    }
+    .gintro__text {
+      @include type-s1;
+      margin: 10px auto 0;
+      max-width: 52ch;
+      color: var(--muted);
+    }
+    .ghome__section {
+      margin-top: calc(var(--ggap) * 1.5);
+      margin-bottom: calc(var(--ggap) * 2);
+    }
+    .gabout__links a:hover,
+    .gpromise a:hover {
+      text-decoration: underline;
+    }
+
+    /*
+   * G5: "Available now" as a wall. Four columns, the newest piece large (2×2, its title D4, the price · size), four
+   * beside it; below 900px the large one across the width, then two columns.
+   */
+    .gwall {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 44px 32px;
+      align-items: start;
+    }
+    .gwall > :first-child {
+      grid-column: span 2;
+      grid-row: span 2;
+    }
+    .tile--feature .tile__name {
+      @include type-d4;
+      margin-top: 12px;
+    }
+    .tile--feature :is(.tile__price, .tile__label) {
+      font-size: 16px;
+    }
+    .gwall > :not(:first-child) .tile__name {
+      font-size: 21px;
+    }
+    /*
+   * H2: on desktop, with the two small rows filled (4+ pieces), the large tile is as tall as both rows: the card, its mat
+   * and the photo box stretch, and the photo covers the box (it would otherwise end short of the small tiles' bottom).
+   */
+    @media (min-width: 900px) {
+      .gwall:has(> :nth-child(4)) > :first-child {
+        align-self: stretch;
+        display: flex;
+        flex-direction: column;
+        .tile {
+          flex: 1;
+        }
+        .gmat {
+          display: flex;
+          flex: 1;
+          flex-direction: column;
+        }
+        .tile__photo {
+          position: relative;
+          flex: 1;
+          aspect-ratio: auto;
+        }
+        .tile__photo img {
+          position: absolute;
+          inset: 0;
+          object-fit: cover;
+        }
+      }
+    }
+    @media (max-width: 899.98px) {
+      .gwall {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 28px 14px;
+      }
+      .gwall > :first-child {
+        grid-row: auto;
+      }
+      .tile--feature .tile__name {
+        font-size: 26px;
+      }
+      .gwall > :not(:first-child) .tile__name {
+        font-size: 18px;
+      }
+    }
+
+    /* G6: About in 5:6 columns, the photo 4:5 in a mat, the account's logo under the text as a signature. */
+    .gabout {
+      display: grid;
+      grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+      gap: calc(var(--ggap) * 1.8);
+      align-items: center;
+    }
+    .gabout--text {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .gabout--text .gabout__text {
+      max-width: 68ch;
+    }
+    .gabout__photo {
+      aspect-ratio: 4 / 5;
+      background: var(--surface);
+    }
+    .gabout__photo img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .gabout__sig {
+      display: block;
+      height: 54px;
+      width: auto;
+      max-width: 240px;
+      margin: 22px 0 4px;
+      object-fit: contain;
+      mix-blend-mode: multiply;
+      @media (prefers-color-scheme: dark) {
+        filter: invert(1);
+        mix-blend-mode: screen;
+      }
+    }
+    .gabout__title {
+      @include type-d3;
+      margin: 0 0 20px;
+    }
+    .gabout__body {
+      @include type-s1;
+    }
+    .gabout__body p {
+      margin: 0;
+    }
+    .gabout__links {
+      list-style: none;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 28px;
+      margin: 28px 0 0;
+      padding: 0;
+      @include type-s2;
+    }
+    .gabout__links a {
+      display: inline-block;
+      padding: 6px 0;
+      text-decoration: none;
+    }
+    @media (max-width: 899.98px) {
+      .gabout {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 28px;
+      }
+      .gabout > .gmat {
+        max-width: 520px;
+      }
+    }
+
+    /* G7: the promise band, a column each (payment, delivery, one of a kind) between hairlines; one column on phones. */
+    .gpromise {
+      list-style: none;
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+      gap: 32px;
+      margin: calc(var(--ggap) * 2.5) 0 0;
+      padding: 40px 0;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+    }
+    .gpromise li {
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+    }
+    .gpromise svg {
+      flex: none;
+      width: 26px;
+      height: 26px;
+      margin-top: 2px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.6;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      color: var(--accent-ink);
+    }
+    .gpromise__title {
+      @include display-font;
+      margin: 0 0 4px;
+      font-size: 21px;
+      font-weight: 400;
+      line-height: 1.2;
+    }
+    .gpromise p {
+      margin: 0;
+      font-size: 15px;
+      line-height: 1.55;
+    }
+    .gpromise a {
+      font-size: 14px;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    @media (max-width: 899.98px) {
+      .gpromise {
+        grid-auto-flow: row;
+        gap: 20px;
+      }
+    }
+    .more--center {
+      text-align: center;
+      margin: 0 auto var(--ggap);
+      letter-spacing: 0.08em;
+    }
+
+    /* Collections bar */
+    .collections ul {
+      list-style: none;
+      margin: 0 0 var(--ggap);
+      padding: 0;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      row-gap: 8px;
+      letter-spacing: 0.08em;
+    }
+    .collections li + li {
+      border-left: 1px solid var(--border);
+    }
+    .collections a {
+      display: inline-block;
+      padding: 4px 20px;
+      text-decoration: none;
+    }
+    .collections a:hover {
+      text-decoration: underline;
+    }
+    .collections a.is-current {
+      color: var(--accent-ink);
+      font-weight: 600;
+    }
+
+    /*
+   * Grid and tiles: 3 columns, 2 below 900px (decision 11), boxes of --tile-ratio, the photo never cropped. The column
+   * counts are the theme's grid switch (StoreConfig sets --grid-desktop, --grid-tablet and --grid-phone on <html>).
+   */
+    .ggrid {
+      display: grid;
+      grid-template-columns: repeat(var(--grid-tablet, 2), minmax(0, 1fr));
+      gap: 28px 14px;
+    }
+    @media (max-width: 599.98px) {
+      .ggrid {
+        grid-template-columns: repeat(var(--grid-phone, 2), minmax(0, 1fr));
+      }
+    }
+    @media (min-width: 900px) {
+      .ggrid {
+        grid-template-columns: repeat(var(--grid-desktop, 3), minmax(0, 1fr));
+        gap: 48px 40px;
+      }
+    }
+    .tile {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      text-decoration: none;
+    }
+    .tile__photo {
+      aspect-ratio: var(--tile-ratio);
+      background: var(--surface);
+    }
+    .tile__photo img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+    .tile__name {
+      margin-top: 12px;
+      @include type-d5;
+    }
+    .tile:hover .tile__name {
+      text-decoration: underline;
+      text-decoration-thickness: 1px;
+    }
+    /* Under the title: the price (S2), or a muted label: "Price on request", "Out of stock", "Sold" in italics. */
+    .tile__price,
+    .tile__label {
+      @include type-s2;
+    }
+    .tile__label {
+      color: var(--muted);
+    }
+    .tile__label--sold {
+      font-style: italic;
+    }
+    .gsection {
+      margin-top: calc(var(--ggap) * 2);
+    }
+    .gsection__title {
+      font-size: clamp(28px, 3vw, 40px);
+      text-align: center;
+      margin: 0 0 var(--ggap);
+    }
+
+    /* Collection and search: the toolbar row (count · Available only · sort) between hairlines */
+    .list-bar {
+      @include type-s2;
+      gap: 8px 24px;
+      padding: 10px 0;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      margin-bottom: clamp(24px, 3vw, 40px);
+    }
+    .list-bar .sort select {
+      background: var(--bg);
+      font: inherit;
+    }
+
+    /* The Available-only toggle: a link (so it works without JS and lands in the URL) drawn as a checkbox */
+    .toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 44px;
+      margin-right: auto;
+      text-decoration: none;
+    }
+    .toggle__box {
+      position: relative;
+      flex: none;
+      width: 18px;
+      height: 18px;
+      border: 1px solid var(--muted);
+      background: var(--bg);
+    }
+    .toggle.is-on .toggle__box {
+      border-color: var(--accent);
+      background: var(--accent);
+      @media (prefers-color-scheme: dark) {
+        border-color: var(--accent-ink);
+        background: var(--accent-ink);
+      }
+    }
+    .toggle.is-on .toggle__box::after {
+      content: '';
+      position: absolute;
+      left: 5px;
+      top: 1px;
+      width: 5px;
+      height: 10px;
+      border: solid var(--accent-text);
+      border-width: 0 2px 2px 0;
+      transform: rotate(45deg);
+      @media (prefers-color-scheme: dark) {
+        border-color: var(--bg);
+      }
+    }
+
+    /* A page that starts with a title block (which has its own top space) */
+    .gpage {
+      padding-bottom: clamp(48px, 6vw, 96px);
+    }
+
+    /* A title block over a grid: centred */
+    .title-block--center {
+      text-align: center;
+    }
+    .title-block--center p:not(.eyebrow) {
+      margin-inline: auto;
+    }
+
+    /*
+   * Product (decision 10, artboard "A · Хартия: творба"): breadcrumbs, then the photos in 7/12 and the text in 5/12
+   * from 900 px; below that the photo first and the text under it.
+   */
+    .gcrumbs {
+      font-size: 14px;
+      margin: 0;
+      padding: 20px 0;
+    }
+    /* G9: the trail in --muted, underlined only on hover. */
+    .gcrumbs a {
+      color: var(--muted);
+      text-decoration: none;
+    }
+    .gcrumbs a:hover {
+      color: var(--fg);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .gproduct {
+      padding-bottom: clamp(48px, 6vw, 96px);
+    }
+    .gproduct__layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 28px;
+    }
+    @media (min-width: 900px) {
+      .gproduct__layout {
+        grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+        gap: 64px;
+        align-items: start;
+      }
+      /* G11: the text stays beside the photos while they scroll, under the sticky header. */
+      .gbuy {
+        position: sticky;
+        top: 104px;
+      }
+    }
+    /*
+   * The photo's box: --tile-ratio, as large as the column (less its mat) and the height cap allow, centred in its
+   * column. The width is computed from the column (container units) rather than auto, which would wait for the photo's
+   * own size (an empty box until it loads); the mat (G4) wraps it at that width. Inside it, one slide per photo in a
+   * horizontal scroll-snap track: a swipe on touch, the arrows and thumbnails scroll it.
+   */
+    .gphoto {
+      container-type: inline-size;
+      --mat-pad: clamp(12px, 3vw, 36px);
+      --stage-width: min(100cqw - 2 * var(--mat-pad), var(--photo-max-height) * var(--tile-ratio));
+    }
+    .gphoto__mat {
+      width: fit-content;
+      margin-inline: auto;
+      padding: var(--mat-pad);
+    }
+    .gphoto__stage {
+      position: relative;
+      width: var(--stage-width);
+      aspect-ratio: var(--tile-ratio);
+      max-height: var(--photo-max-height);
+      outline: 1px solid var(--card-line);
+      background: var(--surface);
+    }
+    .gphoto__track {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      scroll-snap-type: x mandatory;
+      scrollbar-width: none;
+    }
+    .gphoto__track::-webkit-scrollbar {
+      display: none;
+    }
+    .gphoto__slide {
+      flex: 0 0 100%;
+      height: 100%;
+      scroll-snap-align: start;
+      scroll-snap-stop: always;
+    }
+    .gphoto__img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+    .gphoto__arrow,
+    .gphoto__zoom,
+    .gzoom__close {
+      position: absolute;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 48px;
+      height: 48px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: color-mix(in srgb, var(--bg) 92%, transparent);
+      color: var(--fg);
+      cursor: pointer;
+    }
+    .gphoto__arrow {
+      top: 50%;
+      transform: translateY(-50%);
+    }
+    .gphoto__arrow:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+    .gphoto__arrow--prev {
+      left: 16px;
+    }
+    .gphoto__arrow--next {
+      right: 16px;
+    }
+    .gphoto__zoom {
+      right: 16px;
+      bottom: 16px;
+      width: 44px;
+      height: 44px;
+    }
+    @media (max-width: 899px) {
+      .gphoto__arrow {
+        width: 44px;
+        height: 44px;
+      }
+      .gphoto__arrow--prev {
+        left: 8px;
+      }
+      .gphoto__arrow--next {
+        right: 8px;
+      }
+    }
+    .gphoto svg,
+    .gzoom svg,
+    .gbuy svg {
+      width: 22px;
+      height: 22px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.6;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    /* Under the mat, lined up with its left edge */
+    .gphoto__thumbs {
+      display: flex;
+      gap: 12px;
+      width: calc(var(--stage-width) + 2 * var(--mat-pad));
+      margin: 18px auto 0;
+      overflow-x: auto;
+    }
+    .gphoto__thumb {
+      flex: none;
+      width: 88px;
+      height: 88px;
+      padding: 0;
+      border: 1.5px solid transparent;
+      background: var(--surface);
+      cursor: pointer;
+    }
+    .gphoto__thumb.is-active {
+      border-color: var(--accent);
+      @media (prefers-color-scheme: dark) {
+        border-color: var(--accent-ink);
+      }
+    }
+    .gphoto__thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+    @media (max-width: 899px) {
+      .gphoto__thumb {
+        width: 64px;
+        height: 64px;
+      }
+    }
+
+    /* Zoom: the large photo in a full-screen modal <dialog>; Esc, a click anywhere or the close button closes it. */
+    .gzoom {
+      width: 100vw;
+      height: 100dvh;
+      max-width: none;
+      max-height: none;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      background: var(--bg);
+      cursor: zoom-out;
+    }
+    .gzoom::backdrop {
+      background: var(--bg);
+    }
+    .gzoom__img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+    .gzoom__close {
+      top: 16px;
+      right: 16px;
+    }
+
+    .gbuy__eyebrow {
+      margin: 0;
+    }
+    .gbuy__title {
+      @include type-d2;
+      margin: 10px 0 18px;
+      overflow-wrap: anywhere;
+    }
+    .gbuy__price {
+      @include type-d4;
+      margin: 0;
+      line-height: 1;
+    }
+    .gbuy__price--label {
+      color: var(--muted);
+    }
+    .gbuy__vat {
+      @include type-s2;
+      margin-left: 8px;
+      color: var(--muted);
+    }
+    .gbuy__sats {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 10px 0 0;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .gbuy__sats svg {
+      width: 16px;
+      height: 16px;
+      color: var(--accent-ink);
+    }
+    .gpill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin: 22px 0 4px;
+      padding: 6px 14px;
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .gpill i {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent-ink);
+    }
+    .gpill--out i {
+      background: transparent;
+      border: 1px solid currentColor;
+    }
+    .gbuy__printof {
+      margin: 12px 0 0;
+      @include display-font;
+      font-style: italic;
+      font-size: 1.35rem;
+    }
+    .gspecs {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 10px 28px;
+      margin: 26px 0 0;
+      padding: 22px 0;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      font-size: 15px;
+    }
+    .gspecs dt {
+      color: var(--muted);
+    }
+    .gspecs dd {
+      margin: 0;
+    }
+    .gbuy__text {
+      margin-top: 26px;
+      max-width: 60ch;
+    }
+    .gactions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px 24px;
+      align-items: center;
+      margin-top: 28px;
+    }
+    .gbuy .notice {
+      margin: 28px 0 0;
+    }
+    .gbuy .added {
+      margin: 12px 0 0;
+    }
+    .gassure {
+      display: grid;
+      gap: 10px;
+      margin: 28px 0 0;
+      padding: 0;
+      list-style: none;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .gassure li {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+    }
+    .gassure svg {
+      flex: none;
+      width: 18px;
+      height: 18px;
+      margin-top: 1px;
+      color: var(--accent-ink);
+    }
+
+    /* G12: fold-out sections between hairlines, "+" / "−" in --accent-ink; native <details>. */
+    .gfold {
+      margin-top: 32px;
+      border-bottom: 1px solid var(--border);
+    }
+    .gfold details {
+      border-top: 1px solid var(--border);
+    }
+    .gfold summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      min-height: 44px;
+      padding: 12px 0;
+      list-style: none;
+      cursor: pointer;
+      @include display-font;
+      font-size: 21px;
+      line-height: 1.2;
+    }
+    .gfold summary::-webkit-details-marker {
+      display: none;
+    }
+    .gfold summary::after {
+      content: '+';
+      flex: none;
+      width: 1em;
+      color: var(--accent-ink);
+      font: 300 24px/1 var(--font-body);
+      text-align: center;
+    }
+    .gfold details[open] > summary::after {
+      content: '−';
+    }
+    .gfold__body {
+      padding: 0 0 20px;
+      @include type-s2;
+    }
+    .gfold__body p,
+    .gfold__body .prose > :first-child {
+      margin: 0 0 8px;
+    }
+    .gfold__body > :last-child,
+    .gfold__body .prose > :last-child {
+      margin-bottom: 0;
+    }
+    .gfold__dl {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 8px 28px;
+      margin: 0;
+    }
+    .gfold__dl dt {
+      color: var(--muted);
+    }
+    .gfold__dl dd {
+      margin: 0;
+    }
+
+    /* G13: the phone buy bar, fixed at the bottom; the page ends with room for it, so it never covers the footer. */
+    .gbar {
+      display: none;
+    }
+    @media (max-width: 899px) {
+      .gbar {
+        position: fixed;
+        inset: auto 0 0;
+        z-index: 15;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+        background: color-mix(in srgb, var(--bg) 96%, transparent);
+        box-shadow:
+          0 -1px 0 var(--border),
+          0 -10px 22px -16px var(--header-shadow);
+        transform: translateY(100%);
+        visibility: hidden;
+        transition:
+          transform 0.25s ease,
+          visibility 0s 0.25s;
+      }
+      .gbar.is-shown {
+        transform: none;
+        visibility: visible;
+        transition: transform 0.25s ease;
+      }
+      body:has(.gbar) {
+        padding-bottom: calc(68px + env(safe-area-inset-bottom));
+      }
+    }
+    .gbar__price {
+      @include display-font;
+      font-size: 26px;
+      line-height: 1;
+      white-space: nowrap;
+    }
+    .gbar .btn {
+      flex: none;
+    }
+
+    /* G14: "How?" (after the sats line) and "How do I pay with Bitcoin?" (home): a link that opens the dialog. */
+    .gbuy__sats {
+      flex-wrap: wrap;
+    }
+    .gbtc__open {
+      padding: 0;
+      border: 0;
+      background: none;
+      color: var(--accent-ink);
+      font: inherit;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      cursor: pointer;
+    }
+    .gbtc__open:hover {
+      color: var(--fg);
+    }
+    .gpromise .gbtc__open {
+      margin-top: 8px;
+    }
+    .gbtc {
+      width: min(480px, 100vw - 32px);
+      max-height: calc(100dvh - 32px);
+      padding: 0;
+      border: 0;
+      background: var(--bg);
+      color: var(--fg);
+      @include type-s2;
+      box-shadow: 0 30px 60px -30px rgba(20, 32, 46, 0.55);
+    }
+    .gbtc::backdrop {
+      background: rgba(20, 32, 46, 0.55);
+    }
+    .gbtc__box {
+      padding: 32px 36px 34px;
+      @media (max-width: 600px) {
+        padding: 24px 22px 26px;
+      }
+    }
+    .gbtc__head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .gbtc .eyebrow {
+      margin: 0;
+    }
+    .gbtc__title {
+      @include type-d4;
+      margin: 8px 0 0;
+    }
+    .gbtc__close {
+      display: flex;
+      flex: none;
+      align-items: center;
+      justify-content: center;
+      width: 44px;
+      height: 44px;
+      margin: -8px -10px 0 0;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: var(--fg);
+      cursor: pointer;
+    }
+    .gbtc .gbtc__close svg {
+      width: 22px;
+      height: 22px;
+      margin: 0;
+      color: inherit;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.6;
+      stroke-linecap: round;
+    }
+    .gbtc__steps {
+      display: grid;
+      gap: 18px;
+      margin: 26px 0 24px;
+      padding: 0;
+      list-style: none;
+    }
+    .gbtc__steps li {
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+    }
+    .gbtc__n {
+      display: flex;
+      flex: none;
+      align-items: center;
+      justify-content: center;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+      @include display-font;
+      font-size: 22px;
+      line-height: 1;
+    }
+    .gbtc__steps b {
+      display: block;
+      font-weight: 600;
+    }
+    .gbtc__steps b + span {
+      display: block;
+      margin-top: 2px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .gbtc__why {
+      margin: 0 0 22px;
+      font-size: 14px;
+    }
+    .gbtc__foot {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px 16px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    /* "More from <collection>": the heading left, the collection's link right */
+    .gsection__head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px 16px;
+      margin-bottom: 32px;
+    }
+    .gsection__head h2 {
+      @include type-d3;
+      margin: 0;
+    }
+    @media (max-width: 600px) {
+      .gsection__head {
+        margin-bottom: 20px;
+      }
+    }
+  }
+
+  /*
+ * Gallery forms (contact, commissions, checkout; design pass, decision 5): boxed fields on --surface with a 1px
+ * --border, 13px labels above, 48px high, a 2px --accent-ink focus ring; fieldsets are open sections under an eyebrow
+ * legend; checkboxes and radios are 20px, aligned with the first line of their text.
+ */
+  #{$root} {
+    :is(.mform, .checkout__form) {
+      .field {
+        gap: 6px;
+        margin-top: 16px;
+      }
+      .field > span:first-child {
+        font-size: 13px;
+        font-weight: 500;
+        line-height: 1.4;
+        color: var(--fg);
+      }
+      .field input,
+      .field textarea,
+      .field select {
+        min-height: 48px;
+        padding: 0 14px;
+        border: 1px solid var(--border);
+        border-radius: 0;
+        background: var(--surface);
+        color: var(--fg);
+        font: 400 16px/1.4 var(--font-body);
+      }
+      .field textarea {
+        padding: 12px 14px;
+        line-height: 1.6;
+      }
+      .field input:focus,
+      .field textarea:focus,
+      .field select:focus {
+        outline: 2px solid var(--accent-ink);
+        outline-offset: 1px;
+        border-color: var(--accent-ink);
+      }
+      .field input[aria-invalid='true'],
+      .field textarea[aria-invalid='true'],
+      .field select[aria-invalid='true'] {
+        border-color: var(--danger);
+      }
+      .field__error,
+      .field small {
+        font-size: 13px;
+      }
+      fieldset {
+        border: none;
+        padding: 0;
+        margin: 0 0 32px;
+      }
+      legend {
+        @include type-s3;
+        padding: 0;
+        margin-bottom: 4px;
+        color: var(--accent-ink);
+      }
+      .row {
+        gap: 0 20px;
+      }
+      .choice {
+        align-items: flex-start;
+        gap: 12px;
+        line-height: 24px;
+      }
+      .choice input[type='checkbox'],
+      .choice input[type='radio'] {
+        flex: none;
+        width: 20px;
+        height: 20px;
+        margin: 2px 0 0;
+      }
+    }
+    .mform__consent {
+      margin-top: 20px;
+    }
+    .mform .mform__details {
+      margin: 36px 0 0;
+    }
+    .mform__about {
+      @include display-font;
+      font-style: italic;
+      font-size: 1.25rem;
+    }
+    .mform__about img {
+      border-radius: 0;
+    }
+    .mform__sent {
+      @include display-font;
+      font-size: 1.5rem;
+      background: none;
+      border: none;
+      padding: 0;
+    }
+  }
+
+  /*
+ * Gallery journal: the newest post across the full width (16:9), then three columns (3:2 covers, a small muted date,
+ * the title in the display serif, two lines of excerpt). A post: the cover full width up to 1100 px, a large serif
+ * title, the body in a 680 px column of Inter 18 px, images the column's width with their alt text as the caption.
+ */
+  #{$root} {
+    .gjournal a,
+    .gpost .post__nav a {
+      text-decoration: none;
+    }
+    .jdate {
+      display: block;
+      color: var(--muted);
+      font-size: 0.8rem;
+      letter-spacing: 0.08em;
+    }
+    .jfeature {
+      display: grid;
+      gap: 16px;
+      margin-bottom: calc(var(--ggap) * 2);
+    }
+    .jfeature__cover {
+      aspect-ratio: 16 / 9;
+      background: var(--surface);
+    }
+    .jfeature__cover img,
+    .jcard__cover img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .jfeature__text {
+      max-width: 900px;
+    }
+    .jfeature__title {
+      font-size: clamp(32px, 4vw, 48px);
+      margin: 8px 0;
+    }
+    .jfeature__excerpt {
+      margin: 0;
+      max-width: 70ch;
+    }
+    .jfeature:hover .jfeature__title,
+    .jcard:hover .jcard__title,
+    .post__nav a:hover .post__nav-title {
+      text-decoration: underline;
+      text-decoration-thickness: 1px;
+    }
+    .jgrid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: calc(var(--ggap) * 1.5) var(--ggap);
+    }
+    @media (min-width: 600px) {
+      .jgrid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @media (min-width: 1024px) {
+      .jgrid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+    .jcard {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .jcard__cover {
+      aspect-ratio: 3 / 2;
+      background: var(--surface);
+      margin-bottom: 8px;
+    }
+    .jcard__title {
+      font-size: clamp(24px, 2vw, 28px);
+      margin: 0;
+    }
+    .jcard__excerpt {
+      margin: 0;
+      color: var(--muted);
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      overflow: hidden;
+    }
+    /* A post without a cover: date, title and excerpt only, under a hairline, the excerpt given the room of the cover. */
+    .jcard--text {
+      border-top: 1px solid var(--border);
+      padding-top: 20px;
+    }
+    .jcard--text .jcard__excerpt {
+      -webkit-line-clamp: 5;
+      line-clamp: 5;
+    }
+    .jfeature--text {
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      padding: clamp(24px, 4vw, 48px) 0;
+    }
+    .jfeed {
+      text-align: center;
+      letter-spacing: 0.08em;
+    }
+
+    .post__cover {
+      max-width: calc(1100px + 2 * var(--pad));
+      margin: clamp(16px, 3vw, 40px) auto 0;
+    }
+    .post__cover img {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
+      background: var(--surface);
+    }
+    .eyebrow a {
+      color: inherit;
+      text-decoration: none;
+    }
+    .eyebrow a:hover {
+      text-decoration: underline;
+    }
+    .title-block .post__date {
+      margin: 16px 0 0;
+      letter-spacing: 0.08em;
+      font-size: 0.8rem;
+    }
+    .post__body {
+      font-size: 18px;
+      line-height: 1.75;
+    }
+    .post__body .figure {
+      margin: 32px 0;
+    }
+    .post__body .figure__caption {
+      @include display-font;
+      font-style: italic;
+      font-size: 1.05rem;
+    }
+    .post__share,
+    .post__nav {
+      letter-spacing: 0.08em;
+    }
+    .post__nav-title {
+      @include display-font;
+      font-size: clamp(22px, 2vw, 28px);
+      line-height: 1.2;
+    }
+  }
+
+  /*
+ * Gallery reading pages and empty states (design pass, decision 12). A content or legal page: the title block left in
+ * the 680 px column the journal's posts use; Markdown h2 at 32 px and h3 at 24 px in the display serif (posts too);
+ * images the column's width with their alt text as the caption. An empty cart, an empty checkout and the 404: the
+ * centred title block, one line, "Go to the shop", the collections bar (and on the 404, the newest work).
+ */
+  #{$root} {
+    .gread {
+      max-width: calc(680px + 2 * var(--pad));
+    }
+    .gread .mform-section {
+      max-width: none;
+      padding-bottom: 0;
+      margin-top: clamp(32px, 4vw, 48px);
+    }
+    .gprose {
+      font-size: 17px;
+      line-height: 1.75;
+    }
+    :is(.gprose, .post__body) {
+      h2,
+      h3 {
+        @include display-font;
+        line-height: 1.2;
+        margin: 1.6em 0 0.5em;
+      }
+      h2 {
+        font-size: 32px;
+        font-weight: 300;
+      }
+      h3 {
+        font-size: 24px;
+        font-weight: 400;
+      }
+      > :first-child {
+        margin-top: 0;
+      }
+    }
+    .gprose .figure {
+      display: block;
+      margin: 32px 0;
+    }
+    .gprose .figure img {
+      display: block;
+      width: 100%;
+      height: auto;
+      background: var(--surface);
+    }
+    .gprose .figure__caption {
+      @include display-font;
+      display: block;
+      margin-top: 8px;
+      color: var(--muted);
+      font-style: italic;
+      font-size: 1.05rem;
+    }
+
+    .gempty__shop {
+      margin-top: 28px;
+    }
+    .gempty > .notice {
+      max-width: 560px;
+      margin: 0 auto 24px;
+    }
+    .gempty__newest {
+      margin-top: clamp(48px, 6vw, 80px);
+    }
+  }
+
+  /*
+ * G10: photos fade in as they load. App marks each <img> .is-loaded and sets html.gfade once it runs in the browser, so
+ * without JavaScript nothing is hidden. With prefers-reduced-motion: no fades and no lifts.
+ */
+  @media (prefers-reduced-motion: no-preference) {
+    html.gfade#{$root} img {
+      transition: opacity 0.4s ease;
+    }
+    html.gfade#{$root} img:not(.is-loaded) {
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #{$root} {
+      .gmat,
+      a:hover > .gmat {
+        transition: none;
+        transform: none;
+      }
+      .gbar,
+      .gbar.is-shown {
+        transition: none;
+      }
+    }
+  }
+}

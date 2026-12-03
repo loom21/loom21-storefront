@@ -1,8 +1,12 @@
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { EnvError, readEnv } from './env';
 import { HtmlCache, isCacheable } from './html-cache';
 import { RssBuilder, rssXml } from './rss';
 import { SitemapBuilder, robotsTxt, sitemapXml } from './sitemap';
 import { withTenant } from './tenant-tag';
+import { readThemeStyles, withThemeStyles } from './theme-styles';
 import { HostedTenantResolver, SingleTenantResolver, tenantId } from './tenant-resolver';
 import type { PostSummary } from '../app/core/api/types';
 import type { Tenant } from '../app/core/tenant/tenant';
@@ -333,5 +337,61 @@ describe('HostedTenantResolver', () => {
     t = 6 * 60_000;
     expect((await resolver.resolve('shop.bees.example'))?.tenant.publishableKey).toBe('l21_pk_live_bees');
     await expect(resolver.resolve('new.example')).resolves.toBeNull(); // 404 from the fake
+  });
+});
+
+describe('THEME_OVERRIDE (local/dev only, until the API returns rosha)', () => {
+  it('reads storefront id:theme entries, and refuses anything else', () => {
+    expect(readEnv({ ...single }).themeOverrides).toEqual([]);
+    expect(readEnv({ ...single, THEME_OVERRIDE: '8:rosha' }).themeOverrides).toEqual([{ storefrontId: 8, theme: 'rosha' }]);
+    expect(() => readEnv({ ...single, THEME_OVERRIDE: 'rosha' })).toThrow(/storefront id:theme/);
+    expect(() => readEnv({ ...single, THEME_OVERRIDE: '8:rosha,9:gallery' })).toThrow(/one entry in single mode/);
+  });
+
+  it("single mode: the one entry is the store's; it reaches the page tag", async () => {
+    const env = readEnv({ ...single, THEME_OVERRIDE: '8:rosha' });
+    const fetchFn = (async () => new Response(JSON.stringify({ language: 'en' }), { status: 200 })) as unknown as typeof fetch;
+    const resolved = await new SingleTenantResolver(env, fetchFn).resolve();
+    expect(resolved?.tenant.themeOverride).toBe('rosha');
+    expect(withTenant('<html lang="en"><head></head></html>', resolved!.tenant)).toContain('"themeOverride":"rosha"');
+  });
+
+  it('hosted mode: only the storefront whose id it names', async () => {
+    const env = readEnv({
+      STOREFRONT_MODE: 'hosted',
+      LOOM21_HOST_SECRET: 'host-secret',
+      LOOM21_INTERNAL_API_BASE: 'http://loom21-api:8081',
+      THEME_OVERRIDE: '8:rosha, 9:gallery',
+    });
+    const ids: Record<string, number> = { 'rosha.example': 8, 'bees.example': 7 };
+    const fetchFn = (async (url: string) => {
+      const host = decodeURIComponent(url.split('/').pop()!);
+      const body = { storefrontId: ids[host], publishableKey: 'l21_pk_live_x', language: 'en', isEnabled: true };
+      return new Response(JSON.stringify(body), { status: 200 });
+    }) as unknown as typeof fetch;
+    const resolver = new HostedTenantResolver(env, fetchFn);
+    expect((await resolver.resolve('rosha.example'))?.tenant.themeOverride).toBe('rosha');
+    expect((await resolver.resolve('bees.example'))?.tenant).not.toHaveProperty('themeOverride');
+  });
+});
+
+describe('the theme stylesheets', () => {
+  it('versions each theme-<id>.css by its content, and ignores the other files', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'l21-themes-'));
+    writeFileSync(join(dir, 'theme-gallery.css'), 'a{}');
+    writeFileSync(join(dir, 'theme-rosha.css'), 'b{}');
+    writeFileSync(join(dir, 'styles-ABC.css'), 'c{}');
+    const styles = readThemeStyles(dir);
+    expect(Object.keys(styles).sort()).toEqual(['theme-gallery', 'theme-rosha']);
+    expect(styles['theme-gallery']).toMatch(/^\/theme-gallery\.css\?v=[0-9a-f]{8}$/);
+    expect(styles['theme-gallery'].split('=')[1]).not.toBe(styles['theme-rosha'].split('=')[1]);
+    expect(readThemeStyles(join(dir, 'missing'))).toEqual({});
+  });
+
+  it('writes their URLs into a page for the browser', () => {
+    const html = withThemeStyles('<html><head></head></html>', { 'theme-gallery': '/theme-gallery.css?v=1a2b3c4d' });
+    expect(html).toContain(
+      '<script id="l21-themes" type="application/json">{"theme-gallery":"/theme-gallery.css?v=1a2b3c4d"}</script></head>',
+    );
   });
 });

@@ -3,33 +3,25 @@ import { RouterLink } from '@angular/router';
 import { pagesIn, taglineLines } from '../../core/gallery';
 import { TPipe } from '../../core/i18n/i18n.service';
 import { StoreConfig } from '../../core/store/store-config';
+import { SlotOutletComponent } from '../slot-outlet.component';
 
 /**
  * The store's pages, contact, social links, footer text and, when the plan shows it, "Powered by Loom21". Gallery theme
  * (docs/DESIGN_PASS_PLAN.md, decision 13): an accent band with four columns (the logo or name and the tagline; Shop =
  * the collections; Studio = the content pages and the journal; Contact and Information = the legal pages), then a base
- * line with the copyright.
+ * line with the copyright. The theme's footer switch: band (this) or plain; the band holds the footer-art slot.
  */
 @Component({
   selector: 'app-footer',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, TPipe],
+  imports: [RouterLink, TPipe, SlotOutletComponent],
   template: `
     @let store = config.store();
-    @if (config.gallery()) {
+    @if (config.layout().footer === 'band') {
       <footer class="gfooter" data-testid="gallery-footer">
         <div class="gfooter__band">
-          <!-- G8: white botanicals along the bottom of the band, like a sun print; decoration only. -->
-          <img
-            class="gfooter__print"
-            src="/images/gallery/cyanotype-botanicals.svg"
-            alt=""
-            aria-hidden="true"
-            width="1200"
-            height="360"
-            loading="lazy"
-            decoding="async"
-          />
+          <!-- The theme's art along the band, behind the columns (rosha: a cyanotype print); none by default. -->
+          <app-slot name="footer-art" />
           <div class="container gfooter__cols">
             <div class="gfooter__brand">
               <a routerLink="/" class="gfooter__home">

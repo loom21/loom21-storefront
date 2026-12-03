@@ -48,7 +48,7 @@ export interface Store {
   accentColor: string | null;
   socialLinks: string[];
   footerText: string | null;
-  /** 'default' or 'gallery'; anything else, or null, is the default theme. */
+  /** A theme id (src/themes/registry.ts: default, gallery, rosha); anything else, or null, is the default theme. */
   theme: string | null;
   heroImage: ProductImage | null;
   /** Up to 3 lines, one per line break. */

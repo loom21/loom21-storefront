@@ -17,7 +17,7 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "serve": "node --env-file-if-exists=.env dist/loom21-storefront/server/server.mjs",
-    "test": "ng test --watch=false",
+    "test": "node scripts/check-themes.mjs && ng test --watch=false",
     "e2e": "playwright test",
     "lint": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.spec.json --noEmit && node scripts/check-i18n.mjs && prettier --check \"src/**/*.{ts,html,scss,json}\" \"e2e/**/*.{ts,mjs}\" \"scripts/**/*.mjs\"",
     "format": "prettier --write \"src/**/*.{ts,html,scss,json}\" \"e2e/**/*.{ts,mjs}\" \"scripts/**/*.mjs\"",
@@ -51,6 +51,7 @@
     "jsqr": "1.4.0",
     "openapi-typescript": "7.13.0",
     "prettier": "3.8.1",
+    "sass": "1.97.3",
     "typescript": "5.9.3",
     "vitest": "4.1.11"
   }

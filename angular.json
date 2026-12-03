@@ -30,7 +30,22 @@
               }
             ],
             "styles": [
-              "src/styles.scss"
+              "src/styles.scss",
+              {
+                "input": "src/themes/default/theme.scss",
+                "bundleName": "theme-default",
+                "inject": false
+              },
+              {
+                "input": "src/themes/gallery/theme.scss",
+                "bundleName": "theme-gallery",
+                "inject": false
+              },
+              {
+                "input": "src/themes/rosha/theme.scss",
+                "bundleName": "theme-rosha",
+                "inject": false
+              }
             ],
             "server": "src/main.server.ts",
             "outputMode": "server",

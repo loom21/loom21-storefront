@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { catchError, combineLatest, map, of, startWith, switchMap, tap } from 'rxjs';
@@ -41,15 +41,17 @@ type State =
             </header>
             <app-collections-bar [current]="s.category.slug" />
             <app-product-list [paged]="s.products" [sort]="s.sort">
-              <a
-                class="toggle"
-                [class.is-on]="s.available"
-                [routerLink]="[]"
-                [queryParams]="{ available: s.available ? null : 1, page: null }"
-                queryParamsHandling="merge"
-                data-testid="available-only"
-                ><span class="toggle__box" aria-hidden="true"></span>{{ 'gallery.availableOnly' | t }}</a
-              >
+              @if (toggle()) {
+                <a
+                  class="toggle"
+                  [class.is-on]="s.available"
+                  [routerLink]="[]"
+                  [queryParams]="{ available: s.available ? null : 1, page: null }"
+                  queryParamsHandling="merge"
+                  data-testid="available-only"
+                  ><span class="toggle__box" aria-hidden="true"></span>{{ 'gallery.availableOnly' | t }}</a
+                >
+              }
             </app-product-list>
           </div>
         } @else {
@@ -81,6 +83,8 @@ export class CategoryPage {
   private readonly config = inject(StoreConfig);
   private readonly status = responseStatus();
   readonly gallery = this.config.gallery;
+  /** The collection filters switch: toggle is "Available only"; chips (and sidebar) aren't built yet, so no filter. */
+  readonly toggle = computed(() => this.config.layout().collectionFilters === 'toggle');
 
   readonly state = toSignal(
     combineLatest([this.route.paramMap, this.route.queryParamMap]).pipe(
@@ -88,7 +92,7 @@ export class CategoryPage {
         slug: params.get('slug') ?? '',
         page: readPage(query.get('page')),
         sort: readSort(query.get('sort')),
-        available: this.gallery() && query.get('available') === '1',
+        available: this.gallery() && this.toggle() && query.get('available') === '1',
       })),
       switchMap(({ slug, page, sort, available }) =>
         combineLatest([this.api.categories(), this.api.products(this.query(slug, sort, page, available))]).pipe(

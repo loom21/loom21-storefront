@@ -1,0 +1,63 @@
+/*
+ * theme-rosha.css: Nadya Roshá's private theme (docs/THEMES_PLAN.md, section 3). It extends gallery: the gallery's fonts,
+ * tokens and rules compiled under rosha's root, then what is hers: the Bulgarian "locl" forms off in the display face,
+ * the sprig over section titles (the section-divider slot) and the cyanotype print in the footer band (footer-art).
+ */
+@use '../gallery/gallery';
+
+$root: ":root:where([data-theme='rosha'])";
+
+@include gallery.fonts;
+@include gallery.rules($root);
+
+/* Cormorant Garamond with the standard Cyrillic forms, as her design pass decided (gallery: the language's own). */
+#{$root},
+#{$root} body {
+  --display-features: 'locl' 0;
+}
+
+#{$root} {
+  /* G3 (SectionDividerComponent): the sprig over a section's title, in --accent-ink. */
+  .gsechead__sprig {
+    flex: none;
+    width: 120px;
+    height: 26px;
+    margin-bottom: 8px;
+    color: var(--accent-ink);
+  }
+
+  /* G8 (FooterArtComponent): a cyanotype print of botanicals along the band's bottom, behind the columns. */
+  .gfooter__print {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    width: 1400px;
+    max-width: none;
+    height: auto;
+    transform: translateX(-50%);
+    opacity: 0.16;
+    pointer-events: none;
+    /*
+     * H1 (docs/SIGNATURE_PLAN.md, section 6): the print only at the two edges, clear behind the columns in the middle.
+     * On phones the 900px print is centred and much wider than the screen, so % of the print would leave nothing in view:
+     * there the stops are measured from its centre in vw.
+     */
+    --edge-mask: linear-gradient(to right, #000 0 20%, transparent 32% 68%, #000 80%);
+    @media (max-width: 899.98px) {
+      --edge-mask: linear-gradient(
+        to right,
+        #000 calc(50% - 30vw),
+        transparent calc(50% - 14vw),
+        transparent calc(50% + 14vw),
+        #000 calc(50% + 30vw)
+      );
+    }
+    -webkit-mask-image: var(--edge-mask);
+    mask-image: var(--edge-mask);
+  }
+  @media (max-width: 899.98px) {
+    .gfooter__print {
+      width: 900px;
+    }
+  }
+}
