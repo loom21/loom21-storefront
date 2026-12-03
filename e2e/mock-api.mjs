@@ -196,6 +196,7 @@ const artwork = (id, slug, name, category, code, stock, created, fields, images 
 });
 const size = v => ({ name: 'size_cm', label: 'Size', value: v });
 const year = v => ({ name: 'year', label: 'Year', value: v });
+const frame = v => ({ name: 'frame', label: 'Frame', value: v });
 const [flowers, cyanotypes, prints] = galleryCategories;
 const galleryProducts = [
   artwork(205, 'papaver-rhoeas', 'Papaver rhoeas', flowers, 'RH-040', 0, 11, [size('21×30'), year(2025)]),
@@ -215,7 +216,18 @@ const galleryProducts = [
     size('21×30'),
     { name: 'original_code', label: 'Original', value: 'RH-013' },
   ]),
-  artwork(201, 'pulsatilla-vulgaris', 'Pulsatilla vulgaris', flowers, 'RH-020', 1, 8, [size('21×30'), year(2026)], 3),
+  // Framed: the public field frame fills the product page's "Frame and size" section.
+  artwork(
+    201,
+    'pulsatilla-vulgaris',
+    'Pulsatilla vulgaris',
+    flowers,
+    'RH-020',
+    1,
+    8,
+    [size('21×30'), year(2026), frame('Black wooden frame, glass')],
+    3,
+  ),
   artwork(204, 'octopus', 'Octopus', cyanotypes, 'RH-102', 1, 7, [size('20×25'), year(2026)]),
   // A landscape frame (3:2) among the portrait ones, made to order (the public field kind): never sold or out of stock.
   {
@@ -289,7 +301,7 @@ const postSummary = ({ slug, language, title, excerpt, cover, publishedAt, updat
 });
 
 // The fields a store shows publicly; GET /products?field= on any other answers 422, like the real API.
-const GALLERY_PUBLIC_FIELDS = ['size_cm', 'year', 'original_code', 'kind'];
+const GALLERY_PUBLIC_FIELDS = ['size_cm', 'year', 'original_code', 'kind', 'frame'];
 const galleryPages = [
   {
     type: 'about',

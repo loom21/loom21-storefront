@@ -1,4 +1,4 @@
-import { APIRequestContext, Page, expect, test } from '@playwright/test';
+import { APIRequestContext, Locator, Page, expect, test } from '@playwright/test';
 
 // The gallery theme: the artist's store of the mock API (key l21_pk_live_gallery) on port 4103. Its photos come from
 // the mock itself, so every request a page makes goes to the store or the API.
@@ -186,7 +186,7 @@ test.describe('gallery theme', () => {
       '/pages/shipping',
     );
     await expect(promise.getByTestId('promise-original').getByRole('link')).toHaveAttribute('href', '/c/pressed-flowers');
-    const columns = await promise.locator('li').evaluateAll(items => items.map(i => Math.round(i.getBoundingClientRect().top)));
+    const columns = await promise.locator('.gpromise > li').evaluateAll(items => items.map(i => Math.round(i.getBoundingClientRect().top)));
     expect(new Set(columns).size).toBe(1);
     // The browser repeats none of the server's calls (the About page and the first piece included).
     expect((await log(request)).filter(c => c.origin && c.method === 'GET')).toEqual([]);
@@ -198,7 +198,7 @@ test.describe('gallery theme', () => {
     expect(Math.round(phone[0].width)).toBe(Math.round(await wall.evaluate(e => e.getBoundingClientRect().width)));
     expect(phone[1].top).toBeGreaterThan(phone[0].bottom);
     expect(Math.round(phone[1].top)).toBe(Math.round(phone[2].top));
-    const stacked = await promise.locator('li').evaluateAll(items => items.map(i => Math.round(i.getBoundingClientRect().top)));
+    const stacked = await promise.locator('.gpromise > li').evaluateAll(items => items.map(i => Math.round(i.getBoundingClientRect().top)));
     expect(new Set(stacked).size).toBe(3);
   });
 
@@ -432,8 +432,10 @@ test.describe('gallery theme', () => {
     await expect(page.getByTestId('status')).toHaveText('Made to order');
     await expect(page.getByTestId('product-price')).toContainText('€120.00');
     await expect(page.getByTestId('add-to-cart')).toBeVisible();
-    // Made for the buyer: no 14-day right of withdrawal among the assurances.
-    await expect(page.getByTestId('assurances')).not.toContainText('14');
+    // Made for the buyer: no 14-day right of withdrawal under Delivery.
+    await expect(page.getByTestId('fold-delivery').getByTestId('shipping-link')).toBeVisible();
+    await expect(page.getByTestId('returns')).toHaveCount(0);
+    await expect(page.locator('.gbuy')).not.toContainText('14-day');
 
     await request.post(`${MOCK}/__test/config`, { data: { stock: { 202: 0 } } });
     await page.goto(`${GALLERY}/p/eschscholzia-californica`);
@@ -535,8 +537,9 @@ test.describe('gallery theme', () => {
     await expect(page.getByTestId('status')).toHaveText('Available · one of a kind');
     const assurances = page.getByTestId('assurances');
     await expect(assurances).toContainText('Pay by card or with Bitcoin (Lightning)');
-    await expect(assurances.getByTestId('shipping-link')).toHaveAttribute('href', '/pages/shipping');
-    await expect(assurances.getByTestId('returns')).toHaveText('14-day right of return');
+    const delivery = page.getByTestId('fold-delivery');
+    await expect(delivery.getByTestId('shipping-link')).toHaveAttribute('href', '/pages/shipping');
+    await expect(delivery.getByTestId('returns')).toHaveText('14-day right of return');
     await expect(page.getByRole('group', { name: 'Quantity' })).toHaveCount(0);
     await expect(page.locator('.gphoto__thumb')).toHaveCount(3);
     await page.getByTestId('add-to-cart').click();
@@ -640,8 +643,10 @@ test.describe('gallery theme', () => {
     await expect(ask).toHaveClass(/\bbtn\b/);
     await expect(ask).toHaveAttribute('href', '/pages/contact?product=pulsatilla-vulgaris');
     // Nothing to pay, so no payment line; delivery and returns still apply.
-    await expect(page.getByTestId('assurances')).not.toContainText('Pay');
+    await expect(page.getByTestId('assurances')).toHaveCount(0);
     await expect(page.getByTestId('returns')).toBeVisible();
+    // Nothing to put in the cart, so no buy bar either.
+    await expect(page.getByTestId('buy-bar')).toHaveCount(0);
   });
 
   test('phone: the photo first, the text under it, 44px arrows', async ({ browser }) => {
@@ -981,6 +986,173 @@ test.describe('hero link and spotlights (docs/SPOTLIGHT_PLAN.md)', () => {
     await expect(card.locator('.card__photo')).toHaveCSS('aspect-ratio', '4 / 3');
     await expect(card.locator('img')).toHaveAttribute('loading', 'lazy');
     await expect(page.locator('[data-theme="gallery"], .gspot, .gcap')).toHaveCount(0);
+  });
+});
+
+test.describe('product page: fold-outs, phone buy bar, paying with Bitcoin (docs/SIGNATURE_PLAN.md G12-G14)', () => {
+  const afterSign = (details: Locator) => details.locator('summary').evaluate(s => getComputedStyle(s, '::after').content);
+
+  test('Delivery is open with the shipping page’s first paragraph; Frame and size and Care open on a click', async ({ page, request }) => {
+    await page.goto(`${GALLERY}/p/pulsatilla-vulgaris`);
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByTestId('fold').locator('summary')).toHaveText(['Delivery', 'Frame and size', 'Caring for the work']);
+    const delivery = page.getByTestId('fold-delivery');
+    await expect(delivery).toHaveAttribute('open', '');
+    await expect(delivery.getByTestId('shipping-summary')).toHaveText('Framed and insured.');
+    await expect(delivery.getByTestId('shipping-link')).toHaveAttribute('href', '/pages/shipping');
+    await expect(delivery.getByTestId('returns')).toHaveText('14-day right of return');
+    expect(await afterSign(delivery)).toBe('"−"');
+    await expect(delivery.locator('summary')).toHaveCSS('font-family', /Cormorant Garamond/);
+
+    // The frame comes out of the specs into its own section, with the size.
+    await expect(page.getByTestId('specs')).not.toContainText('Black wooden frame');
+    const frame = page.getByTestId('fold-frame');
+    await expect(frame).not.toHaveAttribute('open');
+    expect(await afterSign(frame)).toBe('"+"');
+    await expect(frame.locator('dl')).toBeHidden();
+    await frame.locator('summary').click();
+    await expect(frame.locator('dl')).toHaveText(/^\s*Frame\s*Black wooden frame, glass\s*Size\s*21×30 cm\s*$/);
+    expect(await afterSign(frame)).toBe('"−"');
+    await delivery.locator('summary').click();
+    await expect(delivery).not.toHaveAttribute('open');
+
+    const care = page.getByTestId('fold-care');
+    await care.locator('summary').click();
+    await expect(care).toContainText('Keep it out of direct sunlight: pressed flowers fade in strong sun.');
+
+    // The shipping page is fetched on the server, and the browser doesn't fetch it again.
+    const calls = await log(request);
+    expect(calls.some(c => c.method === 'GET' && c.path === '/pages/shipping' && !c.origin)).toBe(true);
+    expect(calls.filter(c => c.origin && c.method === 'GET')).toEqual([]);
+  });
+
+  test('the fold-outs work without JavaScript; Frame and size is left out without a frame or a size', async ({ page, browser }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    const noJs = await context.newPage();
+    await noJs.goto(`${GALLERY}/p/pulsatilla-vulgaris`);
+    await expect(noJs.getByTestId('fold-delivery').getByTestId('shipping-summary')).toBeVisible();
+    await noJs.getByTestId('fold-care').locator('summary').click();
+    await expect(noJs.getByTestId('fold-care')).toHaveAttribute('open', '');
+    await context.close();
+
+    // Made to order, with neither field: no Frame and size, and no 14-day return line.
+    await page.goto(`${GALLERY}/p/eschscholzia-californica`);
+    await expect(page.getByTestId('fold-frame')).toHaveCount(0);
+    await expect(page.getByTestId('fold-delivery').getByTestId('returns')).toHaveCount(0);
+    // A sold original keeps the facts about the piece but not Delivery.
+    await page.goto(`${GALLERY}/p/helleborus`);
+    await expect(page.getByTestId('fold-delivery')).toHaveCount(0);
+    await expect(page.getByTestId('fold-frame')).toContainText('30×40 cm');
+  });
+
+  test('phone: the buy bar appears once "Add to cart" has scrolled away, hides when it is back, and adds to the cart', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+    const page = await context.newPage();
+    await page.goto(`${GALLERY}/p/pulsatilla-vulgaris`);
+    await page.waitForLoadState('networkidle');
+    const bar = page.getByTestId('buy-bar');
+    const toBottom = () => page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    // The button starts below the fold: no bar yet.
+    await expect(bar).toBeHidden();
+    // A jump from the top straight past the button (End, a fling) shows it too.
+    await toBottom();
+    await expect(bar).toBeVisible();
+    await page.getByTestId('add-to-cart').scrollIntoViewIfNeeded();
+    await expect(bar).toBeHidden();
+
+    await toBottom();
+    await expect(bar).toBeVisible();
+    const price = bar.locator('.gbar__price');
+    await expect(price).toHaveText('€120.00');
+    await expect(price).toHaveCSS('font-family', /Cormorant Garamond/);
+    const box = (await bar.boundingBox())!;
+    expect(Math.round(box.y + box.height)).toBe(844);
+    // At the very bottom the page has room for it: the footer ends above the bar.
+    const footer = (await page.getByTestId('gallery-footer').boundingBox())!;
+    expect(footer.y + footer.height).toBeLessThanOrEqual(box.y + 1);
+
+    await bar.getByRole('button', { name: 'Add to cart' }).click();
+    await expect(page.getByTestId('cart-count')).toHaveText('1');
+    // One of a kind: now in the cart, so both buttons are spent.
+    await expect(bar.getByRole('button')).toBeDisabled();
+    await expect(page.getByTestId('add-to-cart')).toBeDisabled();
+
+    await page.getByTestId('add-to-cart').scrollIntoViewIfNeeded();
+    await expect(bar).toBeHidden();
+
+    // A desktop never shows it.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await toBottom();
+    await expect(bar).toBeHidden();
+    await context.close();
+  });
+
+  test('no buy bar for a piece that cannot be bought', async ({ page, request }) => {
+    await request.post(`${MOCK}/__test/config`, { data: { stock: { 203: 0 } } });
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const slug of ['helleborus', 'helleborus-print']) {
+      await page.goto(`${GALLERY}/p/${slug}`);
+      await expect(page.getByTestId('gallery-product')).toBeVisible();
+      await expect(page.getByTestId('buy-bar'), slug).toHaveCount(0);
+    }
+    await request.post(`${MOCK}/__test/config`, { data: { checkoutAvailable: false } });
+    await page.goto(`${GALLERY}/p/pulsatilla-vulgaris`);
+    await expect(page.getByTestId('checkout-unavailable')).toBeVisible();
+    await expect(page.getByTestId('buy-bar')).toHaveCount(0);
+  });
+
+  test('"How?" after the sats line explains paying with Bitcoin; Esc, × and "Got it" close it and focus returns', async ({ page }) => {
+    await page.goto(`${GALLERY}/p/pulsatilla-vulgaris`);
+    await page.waitForLoadState('networkidle');
+    const how = page.getByTestId('btc-how');
+    await expect(how).toHaveText('How?');
+    const dialog = page.getByTestId('btc-dialog');
+    await expect(dialog).toBeHidden();
+
+    await how.click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('heading', { level: 2 })).toHaveText('How do I pay with Bitcoin?');
+    await expect(dialog.locator('ol b')).toHaveText(['Open a Lightning wallet', 'Scan the QR code', 'Done']);
+    await expect(dialog).toContainText('straight to the wallet of Rosha, with no bank in between');
+    await expect(dialog.getByTestId('btc-card')).toHaveText('No wallet? Pay by card.');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(how).toBeFocused();
+
+    await how.click();
+    await dialog.getByTestId('btc-close').click();
+    await expect(dialog).toBeHidden();
+    await expect(how).toBeFocused();
+
+    await how.click();
+    await dialog.getByRole('button', { name: 'Got it' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(how).toBeFocused();
+  });
+
+  test('home: the promise band opens the same explainer; a Bitcoin-only store leaves out "Pay by card"', async ({ page, request }) => {
+    await page.goto(`${GALLERY}/`);
+    await page.waitForLoadState('networkidle');
+    const open = page.getByTestId('promise-payment').getByTestId('promise-btc');
+    await expect(open).toHaveText('How do I pay with Bitcoin?');
+    const dialog = page.getByTestId('promise-payment').getByTestId('btc-dialog');
+    await open.click();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(open).toBeFocused();
+
+    await expect(dialog.getByTestId('btc-card')).toHaveCount(1);
+
+    await request.post(`${MOCK}/__test/config`, { data: { bitcoinOnly: true } });
+    await page.goto(`${GALLERY}/`);
+    await page.waitForLoadState('networkidle');
+    await open.click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('ol > li')).toHaveCount(3);
+    await expect(dialog.getByTestId('btc-card')).toHaveCount(0);
   });
 });
 

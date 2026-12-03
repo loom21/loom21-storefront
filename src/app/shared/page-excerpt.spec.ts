@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { paymentKey } from '../../core/gallery';
-import { aboutExcerpt } from './about-excerpt';
+import { paymentKey } from '../core/gallery';
+import { pageExcerpt } from './page-excerpt';
 
-describe('aboutExcerpt', () => {
+describe('pageExcerpt', () => {
   it('takes the first paragraph with text and the first image the page may load', () => {
     const md = [
       '# About me',
@@ -13,7 +13,7 @@ describe('aboutExcerpt', () => {
       '',
       'Second paragraph.',
     ].join('\n');
-    expect(aboutExcerpt(md)).toEqual({
+    expect(pageExcerpt(md)).toEqual({
       paragraph: 'I press **flowers** from my garden.',
       image: { src: 'https://cdn.example/portrait.jpg', alt: 'Portrait' },
     });
@@ -21,12 +21,12 @@ describe('aboutExcerpt', () => {
 
   it('skips images from http:, data: or another host without https', () => {
     const md = 'Text.\n\n![a](http://x.example/a.jpg)\n\n![b](data:image/png;base64,AA)\n\n![c](//x.example/c.jpg)\n\n![d](/img/d.jpg)';
-    expect(aboutExcerpt(md).image).toEqual({ src: '/img/d.jpg', alt: 'd' });
+    expect(pageExcerpt(md).image).toEqual({ src: '/img/d.jpg', alt: 'd' });
   });
 
   it('is empty for an empty page', () => {
-    expect(aboutExcerpt('')).toEqual({ paragraph: null, image: null });
-    expect(aboutExcerpt('# Only a title')).toEqual({ paragraph: null, image: null });
+    expect(pageExcerpt('')).toEqual({ paragraph: null, image: null });
+    expect(pageExcerpt('# Only a title')).toEqual({ paragraph: null, image: null });
   });
 });
 

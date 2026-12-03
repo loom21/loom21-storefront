@@ -14,14 +14,15 @@ import { StoreLink, storeLink } from '../../core/store-link';
 import { MarkdownPipe } from '../../shared/markdown.pipe';
 import { CollectionsBarComponent } from '../../shared/collections-bar.component';
 import { ProductCardComponent } from '../../shared/product-card.component';
+import { BitcoinHelpComponent } from '../../shared/bitcoin-help.component';
 import { SectionHeadingComponent } from '../../shared/section-heading.component';
-import { AboutExcerpt, aboutExcerpt } from './about-excerpt';
+import { PageExcerpt, pageExcerpt } from '../../shared/page-excerpt';
 
 interface HomeData {
   categories: Category[];
   newest: ProductSummary[];
   /** Gallery only: the About page's first paragraph and image; null when the store has no About page. */
-  about?: AboutExcerpt | null;
+  about?: PageExcerpt | null;
   /** Gallery only: the first (large) piece's size_cm, which a grid's product doesn't carry; null without one. */
   featureSize?: string | null;
 }
@@ -54,7 +55,16 @@ const AVAILABLE_NOW = 5;
 @Component({
   selector: 'app-home-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, RouterLink, TPipe, MarkdownPipe, ProductCardComponent, CollectionsBarComponent, SectionHeadingComponent],
+  imports: [
+    NgTemplateOutlet,
+    RouterLink,
+    TPipe,
+    MarkdownPipe,
+    ProductCardComponent,
+    CollectionsBarComponent,
+    SectionHeadingComponent,
+    BitcoinHelpComponent,
+  ],
   template: `
     @let store = config.store();
     @if (config.gallery()) {
@@ -193,6 +203,8 @@ const AVAILABLE_NOW = 5;
                 <div>
                   <h2 class="gpromise__title">{{ pay.title | t }}</h2>
                   <p>{{ pay.text | t }}</p>
+                  <!-- G14: outside the p (its dialog would close a p when the HTML is parsed). -->
+                  <app-bitcoin-help testId="promise-btc" />
                 </div>
               </li>
             }
@@ -381,7 +393,7 @@ export class HomePage {
   private gallery(): Observable<HomeData> {
     const about = this.hasPage('about')
       ? this.api.page('about').pipe(
-          map(page => aboutExcerpt(page.bodyMarkdown)),
+          map(page => pageExcerpt(page.bodyMarkdown)),
           catchError(() => of(null)),
         )
       : of(null);

@@ -25,6 +25,8 @@ export const ARTWORK_FIELDS = {
   year: 'year',
   originalCode: 'original_code',
   series: 'series',
+  /** The frame, e.g. "Black wooden frame, glass" (the product page's "Frame and size" section, G12). */
+  frame: 'frame',
   /** original, edition or made-to-order (see artworkKind). Must be public: the storefront only gets public fields. */
   kind: 'kind',
   /** Older: yes on a piece made for the buyer. Still counts as kind made-to-order. */
@@ -38,6 +40,7 @@ export interface ArtworkFields {
   /** On a print: the original's product code. */
   originalCode: string | null;
   series: string | null;
+  frame: string | null;
   /** The `kind` field's raw value, or null. */
   kind: string | null;
   madeToOrder: boolean;
@@ -60,6 +63,7 @@ export function artworkFields(fields: CustomField[]): ArtworkFields {
     year: value(ARTWORK_FIELDS.year),
     originalCode: value(ARTWORK_FIELDS.originalCode),
     series: value(ARTWORK_FIELDS.series),
+    frame: value(ARTWORK_FIELDS.frame),
     kind: value(ARTWORK_FIELDS.kind),
     madeToOrder: /^(true|yes|1|да)$/i.test(value(ARTWORK_FIELDS.madeToOrder) ?? ''),
     rest: fields.filter(f => !known.includes(f.name)),

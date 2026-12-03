@@ -209,7 +209,7 @@ describe('the gallery theme', () => {
     expect(taglineLines(null)).toEqual([]);
   });
 
-  it("reads an artwork's size, year, original code, series and made-to-order; the other fields stay as specs", () => {
+  it("reads an artwork's size, year, original code, series, frame and made-to-order; the other fields stay as specs", () => {
     const fields = [
       { name: 'size_cm', label: 'Size', value: '30×40' },
       { name: 'year', label: 'Year', value: 2025 },
@@ -217,12 +217,14 @@ describe('the gallery theme', () => {
       { name: 'paper', label: 'Paper', value: 'Nepalese' },
       { name: 'series', label: 'Series', value: 'Zodiac' },
       { name: 'made_to_order', label: 'Made to order', value: true },
+      { name: 'frame', label: 'Frame', value: 'Black wooden frame, glass' },
     ];
     expect(artworkFields(fields)).toEqual({
       size: '30×40',
       year: '2025',
       originalCode: 'RH-013',
       series: 'Zodiac',
+      frame: 'Black wooden frame, glass',
       kind: null,
       madeToOrder: true,
       rest: [fields[3]],
@@ -232,6 +234,7 @@ describe('the gallery theme', () => {
       year: null,
       originalCode: null,
       series: null,
+      frame: null,
       kind: null,
       madeToOrder: false,
       rest: [],

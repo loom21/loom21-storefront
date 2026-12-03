@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Observable, catchError, forkJoin, map, of, startWith, switchMap, tap } from 'rxjs';
@@ -15,7 +15,9 @@ import { SeoService } from '../../core/seo/seo.service';
 import { StoreConfig } from '../../core/store/store-config';
 import { AvailabilityBadgeComponent } from '../../shared/availability-badge.component';
 import { LoadFailedComponent } from '../../shared/load-failed.component';
+import { BitcoinHelpComponent } from '../../shared/bitcoin-help.component';
 import { MarkdownPipe } from '../../shared/markdown.pipe';
+import { pageExcerpt } from '../../shared/page-excerpt';
 import { PriceComponent } from '../../shared/price.component';
 import { ProductCardComponent } from '../../shared/product-card.component';
 import { SectionHeadingComponent } from '../../shared/section-heading.component';
@@ -27,8 +29,10 @@ interface Related {
   prints: ProductSummary[];
   original: ProductSummary | null;
   more: ProductSummary[];
+  /** The shipping page's first paragraph (Markdown), for the Delivery section (G12); null without one. */
+  shipping: string | null;
 }
-const NO_RELATED: Related = { prints: [], original: null, more: [] };
+const NO_RELATED: Related = { prints: [], original: null, more: [], shipping: null };
 
 /**
  * /p/:slug: the product page, rendered on the server with its JSON-LD. An unpublished or unknown product is a 404.
@@ -38,7 +42,10 @@ const NO_RELATED: Related = { prints: [], original: null, more: [] };
  * price or "Price on request", the sats line, a status pill, the specs from public fields (never the product code), the
  * description, "Add to cart" or else "Ask about this piece" as the main action, and what the buyer can count on.
  * Three lists load after the product (still on the server): its prints (original_code), the original of a print
- * (code), and three more from its collection.
+ * (code), and three more from its collection; with them the shipping page, whose first paragraph opens the Delivery
+ * section. Signature styling (docs/SIGNATURE_PLAN.md): fold-out Delivery, Frame and size, and Care sections under the
+ * actions (G12), a buy bar on phones once the main button has scrolled away (G13), and "How?" after the sats line,
+ * which explains paying with Bitcoin (G14).
  */
 @Component({
   selector: 'app-product-page',
@@ -53,6 +60,7 @@ const NO_RELATED: Related = { prints: [], original: null, more: [] };
     NotFoundPage,
     LoadFailedComponent,
     SectionHeadingComponent,
+    BitcoinHelpComponent,
   ],
   template: `
     @let s = state();
@@ -177,10 +185,12 @@ const NO_RELATED: Related = { prints: [], original: null, more: [] };
                   <p class="gbuy__price gbuy__price--label" data-testid="on-request">{{ 'gallery.priceOnRequest' | t }}</p>
                 }
                 @if (satsLine(); as sats) {
-                  <p class="gbuy__sats" data-testid="sats">
+                  <!-- A div, not a p: the dialog of "How?" (G14) would close a p when the HTML is parsed. -->
+                  <div class="gbuy__sats">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 5 14h6l-1 8 8-12h-6z" /></svg>
-                    {{ 'product.satsLine' | t: { sats } }}
-                  </p>
+                    <span data-testid="sats">{{ 'product.satsLine' | t: { sats } }}</span>
+                    <app-bitcoin-help label="btc.how" testId="btc-how" />
+                  </div>
                 }
                 <p class="gpill" [class.gpill--out]="pill === 'sold' || pill === 'outOfStock'" data-testid="status">
                   <i aria-hidden="true"></i>{{ 'gallery.status.' + pill | t }}
@@ -236,7 +246,7 @@ const NO_RELATED: Related = { prints: [], original: null, more: [] };
                         </button>
                       </div>
                     }
-                    <button type="button" class="btn" (click)="add(p)" [disabled]="!canAdd()" data-testid="add-to-cart">
+                    <button #addButton type="button" class="btn" (click)="add(p)" [disabled]="!canAdd()" data-testid="add-to-cart">
                       {{ 'product.addToCart' | t }}
                     </button>
                     @if (askLink(); as product) {
@@ -278,23 +288,56 @@ const NO_RELATED: Related = { prints: [], original: null, more: [] };
                         {{ a.payment | t }}
                       </li>
                     }
-                    @if (a.shipping; as page) {
-                      <li>
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                          <path d="M3 6h11v10H3zM14 10h4l3 3v3h-7" />
-                          <circle cx="7" cy="18" r="1.6" />
-                          <circle cx="17" cy="18" r="1.6" />
-                        </svg>
-                        <a [routerLink]="['/pages', page.type]" data-testid="shipping-link">{{ 'product.shipping' | t }}</a>
-                      </li>
-                    }
-                    @if (a.returns) {
-                      <li data-testid="returns">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4" /></svg>
-                        {{ 'product.returns' | t }}
-                      </li>
-                    }
                   </ul>
+                }
+
+                <!-- G12: fold-out sections; native <details>, so they work without JavaScript. -->
+                @let delivery = deliveryInfo();
+                @let frame = frameInfo();
+                @if (delivery || frame || care()) {
+                  <div class="gfold" data-testid="fold">
+                    @if (delivery) {
+                      <details open data-testid="fold-delivery">
+                        <summary>{{ 'product.fold.delivery' | t }}</summary>
+                        <div class="gfold__body">
+                          @if (related().shipping; as paragraph) {
+                            <div class="prose" [innerHTML]="paragraph | markdown" data-testid="shipping-summary"></div>
+                          }
+                          @if (delivery.page; as page) {
+                            <p>
+                              <a [routerLink]="['/pages', page.type]" data-testid="shipping-link">{{ 'product.shipping' | t }} →</a>
+                            </p>
+                          }
+                          @if (delivery.returns) {
+                            <p data-testid="returns">{{ 'product.returns' | t }}</p>
+                          }
+                        </div>
+                      </details>
+                    }
+                    @if (frame) {
+                      <details data-testid="fold-frame">
+                        <summary>{{ 'product.fold.frame' | t }}</summary>
+                        <dl class="gfold__body gfold__dl">
+                          @if (frame.frame) {
+                            <dt>{{ 'product.frame' | t }}</dt>
+                            <dd>{{ frame.frame }}</dd>
+                          }
+                          @if (frame.size) {
+                            <dt>{{ 'product.size' | t }}</dt>
+                            <dd>{{ 'gallery.size' | t: { size: frame.size } }}</dd>
+                          }
+                        </dl>
+                      </details>
+                    }
+                    @if (care()) {
+                      <details data-testid="fold-care">
+                        <summary>{{ 'product.fold.care' | t }}</summary>
+                        <div class="gfold__body">
+                          <p>{{ 'product.careText' | t }}</p>
+                        </div>
+                      </details>
+                    }
+                  </div>
                 }
               </div>
             </div>
@@ -323,6 +366,13 @@ const NO_RELATED: Related = { prints: [], original: null, more: [] };
                   }
                 </div>
               </section>
+            }
+            @if (barPrice(); as price) {
+              <!-- G13: phones only (CSS); shown once the main button has scrolled out of view above; the same cart action. -->
+              <div class="gbar" [class.is-shown]="barShown()" [attr.inert]="barShown() ? null : ''" data-testid="buy-bar">
+                <span class="gbar__price">{{ price }}</span>
+                <button type="button" class="btn" (click)="add(p)" [disabled]="!canAdd()">{{ 'product.addToCart' | t }}</button>
+              </div>
             }
           </article>
         } @else {
@@ -529,7 +579,14 @@ export class ProductPage {
         catchError(() => of([] as ProductSummary[])),
       );
     const originalCode = artworkFields(p.customFields).originalCode;
+    const shippingPage = this.deliveryInfo()?.page;
     return forkJoin({
+      shipping: shippingPage
+        ? this.api.page(shippingPage.type).pipe(
+            map(page => pageExcerpt(page.bodyMarkdown).paragraph),
+            catchError(() => of(null)),
+          )
+        : of(null),
       prints: p.code ? list({ field: `${ARTWORK_FIELDS.originalCode}:${p.code}`, pageSize: 12 }) : of([]),
       original: originalCode ? list({ code: originalCode, pageSize: 1 }).pipe(map(items => items[0] ?? null)) : of(null),
       more: p.categorySlug ? list({ category: p.categorySlug, soldLast: true, pageSize: 4 }).pipe(map(items => items.slice(0, 3))) : of([]),
@@ -596,18 +653,61 @@ export class ProductPage {
     return specs.filter(s => s.value);
   });
 
-  /** Gallery: what the buyer can count on, for a piece that is still available. */
+  /** Gallery: how the buyer can pay, for a piece that is still available (delivery and returns are in the Delivery section). */
   readonly assurances = computed(() => {
     const p = this.product();
     const store = this.config.store();
     if (!p || !store || this.outOfStock()) return null;
-    const a = {
-      payment: this.config.canOrder() && p.price > 0 ? paymentKey(store.paymentMethods) : null,
-      shipping: p.isService ? null : (this.config.pages().find(page => page.type === 'shipping') ?? null),
-      returns: returnable(p, this.kind()),
-    };
-    return a.payment || a.shipping || a.returns ? a : null;
+    const payment = this.config.canOrder() && p.price > 0 ? paymentKey(store.paymentMethods) : null;
+    return payment ? { payment } : null;
   });
+
+  /**
+   * G12, Delivery (open): the shipping page (its first paragraph comes with the related lists) and the 14-day return
+   * line unless the piece is made to order; for a piece that can still be had and isn't a service.
+   */
+  readonly deliveryInfo = computed(() => {
+    const p = this.product();
+    if (!p || p.isService || this.outOfStock()) return null;
+    const page = this.config.pages().find(x => x.type === 'shipping') ?? null;
+    const returns = returnable(p, this.kind());
+    return page || returns ? { page, returns } : null;
+  });
+
+  /** G12, Frame and size: the public field `frame` and size_cm; null when both are missing. */
+  readonly frameInfo = computed(() => {
+    const { frame, size } = this.artwork();
+    return frame || size ? { frame, size } : null;
+  });
+
+  /** G12, Care for the work: for anything that isn't a service. */
+  readonly care = computed(() => {
+    const p = this.product();
+    return !!p && !p.isService;
+  });
+
+  /** G13: the buy bar's price, when the piece can go in the cart; null leaves the bar out. */
+  readonly barPrice = computed(() => (this.buyable() && this.config.canOrder() ? this.priceText() : null));
+  /** G13: the main button has scrolled out of view above (under the sticky header). */
+  readonly barShown = signal(false);
+  private readonly addButton = viewChild<ElementRef<HTMLElement>>('addButton');
+
+  constructor() {
+    // G13: in the browser only (no IntersectionObserver on the server); follows the button as products change.
+    effect(onCleanup => {
+      const button = this.addButton()?.nativeElement;
+      this.barShown.set(false);
+      if (!button || typeof IntersectionObserver === 'undefined') return;
+      // The root reaches from under the sticky header (64px) far below the viewport, so the button "intersects" until it
+      // has scrolled up past the header. An observer only calls back when that flips: with the root ending at the
+      // viewport, a jump from below the fold to above it (End, a fling) would flip nothing and leave the bar hidden.
+      const observer = new IntersectionObserver(([entry]) => this.barShown.set(!entry.isIntersecting), {
+        rootMargin: '-64px 0px 100000px 0px',
+      });
+      observer.observe(button);
+      onCleanup(() => observer.disconnect());
+    });
+  }
 
   private hasForm(type: 'contact' | 'commission', page: string): boolean {
     return !!this.config.store()?.forms[type] && this.config.pages().some(x => x.type === page);
