@@ -223,27 +223,33 @@ without a grant and accepted with one, settings validation (unknown key, bad enu
 Dev data: set storefront 8 to rosha and add the grant for owner 72 in a separate dev-only script.
 ```
 
-**T3 (loom21 ClientApp): theme picker and settings form**
+**T3 (loom21 ClientApp): theme picker and settings form** (updated after T2, see section 9)
 
 ```
-Read docs/THEMES_PLAN.md section 6 and the Look & SEO tab under ClientApp (Settings → Storefronts). Add a "Theme" section at the
-top: cards for the themes from GET api/storefronts/themes (preview image, name in the UI language, a "Private" badge for granted
-themes, the current one marked), and under it a settings form generated from the selected theme's schema (color → colour
-picker, enum → segmented control or select, boolean → toggle), with "Reset to theme defaults". A "Preview" button calls
-theme-preview and opens the returned URL in a new tab; "Save" stores theme + themeSettings through the existing update. Changing
-theme keeps settings that exist in the new schema and drops the rest (say so in a hint). EN and BG texts. Tests for the form
-generation and the save payload.
+Read docs/THEMES_PLAN.md sections 6 and 9 and the Look & SEO tab under ClientApp (Settings → Storefronts). Add a "Theme" section
+at the top: cards for the themes from GET api/storefronts/themes (preview image from ClientApp/src/assets/themes/<id>.webp — make
+the registry return that path and add 1200×750 webp screenshots for default, gallery and rosha; name in the UI language; a
+"Private" badge for granted themes; the current one marked), and under it a settings form generated from the selected theme's
+schema (color → colour picker, enum → segmented control or select, boolean → toggle), with "Reset to theme defaults". Replace the
+old accent colour field with the theme's accent setting, and write Loom21.Data/Scripts/StorefrontThemeAccent.sql (idempotent)
+that copies each storefront's AccentColor into ThemeSettings.accent where no accent is set; keep reading AccentColor as a fallback
+only. "Preview" calls theme-preview and opens the returned URL in a new tab; when the URL is null, disable the button with the hint
+"Preview needs a hosted address (yourstore.loom21.shop or your own domain)". "Save" stores theme + themeSettings through the
+existing update. Changing theme keeps settings that exist in the new schema and drops the rest (say so in a hint). EN and BG
+texts. Tests for the form generation, the save payload and the accent migration.
 ```
 
-**T4 (storefront): use theme settings and preview**
+**T4 (storefront): use theme settings and preview** (updated after T2, see section 9)
 
 ```
 After T2: npm run api:fetch && npm run api:types. Remove THEME_OVERRIDE. resolveTheme(store.theme, store.themeSettings) applies
 the settings: accent (derived roles as today), fontPairing (switch --font-display/--font-body and load only that pairing's
 fonts), tileRatio, cardStyle, paperTexture, colorScheme (light only: no dark tokens). Pass ?preview=<token> from the page URL to
 GET /store on the server and in the browser; when a preview is active, bypass the HTML cache, add <meta name="robots"
-content="noindex"> and show a small fixed "Preview" label. e2e: a store with each setting changed; preview URL shows the previewed
-theme and isn't cached.
+content="noindex"> and show a small fixed "Preview" label. When the page URL has ?preview= but GET /store returns preview: false, show a small fixed
+notice "Прегледът е изтекъл. Отворете нов от админа." / "This preview has expired. Open a new one from the admin." (i18n),
+visible only on that page view. e2e: a store with each setting changed; preview URL shows the previewed theme and isn't cached;
+an expired token shows the saved look plus the notice.
 ```
 
 Order: T1 → T2 → T3 and T4 (either order). T1 is safe before Nadya's launch (no visual change).
@@ -256,3 +262,16 @@ Order: T1 → T2 → T3 and T4 (either order). T1 is safe before Nadya's launch 
 | Accent, logo, hero, colour scheme | ✓ | ✓ | ✓ |
 | Font pairing, tile ratio, card style, paper texture, preview | | ✓ | ✓ |
 | Private (bespoke) theme | | one-off build fee | one-off build fee |
+
+## 9. T2 outcome: decisions (2026-12-04)
+
+| # | T2 chose | Decision | Follow-up |
+|---|---|---|---|
+| 1 | Accent order: theme default → old `Storefronts.AccentColor` → `themeSettings.accent`, so existing stores keep their colour | Keep for now; retire the old column | T3: Look & SEO's accent field writes `themeSettings.accent`; `StorefrontThemeAccent.sql` copies `AccentColor` into settings once; `AccentColor` only a fallback, drop it in a later cleanup |
+| 2 | Settings omitted from a save are kept (when the theme supports them); `{}` clears them | Agree | none |
+| 3 | A removed grant leaves the store on its private theme (still saveable, can't switch back once moved off) | Agree: never break a live store | Moving a store off a private theme is a deliberate support action (set theme to `gallery`) |
+| 4 | Gallery's `paperTexture` defaults to off (rosha on) | Agree: public themes start neutral | none |
+| 5 | Expired, altered or other-storefront preview tokens return the saved look with `preview: false` | Agree for visitors | T4: show "This preview has expired" when `?preview=` is in the URL but `preview` is false |
+| 6 | Preview URL uses the verified custom domain, else the subdomain; null without a hosted address (token still returned) | Agree | T3: disable Preview with a hint when the URL is null |
+| 7 | Theme `preview` image is a path on the hosted store (`/themes/<id>/preview.webp`) | **Change**: theme thumbnails are Loom21's own assets | T3: serve from `ClientApp/src/assets/themes/<id>.webp`; the registry returns that path; 1200×750 webp per theme |
+| 8 | Other save errors (400) are reported before theme errors (422) | Agree | none |
