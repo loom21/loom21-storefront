@@ -1560,16 +1560,20 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     opacity: 0.16;
     pointer-events: none;
     /*
-     * H1: the print only at the screen's two edges, clear behind the columns in the middle. The print is centred and
-     * wider than a phone, so the stops are measured from its centre in vw, not in % of the print.
+     * H1 (docs/SIGNATURE_PLAN.md, section 6): the print only at the two edges, clear behind the columns in the middle.
+     * On phones the 900px print is centred and much wider than the screen, so % of the print would leave nothing in view:
+     * there the stops are measured from its centre in vw.
      */
-    --edge-mask: linear-gradient(
-      to right,
-      #000 calc(50% - 30vw),
-      transparent calc(50% - 14vw),
-      transparent calc(50% + 14vw),
-      #000 calc(50% + 30vw)
-    );
+    --edge-mask: linear-gradient(to right, #000 0 20%, transparent 32% 68%, #000 80%);
+    @media (max-width: 899.98px) {
+      --edge-mask: linear-gradient(
+        to right,
+        #000 calc(50% - 30vw),
+        transparent calc(50% - 14vw),
+        transparent calc(50% + 14vw),
+        #000 calc(50% + 30vw)
+      );
+    }
     -webkit-mask-image: var(--edge-mask);
     mask-image: var(--edge-mask);
   }

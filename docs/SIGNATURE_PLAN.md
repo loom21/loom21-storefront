@@ -109,3 +109,34 @@ scrolling past the button at 390px and not for unavailable pieces, dialog opens/
 - A December spotlight photo of a wreath.
 - Remove sizes from titles ("Сладък грах (21x30)" → "Сладък грах"); the size shows from `size_cm`.
 - The public custom field `frame` (e.g. "Черна дървена рамка, стъкло") on the pieces that have one.
+
+---
+
+## 6. Status after G-A and G-B (checked in Chrome, 2026-12-03)
+
+**Matches the canvas:** paper grain (off in dark mode), translucent header, sprig above titles, mats on tiles, spotlights, About and product photo (dark mats `#1C2B3C`), the 2×2 wall with a 34px title on the big piece, About with the logo as a signature, the promise band with "Как да платя с Биткойн?", the cyanotype footer, grey breadcrumbs, sticky info column (`top: 104px`), the three fold-outs (Доставка open), the explainer dialog (opens from "Как?", Esc closes, focus returns), the phone buy bar after scrolling past the button.
+
+**Small fixes (one session):**
+
+| # | Issue | Fix |
+|---|---|---|
+| H1 | Footer botanicals sit behind the link columns (eucalyptus behind Магазин, lavender behind Контакти), so text competes with the print | `mask-image: linear-gradient(to right, #000 0 20%, transparent 32% 68%, #000 80%)` on the print, so it lives at the two edges only |
+| H2 | The wall's big piece ends ~84px above the second row of small ones | Big tile as a flex column, mat `flex: 1`, pic fills it (`aspect-ratio: auto; height: 100%`, `object-fit: cover`), so its bottom lines up with row 2 |
+| H3 | The sprig reads as a thin squiggle at 96×21 | 120×26, stem stroke 1.6, leaves 20% larger |
+| H4 | Explainer step numbers are tiny numerals in outline circles | 40px circles filled `--accent-soft`, numerals 22px display serif in `--accent-ink` (as on the canvas) |
+| H5 | "Цялата колекция → →" on the product page (arrow in the string and in the template) | Keep the arrow in one place (the template) and remove it from bg.json/en.json |
+| H6 | ~260px of empty space between the promise band and the footer | Promise band margin-bottom 0; footer margin-top 96px (64px on phones) |
+
+**Prompt H (storefront):**
+
+```
+Read docs/SIGNATURE_PLAN.md section 6 and fix H1–H6 in the gallery theme: H1 mask the footer botanicals to the two edges
+(mask-image as in the table, with -webkit-mask-image); H2 make the wall's big tile fill the height of the two small rows (flex
+column, mat flex 1, picture fills, object-fit cover) at desktop only; H3 sprig 120×26, stem 1.6, leaves 20% larger; H4 explainer
+step numbers: 40px circles in --accent-soft with 22px --font-display numerals in --accent-ink; H5 remove the duplicated arrow in
+"Цялата колекция" (keep it in the template, drop it from bg.json and en.json, check other keys for the same pattern); H6 spacing
+between the promise band and the footer: footer margin-top 96px desktop, 64px phones, no extra margin under the band. Update the
+gallery e2e snapshots.
+```
+
+**Content:** the Shipping page is still the EN template ("[List each shipping method…]") and shows in the Доставка fold-out and the promise band; About text and heading; sizes in titles; footer bio (EN).

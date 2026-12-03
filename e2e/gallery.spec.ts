@@ -287,14 +287,17 @@ test.describe('gallery theme', () => {
     await expect(print).toHaveAttribute('src', '/images/gallery/cyanotype-botanicals.svg');
     await expect(print).toHaveCSS('opacity', '0.16');
     // H1: masked to the two edges (opaque at the ends, clear in the middle).
+    // Desktop: the plan's stops, in % of the print.
     await expect(print).toHaveCSS(
       'mask-image',
-      /^linear-gradient\(to right, rgb\(0, 0, 0\) .*rgba\(0, 0, 0, 0\) .*rgba\(0, 0, 0, 0\) .*rgb\(0, 0, 0\) /,
+      /^linear-gradient\(to right, rgb\(0, 0, 0\) .*20%.*rgba\(0, 0, 0, 0\) 32%.*68%.*rgb\(0, 0, 0\) 80%/,
     );
     await expect(page.locator('.gfooter__cols')).toHaveCSS('padding-top', '88px');
 
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.locator('.gbuy')).toHaveCSS('position', 'static');
+    // Phones: the stops follow the screen, so the edges stay in view on the wider print.
+    await expect(print).toHaveCSS('mask-image', /^linear-gradient\(to right, rgb\(0, 0, 0\) calc\(.*rgba\(0, 0, 0, 0\) calc\(/);
   });
 
   test('dark mode: no paper grain; reduced motion: no lift and no fade', async ({ browser }) => {
