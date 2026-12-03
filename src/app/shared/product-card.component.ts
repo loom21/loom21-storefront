@@ -20,25 +20,32 @@ import { PriceComponent } from './price.component';
   template: `
     @let p = product();
     @if (config.gallery()) {
-      <a class="tile" [routerLink]="link()" data-testid="tile">
-        <div class="tile__photo">
-          @if (p.image) {
-            <img
-              [src]="p.image.normal"
-              [alt]="p.name"
-              [width]="size().width"
-              [height]="size().height"
-              [attr.loading]="eager() ? 'eager' : 'lazy'"
-              [attr.fetchpriority]="eager() ? 'high' : null"
-              decoding="async"
-            />
-          }
+      <a class="tile" [class.tile--feature]="feature()" [routerLink]="link()" data-testid="tile">
+        <div class="gmat">
+          <div class="tile__photo gmat__pic">
+            @if (p.image) {
+              <img
+                [src]="feature() ? p.image.large : p.image.normal"
+                [alt]="p.name"
+                [width]="size().width"
+                [height]="size().height"
+                [attr.loading]="eager() ? 'eager' : 'lazy'"
+                [attr.fetchpriority]="eager() ? 'high' : null"
+                decoding="async"
+              />
+            }
+          </div>
         </div>
         <span class="tile__name">{{ p.name }}</span>
         @let l = label();
         @switch (l.kind) {
           @case ('price') {
-            <span class="tile__price" data-testid="price">{{ config.price(l.amount, null) }}</span>
+            <span class="tile__price"
+              ><span data-testid="price">{{ config.price(l.amount, null) }}</span>
+              @if (sizeCm(); as cm) {
+                <span data-testid="tile-size"> · {{ 'gallery.size' | t: { size: cm } }}</span>
+              }
+            </span>
           }
           @case ('onRequest') {
             <span class="tile__label" data-testid="on-request">{{ 'gallery.priceOnRequest' | t }}</span>
@@ -80,6 +87,10 @@ export class ProductCardComponent {
   readonly product = input.required<ProductSummary>();
   /** The first cards on a page load at once (they are the largest paint). */
   readonly eager = input(false);
+  /** Gallery: the large first tile of the home wall (G5): the large photo, and the size after the price. */
+  readonly feature = input(false);
+  /** Gallery: the size_cm field ("30×40"), when the caller has it (a grid's product has no custom fields). */
+  readonly sizeCm = input<string | null>(null);
   /** Without a size from the API: 4:5 in the gallery theme, square otherwise (as before). */
   readonly size = computed(() => imageSize(this.product().image, 400, this.config.gallery() ? 500 : 400));
   /**

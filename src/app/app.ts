@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, afterNextRender, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { TPipe } from './core/i18n/i18n.service';
 import { StoreConfig } from './core/store/store-config';
@@ -39,6 +39,30 @@ import { HeaderComponent } from './shared/layout/header.component';
 export class App {
   readonly config = inject(StoreConfig);
   private readonly document = inject(DOCUMENT);
+
+  constructor() {
+    afterNextRender(() => this.fadeImages());
+  }
+
+  /**
+   * Gallery theme (docs/SIGNATURE_PLAN.md, G10): photos fade in as they load. Only once the app runs in the browser, so
+   * a page without JavaScript (or before it starts) shows every image as it is. The server's images that may already
+   * be painting (loaded, or not lazy: the hero) are marked first, so none disappears; from then on each image is marked
+   * when it loads or fails. The CSS only hides unmarked images under html.gfade and without prefers-reduced-motion.
+   */
+  private fadeImages(): void {
+    if (!this.config.gallery()) return;
+    const doc = this.document;
+    const mark = (event: Event) => {
+      if (event.target instanceof HTMLImageElement) event.target.classList.add('is-loaded');
+    };
+    doc.addEventListener('load', mark, true);
+    doc.addEventListener('error', mark, true);
+    doc.querySelectorAll('img').forEach(img => {
+      if (img.complete || img.loading !== 'lazy') img.classList.add('is-loaded');
+    });
+    doc.documentElement.classList.add('gfade');
+  }
 
   retry(): void {
     this.document.defaultView?.location.reload();

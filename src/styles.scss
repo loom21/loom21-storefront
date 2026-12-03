@@ -1062,13 +1062,21 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
   --photo-max-height: min(80vh, 900px);
   --font-display: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
   --font-body: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* Mounted prints (docs/SIGNATURE_PLAN.md, G4): the mat, its inner line round the photo, its shadow. */
+  --mat: #fbfaf6;
+  --mat-line: rgba(34, 33, 31, 0.12);
+  --mat-shadow: 0 1px 2px rgba(34, 33, 31, 0.06), 0 18px 30px -22px rgba(34, 33, 31, 0.45);
+  --mat-shadow-hover: 0 1px 2px rgba(34, 33, 31, 0.06), 0 26px 40px -24px rgba(34, 33, 31, 0.55);
+  --header-shadow: rgba(34, 33, 31, 0.35);
   font-family: var(--font-body);
   font-size: 16px;
   line-height: 1.7;
   letter-spacing: 0.02em;
 }
+/* G1: handmade paper, a 240 px tile (none in dark mode). */
 [data-theme='gallery'] body {
-  background: var(--bg);
+  background: var(--bg) url('/images/gallery/paper-grain.png') repeat;
+  background-size: 240px;
   color: var(--fg);
 }
 @media (prefers-color-scheme: dark) {
@@ -1084,6 +1092,14 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     --muted: #a9a59c;
     --surface: #1c2b3c;
     --border: #2c3d51;
+    --mat: #1c2b3c;
+    --mat-line: rgba(244, 241, 234, 0.12);
+    --mat-shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 18px 30px -22px rgba(0, 0, 0, 0.7);
+    --mat-shadow-hover: 0 1px 2px rgba(0, 0, 0, 0.2), 0 26px 40px -24px rgba(0, 0, 0, 0.8);
+    --header-shadow: color-mix(in srgb, var(--bg), black 55%);
+  }
+  [data-theme='gallery'] body {
+    background-image: none;
   }
 }
 
@@ -1323,15 +1339,23 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
   }
 
   /*
-   * Header (design pass, decisions 1-3): on paper with a hairline under it. The logo left, one nav row centred, search,
-   * cart and (below 900px) the menu right. The account logo is black on white: multiply drops the white on paper; in
-   * dark mode it is inverted and screen-blended, so no white box either way.
+   * Header (design pass, decisions 1-3): the logo left, one nav row centred, search, cart and (below 900px) the menu
+   * right. The account logo is black on white: multiply drops the white on paper; in dark mode it is inverted and
+   * screen-blended, so no white box either way. G2: it stays at the top, 92% paper with a light blur over the page, a
+   * hairline and a soft shadow under it. Anchors scroll clear of it (scroll-padding).
    */
+  & {
+    scroll-padding-top: 88px;
+  }
   .gheader {
-    position: relative;
+    position: sticky;
+    top: 0;
     z-index: 20;
-    background: var(--bg);
-    border-bottom: 1px solid var(--border);
+    background: color-mix(in srgb, var(--bg) 92%, transparent);
+    backdrop-filter: saturate(1.2) blur(6px);
+    box-shadow:
+      0 1px 0 var(--border),
+      0 6px 18px -14px var(--header-shadow);
   }
   .gheader a {
     color: var(--fg);
@@ -1516,11 +1540,28 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
   .gfooter :focus-visible {
     outline-color: var(--accent-text);
   }
+  /* G8: a cyanotype print of botanicals along the band's bottom, behind the columns. */
+  .gfooter__band {
+    position: relative;
+    overflow: hidden;
+  }
+  .gfooter__print {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    width: 1400px;
+    max-width: none;
+    height: auto;
+    transform: translateX(-50%);
+    opacity: 0.16;
+    pointer-events: none;
+  }
   .gfooter__cols {
+    position: relative;
     display: grid;
     grid-template-columns: 1.4fr 1fr 1fr 1fr;
     gap: 40px clamp(24px, 4vw, 64px);
-    padding-top: clamp(40px, 6vw, 72px);
+    padding-top: 88px;
     padding-bottom: clamp(40px, 6vw, 72px);
   }
   .gfooter ul {
@@ -1583,6 +1624,10 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
   @media (max-width: 899.98px) {
     .gfooter__cols {
       grid-template-columns: 1fr 1fr;
+      padding-top: 56px;
+    }
+    .gfooter__print {
+      width: 900px;
     }
     .gfooter__brand {
       grid-column: 1 / -1;
@@ -1664,8 +1709,8 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     display: block;
     text-decoration: none;
   }
+  /* In a mat (G4); the photo itself is cropped to 4:3. */
   .gspot__photo {
-    display: block;
     aspect-ratio: 4 / 3;
     background: var(--surface);
   }
@@ -1676,7 +1721,7 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     object-fit: cover;
   }
   .gspot__eyebrow {
-    margin: 16px 0 0;
+    margin: 20px 0 0;
   }
   .gspot__title {
     @include type-d5;
@@ -1698,9 +1743,9 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
       scroll-snap-type: x mandatory;
       scroll-padding-inline: var(--pad);
       scrollbar-width: none;
-      /* Room for a tile's focus ring, which the scroller would clip. */
+      /* Room for a tile's focus ring and its mat's shadow, which the scroller would clip. */
       padding-top: 4px;
-      padding-bottom: 4px;
+      padding-bottom: 24px;
     }
     .gspot::-webkit-scrollbar {
       display: none;
@@ -1710,20 +1755,88 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
       scroll-snap-align: start;
     }
   }
+  /*
+   * G3: a section's title centred under a botanical sprig in --accent-ink (SectionHeadingComponent), an optional
+   * eyebrow above it and an optional link under it.
+   */
+  .gsechead {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    text-align: center;
+  }
+  .gsechead__sprig {
+    flex: none;
+    width: 96px;
+    height: 21px;
+    margin-bottom: 8px;
+    color: var(--accent-ink);
+  }
+  .gsechead .eyebrow {
+    margin: 0;
+  }
+  .gsechead__title {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  h2.gsechead__title {
+    @include type-d3;
+  }
+  h1.gsechead__title {
+    @include type-d1;
+    max-width: 20ch;
+  }
+  .gsechead__link {
+    @include type-s2;
+    display: inline-block;
+    padding: 6px 0;
+    letter-spacing: 0.04em;
+    text-decoration: none;
+  }
+  .gsechead__link:hover {
+    text-decoration: underline;
+  }
+  :is(.ghome__section, .gsection) > .gsechead {
+    margin-bottom: var(--ggap);
+  }
+
+  /*
+   * G4: mounted prints. The photo's box (a tile's, a spotlight's, the About photo's, the product photo's) sits in a light
+   * mat with a 1 px line round it and a soft shadow; a linked one lifts 3 px on hover.
+   */
+  .gmat {
+    display: block;
+    padding: 7%;
+    background: var(--mat);
+    box-shadow: var(--mat-shadow);
+    transition:
+      transform 0.35s ease,
+      box-shadow 0.35s ease;
+  }
+  .gmat__pic {
+    display: block;
+    overflow: hidden;
+    outline: 1px solid var(--mat-line);
+    outline-offset: 0;
+  }
+  a:hover > .gmat {
+    transform: translateY(-3px);
+    box-shadow: var(--mat-shadow-hover);
+  }
+  @media (max-width: 899.98px) {
+    .gmat {
+      padding: 6%;
+    }
+  }
+
   .gintro {
     padding-top: clamp(32px, 6vw, 80px);
     padding-bottom: clamp(16px, 3vw, 40px);
-    text-align: center;
-  }
-  .gintro__title {
-    @include type-d1;
-    margin: 0 auto;
-    max-width: 20ch;
-    overflow-wrap: anywhere;
   }
   .gintro__text {
     @include type-s1;
-    margin: 16px auto 0;
+    margin: 10px auto 0;
     max-width: 52ch;
     color: var(--muted);
   }
@@ -1731,34 +1844,56 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     margin-top: calc(var(--ggap) * 1.5);
     margin-bottom: calc(var(--ggap) * 2);
   }
-  .ghome__head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 8px 24px;
-    margin-bottom: var(--ggap);
-    padding-bottom: 16px;
-    border-bottom: 1px solid var(--border);
-  }
-  .ghome__title {
-    @include type-d3;
-    margin: 0;
-  }
-  .ghome__all {
-    @include type-s2;
-    letter-spacing: 0.04em;
-    text-decoration: none;
-  }
-  .ghome__all:hover,
   .gabout__links a:hover,
-  .gstrip a:hover {
+  .gpromise a:hover {
     text-decoration: underline;
   }
+
+  /*
+   * G5: "Available now" as a wall. Four columns, the newest piece large (2×2, its title D4, the price · size), four
+   * beside it; below 900px the large one across the width, then two columns.
+   */
+  .gwall {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 44px 32px;
+    align-items: start;
+  }
+  .gwall > :first-child {
+    grid-column: span 2;
+    grid-row: span 2;
+  }
+  .tile--feature .tile__name {
+    @include type-d4;
+    margin-top: 12px;
+  }
+  .tile--feature :is(.tile__price, .tile__label) {
+    font-size: 16px;
+  }
+  .gwall > :not(:first-child) .tile__name {
+    font-size: 21px;
+  }
+  @media (max-width: 899.98px) {
+    .gwall {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 28px 14px;
+    }
+    .gwall > :first-child {
+      grid-row: auto;
+    }
+    .tile--feature .tile__name {
+      font-size: 26px;
+    }
+    .gwall > :not(:first-child) .tile__name {
+      font-size: 18px;
+    }
+  }
+
+  /* G6: About in 5:6 columns, the photo 4:5 in a mat, the account's logo under the text as a signature. */
   .gabout {
     display: grid;
     grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-    gap: calc(var(--ggap) * 1.5);
+    gap: calc(var(--ggap) * 1.8);
     align-items: center;
   }
   .gabout--text {
@@ -1775,6 +1910,19 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     width: 100%;
     height: 100%;
     object-fit: cover;
+  }
+  .gabout__sig {
+    display: block;
+    height: 54px;
+    width: auto;
+    max-width: 240px;
+    margin: 22px 0 4px;
+    object-fit: contain;
+    mix-blend-mode: multiply;
+    @media (prefers-color-scheme: dark) {
+      filter: invert(1);
+      mix-blend-mode: screen;
+    }
   }
   .gabout__title {
     @include type-d3;
@@ -1803,27 +1951,64 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
   @media (max-width: 899.98px) {
     .gabout {
       grid-template-columns: minmax(0, 1fr);
+      gap: 28px;
     }
-    .gabout__photo {
+    .gabout > .gmat {
       max-width: 520px;
     }
   }
-  .gstrip ul {
+
+  /* G7: the promise band, a column each (payment, delivery, one of a kind) between hairlines; one column on phones. */
+  .gpromise {
     list-style: none;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 12px 48px;
-    margin: 0 0 var(--ggap);
-    padding: 24px 0;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 32px;
+    margin: calc(var(--ggap) * 2.5) 0 var(--ggap);
+    padding: 40px 0;
     border-top: 1px solid var(--border);
     border-bottom: 1px solid var(--border);
-    @include type-s2;
-    color: var(--muted);
-    text-align: center;
   }
-  .gstrip a {
+  .gpromise li {
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+  }
+  .gpromise svg {
+    flex: none;
+    width: 26px;
+    height: 26px;
+    margin-top: 2px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    color: var(--accent-ink);
+  }
+  .gpromise__title {
+    @include display-font;
+    margin: 0 0 4px;
+    font-size: 21px;
+    font-weight: 400;
+    line-height: 1.2;
+  }
+  .gpromise p {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.55;
+  }
+  .gpromise a {
+    font-size: 14px;
     text-decoration: none;
+    white-space: nowrap;
+  }
+  @media (max-width: 899.98px) {
+    .gpromise {
+      grid-auto-flow: row;
+      gap: 20px;
+    }
   }
   .more--center {
     text-align: center;
@@ -1886,7 +2071,7 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     object-fit: contain;
   }
   .tile__name {
-    margin-top: 8px;
+    margin-top: 12px;
     @include type-d5;
   }
   .tile:hover .tile__name {
@@ -1989,6 +2174,16 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     margin: 0;
     padding: 20px 0;
   }
+  /* G9: the trail in --muted, underlined only on hover. */
+  .gcrumbs a {
+    color: var(--muted);
+    text-decoration: none;
+  }
+  .gcrumbs a:hover {
+    color: var(--fg);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
   .gproduct {
     padding-bottom: clamp(48px, 6vw, 96px);
   }
@@ -2003,18 +2198,34 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
       gap: 64px;
       align-items: start;
     }
+    /* G11: the text stays beside the photos while they scroll, under the sticky header. */
+    .gbuy {
+      position: sticky;
+      top: 104px;
+    }
   }
   /*
-   * The photo's box: --tile-ratio, as large as the column and the height cap allow, centred in its column. The width is
-   * computed rather than auto, which would wait for the photo's own size (an empty box until it loads). Inside it, one
-   * slide per photo in a horizontal scroll-snap track: a swipe on touch, the arrows and thumbnails scroll it.
+   * The photo's box: --tile-ratio, as large as the column (less its mat) and the height cap allow, centred in its
+   * column. The width is computed from the column (container units) rather than auto, which would wait for the photo's
+   * own size (an empty box until it loads); the mat (G4) wraps it at that width. Inside it, one slide per photo in a
+   * horizontal scroll-snap track: a swipe on touch, the arrows and thumbnails scroll it.
    */
+  .gphoto {
+    container-type: inline-size;
+    --mat-pad: clamp(12px, 3vw, 36px);
+    --stage-width: min(100cqw - 2 * var(--mat-pad), var(--photo-max-height) * var(--tile-ratio));
+  }
+  .gphoto__mat {
+    width: fit-content;
+    margin-inline: auto;
+    padding: var(--mat-pad);
+  }
   .gphoto__stage {
     position: relative;
-    width: min(100%, calc(var(--photo-max-height) * var(--tile-ratio)));
+    width: var(--stage-width);
     aspect-ratio: var(--tile-ratio);
     max-height: var(--photo-max-height);
-    margin-inline: auto;
+    outline: 1px solid var(--mat-line);
     background: var(--surface);
   }
   .gphoto__track {
@@ -2100,12 +2311,12 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  /* Under the photo's box, lined up with its left edge */
+  /* Under the mat, lined up with its left edge */
   .gphoto__thumbs {
     display: flex;
     gap: 12px;
-    width: min(100%, calc(var(--photo-max-height) * var(--tile-ratio)));
-    margin: 14px auto 0;
+    width: calc(var(--stage-width) + 2 * var(--mat-pad));
+    margin: 18px auto 0;
     overflow-x: auto;
   }
   .gphoto__thumb {
@@ -2612,6 +2823,28 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
   }
   .gempty__newest {
     margin-top: clamp(48px, 6vw, 80px);
+  }
+}
+
+/*
+ * G10: photos fade in as they load. App marks each <img> .is-loaded and sets html.gfade once it runs in the browser, so
+ * without JavaScript nothing is hidden. With prefers-reduced-motion: no fades and no lifts.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  html.gfade[data-theme='gallery'] img {
+    transition: opacity 0.4s ease;
+  }
+  html.gfade[data-theme='gallery'] img:not(.is-loaded) {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-theme='gallery'] {
+    .gmat,
+    a:hover > .gmat {
+      transition: none;
+      transform: none;
+    }
   }
 }
 

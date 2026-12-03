@@ -131,15 +131,16 @@ test.describe('gallery theme', () => {
     expect(names).not.toContain('Helleborus');
     expect(names).not.toContain('Papaver rhoeas');
     await expect(page.getByTestId('available-now').getByTestId('sold')).toHaveCount(0);
-    expect(await productCalls(request)).toContain('/products?sort=newest&available=true&soldLast=true&pageSize=6');
+    expect(await productCalls(request)).toContain('/products?sort=newest&available=true&soldLast=true&pageSize=5');
   });
 
-  test('home: hero, intro, one collections bar, six works, About, then payment and delivery', async ({ page, request }) => {
+  test('home: hero, intro, one collections bar, the wall of five, About, then the promise band', async ({ page, request }) => {
     const html = await (await request.get(`${GALLERY}/`)).text();
     const at = (id: string) => html.indexOf(`data-testid="${id}"`);
-    const order = ['hero', 'intro', 'home-collections', 'available-now', 'home-about', 'home-strip'];
+    const order = ['hero', 'intro', 'home-collections', 'available-now', 'home-about', 'home-promise'];
     for (const id of order) expect(at(id), id).toBeGreaterThan(-1);
     expect(order.map(at)).toEqual(order.map(at).sort((a, b) => a - b));
+    expect(html).not.toContain('home-strip');
 
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(`${GALLERY}/`);
@@ -148,11 +149,24 @@ test.describe('gallery theme', () => {
     const now = page.getByTestId('available-now');
     await expect(now.getByRole('heading', { level: 2 })).toHaveText('Available now');
     await expect(now.getByRole('link', { name: 'All work →' })).toHaveAttribute('href', '/search');
-    // Seven works are available: the six newest, three to a row.
-    await expect(now.getByTestId('tile')).toHaveCount(6);
-    await expect(now.getByTestId('tile').last().locator('.tile__name')).toHaveText("Queen Anne's lace");
-    const columns = await now.locator('.ggrid').evaluate(e => getComputedStyle(e).gridTemplateColumns.split(' ').length);
-    expect(columns).toBe(3);
+    // Seven works are available: the five newest, the first large with its size.
+    const tiles = now.getByTestId('tile');
+    await expect(tiles).toHaveCount(5);
+    await expect(tiles.last().locator('.tile__name')).toHaveText('Fern');
+    await expect(tiles.first().locator('.tile__name')).toHaveText('Helleborus, print');
+    await expect(tiles.first().locator('.tile__name')).toHaveCSS('font-size', '34px');
+    await expect(tiles.first().locator('.tile__price')).toHaveText(/^\s*€25\.00\s*·\s*21×30 cm\s*$/);
+    await expect(now.getByTestId('tile-size')).toHaveCount(1);
+    // A wall: four columns, the first piece 2×2, four beside it in two rows.
+    const wall = now.locator('.gwall');
+    expect(await wall.evaluate(e => getComputedStyle(e).gridTemplateColumns.split(' ').length)).toBe(4);
+    const boxes = await tiles.evaluateAll(ts => ts.map(t => t.getBoundingClientRect()));
+    expect(boxes[0].width).toBeGreaterThan(boxes[1].width * 2);
+    for (const b of boxes.slice(1)) expect(b.left).toBeGreaterThan(boxes[0].right);
+    expect(Math.round(boxes[1].top)).toBe(Math.round(boxes[2].top));
+    expect(boxes[3].top).toBeGreaterThan(boxes[1].bottom);
+    // Mounted prints: each photo in a mat.
+    await expect(now.locator('.gmat > .tile__photo')).toHaveCount(5);
 
     // About: the About page's first paragraph, its links (no process page in this store); its image isn't https: here.
     const about = page.getByTestId('home-about');
@@ -162,26 +176,143 @@ test.describe('gallery theme', () => {
     await expect(about.getByRole('link')).toHaveText(['More about me →', 'A piece made for you →']);
     await expect(about.locator('img')).toHaveCount(0);
 
-    const strip = page.getByTestId('home-strip');
-    await expect(strip.getByTestId('home-payment')).toHaveText('Pay by card or with Bitcoin (Lightning)');
-    await expect(strip.getByRole('link', { name: 'Delivery' })).toHaveAttribute('href', '/pages/shipping');
-    // The browser repeats none of the server's calls (the About page included).
+    // The promise band: three columns with serif headings, delivery and the originals linked.
+    const promise = page.getByTestId('home-promise');
+    await expect(promise.getByRole('heading', { level: 2 })).toHaveText(['Card or Bitcoin', 'Delivery', 'One of a kind']);
+    await expect(promise.getByRole('heading', { level: 2 }).first()).toHaveCSS('font-family', /Cormorant Garamond/);
+    await expect(promise.getByTestId('promise-payment')).toContainText('Pay by card, or with Bitcoin over Lightning');
+    await expect(promise.getByTestId('promise-delivery').getByRole('link', { name: 'Delivery →' })).toHaveAttribute(
+      'href',
+      '/pages/shipping',
+    );
+    await expect(promise.getByTestId('promise-original').getByRole('link')).toHaveAttribute('href', '/c/pressed-flowers');
+    const columns = await promise.locator('li').evaluateAll(items => items.map(i => Math.round(i.getBoundingClientRect().top)));
+    expect(new Set(columns).size).toBe(1);
+    // The browser repeats none of the server's calls (the About page and the first piece included).
     expect((await log(request)).filter(c => c.origin && c.method === 'GET')).toEqual([]);
 
+    // Below 900px: the first piece across the width, then two columns; the promises one under the other.
     await page.setViewportSize({ width: 390, height: 844 });
-    expect(await now.locator('.ggrid').evaluate(e => getComputedStyle(e).gridTemplateColumns.split(' ').length)).toBe(2);
+    expect(await wall.evaluate(e => getComputedStyle(e).gridTemplateColumns.split(' ').length)).toBe(2);
+    const phone = await tiles.evaluateAll(ts => ts.map(t => t.getBoundingClientRect()));
+    expect(Math.round(phone[0].width)).toBe(Math.round(await wall.evaluate(e => e.getBoundingClientRect().width)));
+    expect(phone[1].top).toBeGreaterThan(phone[0].bottom);
+    expect(Math.round(phone[1].top)).toBe(Math.round(phone[2].top));
+    const stacked = await promise.locator('li').evaluateAll(items => items.map(i => Math.round(i.getBoundingClientRect().top)));
+    expect(new Set(stacked).size).toBe(3);
   });
 
-  test('home: a store without card payments offers only Bitcoin (Lightning)', async ({ page, request }) => {
+  test('home: a store without card payments promises only Bitcoin (Lightning)', async ({ page, request }) => {
     await request.post(`${MOCK}/__test/config`, { data: { bitcoinOnly: true } });
     await page.goto(`${GALLERY}/`);
-    await expect(page.getByTestId('home-payment')).toHaveText('Pay with Bitcoin (Lightning)');
+    const payment = page.getByTestId('promise-payment');
+    await expect(payment.getByRole('heading')).toHaveText('Bitcoin');
+    await expect(payment).toContainText('Pay with Bitcoin over Lightning');
+  });
+
+  test('home: no payment promise while the store takes no orders', async ({ page, request }) => {
+    await request.post(`${MOCK}/__test/config`, { data: { checkoutAvailable: false } });
+    await page.goto(`${GALLERY}/`);
+    await expect(page.getByTestId('promise-delivery')).toBeVisible();
+    await expect(page.getByTestId('promise-payment')).toHaveCount(0);
+  });
+
+  test('section titles sit centred under an inline sprig in --accent-ink (G3)', async ({ page }) => {
+    await page.goto(`${GALLERY}/`);
+    const accentInk = await page.locator('html').evaluate(e => getComputedStyle(e).getPropertyValue('--accent-ink').trim());
+    for (const id of ['intro', 'available-now']) {
+      const heading = page.getByTestId(id).locator('.gsechead');
+      const sprig = heading.locator('svg.gsechead__sprig');
+      await expect(sprig).toHaveAttribute('aria-hidden', 'true');
+      await expect(sprig.locator('path[fill="currentColor"]')).toHaveCount(1);
+      await expect(heading).toHaveCSS('text-align', 'center');
+      expect(await sprig.evaluate(e => getComputedStyle(e).color)).toBe(
+        await page.evaluate(c => {
+          const probe = document.createElement('i');
+          probe.style.color = c;
+          document.body.append(probe);
+          const color = getComputedStyle(probe).color;
+          probe.remove();
+          return color;
+        }, accentInk),
+      );
+    }
+    await page.goto(`${GALLERY}/c/cyanotypes`);
+    await expect(page.locator('.title-block .gsechead svg')).toHaveCount(1);
+    await page.goto(`${GALLERY}/p/helleborus`);
+    await expect(page.getByTestId('more').locator('.gsechead svg')).toHaveCount(1);
+  });
+
+  test('signature styling: paper grain, a sticky translucent header, the cyanotype footer, muted breadcrumbs', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`${GALLERY}/p/pulsatilla-vulgaris`);
+    await expect(page.locator('body')).toHaveCSS('background-image', /\/images\/gallery\/paper-grain\.png/);
+    const header = page.getByTestId('gallery-header');
+    await expect(header).toHaveCSS('position', 'sticky');
+    // 92% of --bg (#f4f1ea); color-mix serialises as color(srgb …).
+    await expect(header).toHaveCSS('background-color', /^color\(srgb 0\.956\d* 0\.945\d* 0\.917\d* \/ 0\.92\)$/);
+    await expect(header).toHaveCSS('backdrop-filter', /blur\(6px\)/);
+    // G9: the trail is --muted, underlined only on hover.
+    const crumb = page.locator('.gcrumbs').getByRole('link', { name: 'Pressed flowers' });
+    await expect(crumb).toHaveCSS('color', 'rgb(98, 94, 86)');
+    await expect(crumb).toHaveCSS('text-decoration-line', 'none');
+    await crumb.hover();
+    await expect(crumb).toHaveCSS('text-decoration-line', 'underline');
+    // G4/G11: the photo in a mat (still contain), the text sticky beside it.
+    await expect(page.locator('.gphoto__mat .gphoto__stage')).toHaveCount(1);
+    await expect(page.locator('img.gphoto__img').first()).toHaveCSS('object-fit', 'contain');
+    await expect(page.locator('.gbuy')).toHaveCSS('position', 'sticky');
+    await expect(page.locator('.gbuy')).toHaveCSS('top', '104px');
+    // G8: the print is decoration at the band's bottom.
+    const print = page.getByTestId('gallery-footer').locator('img.gfooter__print');
+    await expect(print).toHaveAttribute('alt', '');
+    await expect(print).toHaveAttribute('aria-hidden', 'true');
+    await expect(print).toHaveAttribute('src', '/images/gallery/cyanotype-botanicals.svg');
+    await expect(print).toHaveCSS('opacity', '0.16');
+    await expect(page.locator('.gfooter__cols')).toHaveCSS('padding-top', '88px');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('.gbuy')).toHaveCSS('position', 'static');
+  });
+
+  test('dark mode: no paper grain; reduced motion: no lift and no fade', async ({ browser }) => {
+    const dark = await browser.newContext({ colorScheme: 'dark' });
+    const page = await dark.newPage();
+    await page.goto(`${GALLERY}/`);
+    await expect(page.locator('body')).toHaveCSS('background-image', 'none');
+    await dark.close();
+
+    const calm = await browser.newContext({ reducedMotion: 'reduce' });
+    const still = await calm.newPage();
+    await still.goto(`${GALLERY}/c/cyanotypes`);
+    await still.waitForLoadState('networkidle');
+    const tile = still.getByTestId('tile').first();
+    await tile.hover();
+    await expect(tile.locator('.gmat')).toHaveCSS('transform', 'none');
+    await expect(tile.locator('img')).toHaveCSS('opacity', '1');
+    await calm.close();
+  });
+
+  test('photos fade in once loaded; a page without JavaScript shows them at once', async ({ page, browser }) => {
+    await page.goto(`${GALLERY}/c/cyanotypes`);
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('html')).toHaveClass(/\bgfade\b/);
+    const img = page.getByTestId('tile').first().locator('img');
+    await expect(img).toHaveClass(/\bis-loaded\b/);
+    await expect(img).toHaveCSS('opacity', '1');
+
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    const noJs = await context.newPage();
+    await noJs.goto(`${GALLERY}/c/cyanotypes`);
+    await expect(noJs.locator('html')).not.toHaveClass(/\bgfade\b/);
+    await expect(noJs.getByTestId('tile').first().locator('img')).toHaveCSS('opacity', '1');
+    await context.close();
   });
 
   test('home leaves "Available now" out when nothing is available', async ({ page, request }) => {
     await request.post(`${MOCK}/__test/config`, { data: { stock: { 201: 0, 202: 0, 203: 0, 204: 0, 206: 0, 207: 0, 208: 0 } } });
     await page.goto(`${GALLERY}/`);
-    await expect(page.getByTestId('tagline')).toBeVisible();
+    await expect(page.getByTestId('intro').getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.getByTestId('available-now')).toHaveCount(0);
     await expect(page.getByRole('link', { name: /All work/ })).toBeVisible();
   });

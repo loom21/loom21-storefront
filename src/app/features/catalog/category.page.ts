@@ -11,6 +11,7 @@ import { SeoService } from '../../core/seo/seo.service';
 import { StoreConfig } from '../../core/store/store-config';
 import { CollectionsBarComponent } from '../../shared/collections-bar.component';
 import { LoadFailedComponent } from '../../shared/load-failed.component';
+import { SectionHeadingComponent } from '../../shared/section-heading.component';
 import { NotFoundPage } from '../not-found/not-found.page';
 import { PAGE_SIZE, ProductListComponent, readPage, readSort } from './product-list.component';
 
@@ -28,7 +29,7 @@ type State =
 @Component({
   selector: 'app-category-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, TPipe, ProductListComponent, CollectionsBarComponent, NotFoundPage, LoadFailedComponent],
+  imports: [RouterLink, TPipe, ProductListComponent, CollectionsBarComponent, NotFoundPage, LoadFailedComponent, SectionHeadingComponent],
   template: `
     @let s = state();
     @switch (s.kind) {
@@ -36,8 +37,7 @@ type State =
         @if (gallery()) {
           <div class="container gpage">
             <header class="title-block title-block--center">
-              <p class="eyebrow">{{ 'gallery.collection' | t }}</p>
-              <h1>{{ s.category.name }}</h1>
+              <app-section-heading [level]="1" [heading]="s.category.name" [eyebrow]="'gallery.collection' | t" />
             </header>
             <app-collections-bar [current]="s.category.slug" />
             <app-product-list [paged]="s.products" [sort]="s.sort">

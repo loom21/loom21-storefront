@@ -18,80 +18,93 @@ import { StoreConfig } from '../../core/store/store-config';
     @let store = config.store();
     @if (config.gallery()) {
       <footer class="gfooter" data-testid="gallery-footer">
-        <div class="container gfooter__cols">
-          <div class="gfooter__brand">
-            <a routerLink="/" class="gfooter__home">
-              @if (store?.logoUrl; as logo) {
-                <img [src]="logo" [alt]="store?.name" height="44" loading="lazy" />
-              } @else {
-                <span class="gfooter__name">{{ store?.name }}</span>
-              }
-            </a>
-            @for (line of tagline(); track $index) {
-              <p>{{ line }}</p>
-            }
-          </div>
-          <nav [attr.aria-label]="'footer.shop' | t">
-            <h2 class="gfooter__title">{{ 'footer.shop' | t }}</h2>
-            <ul>
-              @for (c of config.categories(); track c.id) {
-                <li>
-                  <a [routerLink]="['/c', c.slug]">{{ c.name }}</a>
-                </li>
-              } @empty {
-                <li>
-                  <a routerLink="/search">{{ 'nav.shop' | t }}</a>
-                </li>
-              }
-            </ul>
-          </nav>
-          @if (studioPages().length || store?.journal) {
-            <nav [attr.aria-label]="'footer.studio' | t">
-              <h2 class="gfooter__title">{{ 'footer.studio' | t }}</h2>
-              <ul>
-                @for (p of studioPages(); track p.type) {
-                  <li>
-                    <a [routerLink]="['/pages', p.type]">{{ p.title }}</a>
-                  </li>
+        <div class="gfooter__band">
+          <!-- G8: white botanicals along the bottom of the band, like a sun print; decoration only. -->
+          <img
+            class="gfooter__print"
+            src="/images/gallery/cyanotype-botanicals.svg"
+            alt=""
+            aria-hidden="true"
+            width="1200"
+            height="360"
+            loading="lazy"
+            decoding="async"
+          />
+          <div class="container gfooter__cols">
+            <div class="gfooter__brand">
+              <a routerLink="/" class="gfooter__home">
+                @if (store?.logoUrl; as logo) {
+                  <img [src]="logo" [alt]="store?.name" height="44" loading="lazy" />
+                } @else {
+                  <span class="gfooter__name">{{ store?.name }}</span>
                 }
-                @if (store?.journal) {
+              </a>
+              @for (line of tagline(); track $index) {
+                <p>{{ line }}</p>
+              }
+            </div>
+            <nav [attr.aria-label]="'footer.shop' | t">
+              <h2 class="gfooter__title">{{ 'footer.shop' | t }}</h2>
+              <ul>
+                @for (c of config.categories(); track c.id) {
                   <li>
-                    <a routerLink="/journal">{{ 'journal.title' | t }}</a>
+                    <a [routerLink]="['/c', c.slug]">{{ c.name }}</a>
+                  </li>
+                } @empty {
+                  <li>
+                    <a routerLink="/search">{{ 'nav.shop' | t }}</a>
                   </li>
                 }
               </ul>
             </nav>
-          }
-          <div class="gfooter__stack">
-            @if (store?.supportEmail || social().length) {
-              <div>
-                <h2 class="gfooter__title">{{ 'footer.contact' | t }}</h2>
+            @if (studioPages().length || store?.journal) {
+              <nav [attr.aria-label]="'footer.studio' | t">
+                <h2 class="gfooter__title">{{ 'footer.studio' | t }}</h2>
                 <ul>
-                  @if (store?.supportEmail) {
-                    <li>
-                      <a [href]="'mailto:' + store!.supportEmail">{{ store!.supportEmail }}</a>
-                    </li>
-                  }
-                  @for (link of social(); track link.url) {
-                    <li>
-                      <a [href]="link.url" rel="noopener me" target="_blank">{{ link.label }}</a>
-                    </li>
-                  }
-                </ul>
-              </div>
-            }
-            @if (legalPages().length) {
-              <nav [attr.aria-label]="'footer.info' | t">
-                <h2 class="gfooter__title">{{ 'footer.info' | t }}</h2>
-                <ul>
-                  @for (p of legalPages(); track p.type) {
+                  @for (p of studioPages(); track p.type) {
                     <li>
                       <a [routerLink]="['/pages', p.type]">{{ p.title }}</a>
+                    </li>
+                  }
+                  @if (store?.journal) {
+                    <li>
+                      <a routerLink="/journal">{{ 'journal.title' | t }}</a>
                     </li>
                   }
                 </ul>
               </nav>
             }
+            <div class="gfooter__stack">
+              @if (store?.supportEmail || social().length) {
+                <div>
+                  <h2 class="gfooter__title">{{ 'footer.contact' | t }}</h2>
+                  <ul>
+                    @if (store?.supportEmail) {
+                      <li>
+                        <a [href]="'mailto:' + store!.supportEmail">{{ store!.supportEmail }}</a>
+                      </li>
+                    }
+                    @for (link of social(); track link.url) {
+                      <li>
+                        <a [href]="link.url" rel="noopener me" target="_blank">{{ link.label }}</a>
+                      </li>
+                    }
+                  </ul>
+                </div>
+              }
+              @if (legalPages().length) {
+                <nav [attr.aria-label]="'footer.info' | t">
+                  <h2 class="gfooter__title">{{ 'footer.info' | t }}</h2>
+                  <ul>
+                    @for (p of legalPages(); track p.type) {
+                      <li>
+                        <a [routerLink]="['/pages', p.type]">{{ p.title }}</a>
+                      </li>
+                    }
+                  </ul>
+                </nav>
+              }
+            </div>
           </div>
         </div>
         <div class="gfooter__base">

@@ -18,6 +18,7 @@ import { LoadFailedComponent } from '../../shared/load-failed.component';
 import { MarkdownPipe } from '../../shared/markdown.pipe';
 import { PriceComponent } from '../../shared/price.component';
 import { ProductCardComponent } from '../../shared/product-card.component';
+import { SectionHeadingComponent } from '../../shared/section-heading.component';
 import { NotFoundPage } from '../not-found/not-found.page';
 
 type State = { kind: 'loading' } | { kind: 'missing' } | { kind: 'failed' } | { kind: 'ready'; product: Product };
@@ -51,6 +52,7 @@ const NO_RELATED: Related = { prints: [], original: null, more: [] };
     ProductCardComponent,
     NotFoundPage,
     LoadFailedComponent,
+    SectionHeadingComponent,
   ],
   template: `
     @let s = state();
@@ -71,59 +73,62 @@ const NO_RELATED: Related = { prints: [], original: null, more: [] };
             </nav>
             <div class="gproduct__layout">
               <div class="gphoto">
-                <div class="gphoto__stage">
-                  @if (images.length) {
-                    <div class="gphoto__track" #track (scroll)="onScroll(track)">
-                      @for (img of images; track img.large; let i = $index) {
-                        @let size = mainSize(img);
-                        <div class="gphoto__slide">
-                          <img
-                            class="gphoto__img"
-                            [src]="img.large"
-                            [alt]="i ? p.name + ' · ' + ('product.photo' | t: { n: i + 1, total: images.length }) : p.name"
-                            [width]="size.width"
-                            [height]="size.height"
-                            [attr.fetchpriority]="i ? null : 'high'"
-                            [attr.loading]="i ? 'lazy' : null"
-                          />
-                        </div>
+                <!-- G4: the photo mounted in a mat; the box inside keeps --tile-ratio and never crops (contain). -->
+                <div class="gmat gphoto__mat">
+                  <div class="gphoto__stage">
+                    @if (images.length) {
+                      <div class="gphoto__track" #track (scroll)="onScroll(track)">
+                        @for (img of images; track img.large; let i = $index) {
+                          @let size = mainSize(img);
+                          <div class="gphoto__slide">
+                            <img
+                              class="gphoto__img"
+                              [src]="img.large"
+                              [alt]="i ? p.name + ' · ' + ('product.photo' | t: { n: i + 1, total: images.length }) : p.name"
+                              [width]="size.width"
+                              [height]="size.height"
+                              [attr.fetchpriority]="i ? null : 'high'"
+                              [attr.loading]="i ? 'lazy' : null"
+                            />
+                          </div>
+                        }
+                      </div>
+                      @if (images.length > 1) {
+                        <button
+                          type="button"
+                          class="gphoto__arrow gphoto__arrow--prev"
+                          (click)="show(current - 1)"
+                          [disabled]="current === 0"
+                          [attr.aria-label]="'product.photoPrev' | t"
+                          data-testid="photo-prev"
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+                        </button>
+                        <button
+                          type="button"
+                          class="gphoto__arrow gphoto__arrow--next"
+                          (click)="show(current + 1)"
+                          [disabled]="current === images.length - 1"
+                          [attr.aria-label]="'product.photoNext' | t"
+                          data-testid="photo-next"
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+                        </button>
                       }
-                    </div>
-                    @if (images.length > 1) {
                       <button
                         type="button"
-                        class="gphoto__arrow gphoto__arrow--prev"
-                        (click)="show(current - 1)"
-                        [disabled]="current === 0"
-                        [attr.aria-label]="'product.photoPrev' | t"
-                        data-testid="photo-prev"
+                        class="gphoto__zoom"
+                        (click)="openZoom()"
+                        [attr.aria-label]="'product.zoom' | t"
+                        data-testid="zoom"
                       >
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-                      </button>
-                      <button
-                        type="button"
-                        class="gphoto__arrow gphoto__arrow--next"
-                        (click)="show(current + 1)"
-                        [disabled]="current === images.length - 1"
-                        [attr.aria-label]="'product.photoNext' | t"
-                        data-testid="photo-next"
-                      >
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <circle cx="11" cy="11" r="6.5" />
+                          <path d="M16 16l4.5 4.5M8.5 11h5M11 8.5v5" />
+                        </svg>
                       </button>
                     }
-                    <button
-                      type="button"
-                      class="gphoto__zoom"
-                      (click)="openZoom()"
-                      [attr.aria-label]="'product.zoom' | t"
-                      data-testid="zoom"
-                    >
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <circle cx="11" cy="11" r="6.5" />
-                        <path d="M16 16l4.5 4.5M8.5 11h5M11 8.5v5" />
-                      </svg>
-                    </button>
-                  }
+                  </div>
                 </div>
                 @if (images.length > 1) {
                   <div class="gphoto__thumbs">
@@ -306,10 +311,12 @@ const NO_RELATED: Related = { prints: [], original: null, more: [] };
             }
             @if (related().more.length && p.category && p.categorySlug) {
               <section class="gsection" data-testid="more">
-                <div class="gsection__head">
-                  <h2>{{ 'gallery.moreFrom' | t: { category: p.category } }}</h2>
-                  <a [routerLink]="['/c', p.categorySlug]" data-testid="more-link">{{ 'gallery.viewCollection' | t }}</a>
-                </div>
+                <app-section-heading
+                  [heading]="'gallery.moreFrom' | t: { category: p.category }"
+                  [link]="['/c', p.categorySlug]"
+                  [linkText]="'gallery.viewCollection' | t"
+                  linkTestId="more-link"
+                />
                 <div class="ggrid">
                   @for (item of related().more; track item.id) {
                     <app-product-card [product]="item" />
