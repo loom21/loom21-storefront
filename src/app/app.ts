@@ -1,6 +1,8 @@
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, afterNextRender, inject } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
+import { filter, skip, take } from 'rxjs';
 import { TPipe } from './core/i18n/i18n.service';
 import { StoreConfig } from './core/store/store-config';
 import { FooterComponent } from './shared/layout/footer.component';
@@ -9,6 +11,8 @@ import { HeaderComponent } from './shared/layout/header.component';
 /**
  * The shell. Without a store (GET /store failed) there is no theme to know, so the two fallbacks use the neutral
  * .store-down block: "isn't taking orders" when the API refused the store, or "couldn't load" with a retry otherwise.
+ * A theme preview (docs/THEMES_PLAN.md, T4) shows a small fixed "Preview" label on every page; an expired preview token
+ * shows the saved look with a notice, on the page it was opened with only.
  */
 @Component({
   selector: 'app-root',
@@ -23,6 +27,11 @@ import { HeaderComponent } from './shared/layout/header.component';
       @defer (hydrate on viewport) {
         <app-footer />
       }
+      @if (config.preview()) {
+        <p class="preview-flag" role="status" data-testid="preview-label">{{ 'preview.label' | t }}</p>
+      } @else if (config.previewExpired()) {
+        <p class="preview-flag" role="status" data-testid="preview-expired">{{ 'preview.expired' | t }}</p>
+      }
     } @else if (config.loadError() === 'failed') {
       <main id="main" class="container section store-down" data-testid="store-failed">
         <h1>{{ 'storeDown.failedTitle' | t }}</h1>
@@ -35,6 +44,25 @@ import { HeaderComponent } from './shared/layout/header.component';
       </main>
     }
   `,
+  styles: `
+    .preview-flag {
+      position: fixed;
+      left: 12px;
+      bottom: 12px;
+      z-index: 1000;
+      max-width: min(420px, calc(100vw - 24px));
+      margin: 0;
+      padding: 6px 12px;
+      border-radius: 4px;
+      background: var(--fg);
+      color: var(--bg);
+      font:
+        500 13px/1.4 system-ui,
+        sans-serif;
+      letter-spacing: normal;
+      pointer-events: none;
+    }
+  `,
 })
 export class App {
   readonly config = inject(StoreConfig);
@@ -42,6 +70,15 @@ export class App {
 
   constructor() {
     afterNextRender(() => this.fadeImages());
+    // The expired-preview notice is for the page the link opened: the next navigation hides it.
+    inject(Router)
+      .events.pipe(
+        filter(e => e instanceof NavigationEnd),
+        skip(1),
+        take(1),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => this.config.previewExpired.set(false));
   }
 
   /**

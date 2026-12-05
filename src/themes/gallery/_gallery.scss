@@ -5,39 +5,31 @@
  * and the themes extending it declare them, so default stores load no fonts at all.
  *
  * Everything is in mixins, so that a theme extending gallery (rosha) compiles the same rules under its own root:
- * `@include gallery.fonts; @include gallery.rules(":root:where([data-theme='rosha'])");` then its own tokens and rules.
+ * `@include gallery.fonts; @include gallery.rules('rosha');` then its own tokens and rules.
  * The root is :root:where([data-theme=…]): <html> only, with the specificity [data-theme=…] always had, so the rules
  * win and lose against the base stylesheet exactly as before.
  */
-$latin:
-  U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191,
-  U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-$cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+@use 'sass:meta';
+@use 'sass:selector';
+@use '../fonts';
 
-@mixin face($family, $file, $weight, $style: normal) {
-  @font-face {
-    font-family: $family;
-    src: url('/fonts/#{$file}-latin-#{$weight}-#{$style}.woff2') format('woff2');
-    font-weight: $weight;
-    font-style: $style;
-    font-display: swap;
-    unicode-range: $latin;
-  }
-  @font-face {
-    font-family: $family;
-    src: url('/fonts/#{$file}-cyrillic-#{$weight}-#{$style}.woff2') format('woff2');
-    font-weight: $weight;
-    font-style: $style;
-    font-display: swap;
-    unicode-range: $cyrillic;
-  }
-}
+/* The classic pairing's faces (Cormorant Garamond and Inter). A face downloads only when a rule uses it, so a store on the
+ * modern pairing (Inter only) never loads Cormorant. */
 @mixin fonts {
-  @include face('Cormorant Garamond', 'cormorant-garamond', 300);
-  @include face('Cormorant Garamond', 'cormorant-garamond', 400);
-  @include face('Cormorant Garamond', 'cormorant-garamond', 400, italic);
-  @include face('Inter', 'inter', 400);
-  @include face('Inter', 'inter', 500);
+  @include fonts.classic;
+}
+
+/*
+ * The theme's dark rules: under prefers-color-scheme: dark, and only while the store's colorScheme setting isn't
+ * "light" (StoreConfig sets data-scheme="light" on <html> then). Used inside a rule under $root: the same selector with
+ * $root swapped for $dark, which has the same specificity.
+ */
+@mixin dark($root, $dark) {
+  @media (prefers-color-scheme: dark) {
+    @at-root #{selector.replace(&, $root, $dark)} {
+      @content;
+    }
+  }
 }
 
 /*
@@ -110,8 +102,14 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
   border-bottom: 1px solid var(--border);
 }
 
-/* The theme's tokens and rules under $root (a selector for <html>, e.g. ":root:where([data-theme='gallery'])"). */
-@mixin rules($root) {
+/*
+ * The theme's tokens and rules for the theme $id, under $root (<html> in that theme). $dark: <html> in that theme unless
+ * the store's colorScheme is light. The theme settings (StoreConfig sets them on <html> as data-* attributes) are at the
+ * end, in the same specificity as the rules they change, so they win by coming later.
+ */
+@mixin rules($id) {
+  $root: ":root:where([data-theme='#{$id}'])";
+  $dark: ":root:where([data-theme='#{$id}']:not([data-scheme='light']))";
   /*
  * The tokens are set on <html> and again on body. The build inlines each page's critical CSS (beasties), and it keeps
  * only rules that match an element inside <html>: without `body` here they would be missing from the inlined CSS,
@@ -146,8 +144,8 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
    */
     --tile-ratio: 1;
     --photo-max-height: min(80vh, 900px);
-    --font-display: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
-    --font-body: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    --font-display: #{meta.inspect(fonts.$serif)};
+    --font-body: #{meta.inspect(fonts.$sans)};
     /* Mounted prints (docs/SIGNATURE_PLAN.md, G4): the mat, its inner line round the photo, its shadow. */
     --card-bg: #fbfaf6;
     --card-line: rgba(34, 33, 31, 0.12);
@@ -175,15 +173,18 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     line-height: 1.7;
     letter-spacing: 0.02em;
   }
-  /* G1: handmade paper, a 240 px tile (none in dark mode). */
   #{$root} body {
-    background: var(--bg) url('/themes/gallery/paper-grain.png') repeat;
-    background-size: 240px;
+    background: var(--bg);
     color: var(--fg);
   }
+  /* G1: handmade paper, a 240 px tile, when the paperTexture setting is on (data-paper; none in dark mode). */
+  :root:where([data-theme='#{$id}'][data-paper]) body {
+    background-image: url('/themes/gallery/paper-grain.png');
+    background-size: 240px;
+  }
   @media (prefers-color-scheme: dark) {
-    #{$root},
-    #{$root} body {
+    #{$dark},
+    #{$dark} body {
       --accent-deep: var(--store-accent-deep-dark, #10243a);
       --accent-soft: var(--store-accent-soft-dark, #22364d);
       /* At least 5:1 on --bg and --surface for any accent (StoreConfig); 9.3:1 for the default blue */
@@ -200,7 +201,7 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
       --card-shadow-hover: 0 1px 2px rgba(0, 0, 0, 0.2), 0 26px 40px -24px rgba(0, 0, 0, 0.8);
       --header-shadow: color-mix(in srgb, var(--bg), black 55%);
     }
-    #{$root} body {
+    #{$dark} body {
       background-image: none;
     }
   }
@@ -249,7 +250,7 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     input[type='checkbox'],
     input[type='radio'] {
       accent-color: var(--accent);
-      @media (prefers-color-scheme: dark) {
+      @include dark($root, $dark) {
         accent-color: var(--accent-ink);
       }
     }
@@ -284,7 +285,7 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
    * --accent-ink with --bg text: StoreConfig keeps --accent-ink at 5:1 or more on --bg for any accent (9.3:1 for the
    * blue), which is both the text's contrast (4.5:1 needed) and the button's against the page (3:1 needed).
    */
-    @media (prefers-color-scheme: dark) {
+    @include dark($root, $dark) {
       .btn:not(.ghost),
       .button--primary {
         border-color: var(--accent-ink);
@@ -421,7 +422,7 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
       max-width: 200px;
       object-fit: contain;
       mix-blend-mode: multiply;
-      @media (prefers-color-scheme: dark) {
+      @include dark($root, $dark) {
         filter: invert(1);
         mix-blend-mode: screen;
       }
@@ -973,7 +974,7 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
       margin: 22px 0 4px;
       object-fit: contain;
       mix-blend-mode: multiply;
-      @media (prefers-color-scheme: dark) {
+      @include dark($root, $dark) {
         filter: invert(1);
         mix-blend-mode: screen;
       }
@@ -1194,7 +1195,7 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     .toggle.is-on .toggle__box {
       border-color: var(--accent);
       background: var(--accent);
-      @media (prefers-color-scheme: dark) {
+      @include dark($root, $dark) {
         border-color: var(--accent-ink);
         background: var(--accent-ink);
       }
@@ -1209,7 +1210,7 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
       border: solid var(--accent-text);
       border-width: 0 2px 2px 0;
       transform: rotate(45deg);
-      @media (prefers-color-scheme: dark) {
+      @include dark($root, $dark) {
         border-color: var(--bg);
       }
     }
@@ -1392,7 +1393,7 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     }
     .gphoto__thumb.is-active {
       border-color: var(--accent);
-      @media (prefers-color-scheme: dark) {
+      @include dark($root, $dark) {
         border-color: var(--accent-ink);
       }
     }
@@ -2113,6 +2114,52 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
     }
     .gempty__newest {
       margin-top: clamp(48px, 6vw, 80px);
+    }
+  }
+
+  /*
+ * Theme settings (docs/THEMES_PLAN.md 2.5), from StoreConfig's data-* attributes on <html>. Each block has the
+ * specificity of the rule it changes and comes after it. accent: --store-accent and its roles, set inline (StoreConfig).
+ * paperTexture: data-paper, above. colorScheme: data-scheme="light" turns $dark off.
+ */
+  /* fontPairing modern: Inter for the display type too (classic, the default: Cormorant Garamond). */
+  :root:where([data-theme='#{$id}'][data-fonts='modern']),
+  :root:where([data-theme='#{$id}'][data-fonts='modern']) body {
+    --font-display: #{meta.inspect(fonts.$sans)};
+  }
+  /* tileRatio: the box of a tile and of the product photo, width / height (1/1, the default, is --tile-ratio: 1). */
+  @each $ratio, $value in ('4/5': calc(4 / 5), '3/4': calc(3 / 4)) {
+    :root:where([data-theme='#{$id}'][data-tile-ratio='#{$ratio}']),
+    :root:where([data-theme='#{$id}'][data-tile-ratio='#{$ratio}']) body {
+      --tile-ratio: #{$value};
+    }
+  }
+  /*
+   * cardStyle (the card switch): mat, the default, mounts each photo (G4). plain and bordered take the mat away, from
+   * the grid's tiles (ProductCardComponent renders them without one) and from the other mounted photos: spotlights, the
+   * About photo, the product photo. bordered draws a thin line round the photo instead.
+   */
+  :root:where([data-theme='#{$id}'][data-card='plain'], [data-theme='#{$id}'][data-card='bordered']) {
+    .gmat,
+    a:hover > .gmat {
+      padding: 0;
+      background: none;
+      box-shadow: none;
+      transform: none;
+    }
+    .gmat__pic,
+    .gphoto__stage {
+      outline: none;
+    }
+    .gphoto {
+      --mat-pad: 0px;
+    }
+  }
+  :root:where([data-theme='#{$id}'][data-card='bordered']) {
+    .gmat__pic,
+    .tile__photo,
+    .gphoto__stage {
+      outline: 1px solid var(--border);
     }
   }
 

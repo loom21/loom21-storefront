@@ -1,12 +1,13 @@
-import { DOCUMENT, Injectable, PLATFORM_ID, Type, computed, inject, signal } from '@angular/core';
+import { DOCUMENT, Injectable, PLATFORM_ID, REQUEST, Type, computed, inject, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
+import { Meta } from '@angular/platform-browser';
 import { firstValueFrom } from 'rxjs';
 import { StorefrontApi } from '../api/storefront-api';
 import type { Category, PageSummary, Store } from '../api/types';
 import { formatPrice, priceDisplay, withVat } from '../format';
 import { I18n } from '../i18n/i18n.service';
 import { THEME_STYLES, TENANT } from '../tenant/tenant';
-import { resolveTheme, storeThemeId } from '../../../themes/registry';
+import { resolveTheme, themeAttributes } from '../../../themes/registry';
 import type { LayoutSwitches, ResolvedTheme, SlotName } from '../../../themes/types';
 
 /**
@@ -31,10 +32,13 @@ const STYLESHEET_WAIT_MS = 3000;
 
 /**
  * The store (GET /store) and its published pages (GET /pages), loaded once before the first render
- * (app.config.ts). Resolves the store's theme (docs/THEMES_PLAN.md: src/themes/registry.ts) and loads its slot
- * components, sets the accent colour as the --accent CSS variable and the theme as data-theme on <html>, and links the
- * theme's stylesheet: on the server too, so the first paint is right. A gallery store also loads its categories here,
- * for its header and footer.
+ * (app.config.ts). Resolves the store's theme with its settings (docs/THEMES_PLAN.md: src/themes/registry.ts) and loads
+ * its slot components, sets the accent colour as the --accent CSS variable, the theme as data-theme and its settings as
+ * data-* attributes on <html> (themeAttributes), and links the theme's stylesheet: on the server too, so the first
+ * paint is right. A gallery store also loads its categories here, for its header and footer.
+ *
+ * Theme preview (the admin's Preview button opens the store with ?preview=<token>): the token goes to GET /store, on the
+ * server and in the browser, which answers with the previewed theme and settings while it is good (preview: true).
  */
 @Injectable({ providedIn: 'root' })
 export class StoreConfig {
@@ -44,9 +48,10 @@ export class StoreConfig {
   /** The store's own address, for absolute URLs (canonical, JSON-LD). */
   readonly baseUrl = inject(TENANT).baseUrl;
   private readonly tenantId = inject(TENANT).id;
-  private readonly themeOverride = inject(TENANT).themeOverride ?? null;
   private readonly themeStyles = inject(THEME_STYLES);
   private readonly browser = isPlatformBrowser(inject(PLATFORM_ID));
+  private readonly request = inject(REQUEST, { optional: true });
+  private readonly meta = inject(Meta);
 
   readonly store = signal<Store | null>(null);
   readonly pages = signal<PageSummary[]>([]);
@@ -70,14 +75,23 @@ export class StoreConfig {
    * 4xx), 'failed' when it couldn't answer (no connection, a 5xx, rate limited), which a retry may fix.
    */
   readonly loadError = signal<'unavailable' | 'failed' | null>(null);
+  /** A theme preview is showing (the page's ?preview= token is good): the "Preview" label, noindex. */
+  readonly preview = signal(false);
+  /**
+   * The page was opened with a ?preview= token the API no longer takes (expired, or altered): the saved look shows, with
+   * a notice the shell keeps for this page view only.
+   */
+  readonly previewExpired = signal(false);
 
   async load(): Promise<void> {
     if (!this.tenantId) return; // the build reading the routes: no store
+    const token = this.previewToken();
     const [store, pages] = await Promise.all([
-      firstValueFrom(this.api.store()),
+      firstValueFrom(this.api.store(token)),
       firstValueFrom(this.api.pages()).catch(() => [] as PageSummary[]),
     ]);
-    const theme = resolveTheme(storeThemeId(store.theme, this.themeOverride));
+    // An API from before theme settings sends only accentColor.
+    const theme = resolveTheme(store.theme, store.themeSettings ?? (store.accentColor ? { accent: store.accentColor } : null));
     const gallery = theme.lineage.includes('gallery');
     const [categories, slots] = await Promise.all([
       gallery ? firstValueFrom(this.api.categories()).catch(() => [] as Category[]) : Promise.resolve([]),
@@ -88,10 +102,21 @@ export class StoreConfig {
     this.pages.set(pages);
     this.theme.set(theme);
     this.slots.set(slots);
+    this.preview.set(!!token && store.preview === true);
+    this.previewExpired.set(!!token && store.preview !== true);
     const html = this.document.documentElement;
     html.setAttribute('data-theme', theme.id);
-    const accent = store.accentColor;
-    if (accent && /^#[0-9a-f]{6}$/i.test(accent)) {
+    for (const [name, value] of Object.entries(themeAttributes(theme))) {
+      if (value === null) html.removeAttribute(name);
+      else html.setAttribute(name, value);
+    }
+    // colorScheme light: light form controls and scrollbars too.
+    if (theme.settings['colorScheme'] === 'light') this.meta.updateTag({ name: 'color-scheme', content: 'light' });
+    // A preview is never indexed (SeoService keeps it so on every page).
+    if (this.preview()) this.meta.updateTag({ name: 'robots', content: 'noindex' });
+    // The theme's accent setting (resolveTheme checked it is a #rrggbb colour).
+    const accent = theme.settings['accent'];
+    if (typeof accent === 'string') {
       html.style.setProperty('--accent', accent);
       // The gallery theme reads them from here (its tokens are on body too, and the dark block picks the -dark ones),
       // so they are not set as --accent-* directly.
@@ -105,6 +130,17 @@ export class StoreConfig {
       html.style.setProperty('--grid-phone', String(phone));
     }
     await this.linkStylesheet(theme.stylesheet);
+  }
+
+  /** The page address's ?preview= token: on the server the request's, in the browser the address bar's. */
+  private previewToken(): string | null {
+    const url = this.request?.url ?? this.document.location?.href;
+    if (!url) return null;
+    try {
+      return new URL(url, 'http://localhost').searchParams.get('preview') || null;
+    } catch {
+      return null;
+    }
   }
 
   /** The theme's slot components (lazy chunks: a store loads only its own theme's). A slot that fails stays empty. */

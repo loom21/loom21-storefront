@@ -144,7 +144,7 @@ const AVAILABLE_NOW = 5;
           }
         }
         @case ('spotlights') {
-          @if (layout.card === 'mat') {
+          @if (config.gallery()) {
             @if (spotlights().length) {
               <ul class="container gspot" data-testid="spotlights">
                 @for (s of spotlights(); track $index) {

@@ -2,8 +2,17 @@
  * theme-default.css: the default theme (docs/THEMES_PLAN.md, section 3). Its base tokens (--bg, --fg, --muted, --surface,
  * --border, --accent, --accent-text, --radius, light and dark) are styles.scss's :root, which every store loads and every
  * theme builds on; here is the rest of the theme contract (section 2.1), with the values the default rules use today.
- * Most are references to the base tokens, so they follow it into dark mode on their own. No fonts, no images.
+ * Most are references to the base tokens, so they follow it into dark mode on their own. No images.
+ *
+ * Fonts (the fontPairing setting): modern, the default, keeps the system fonts, so a default store loads no fonts at
+ * all, as before. classic sets the headings and the store's name in Cormorant Garamond and the rest in Inter; the faces
+ * are declared here and downloaded only by a store that uses them.
  */
+@use 'sass:meta';
+@use '../fonts';
+
+@include fonts.classic;
+
 :root:where([data-theme='default']) {
   --accent-deep: var(--accent);
   --accent-soft: var(--surface);
@@ -28,4 +37,17 @@
   --footer-bg: var(--surface);
   --footer-fg: var(--fg);
   --focus-ring: var(--accent);
+}
+
+/* fontPairing classic: Inter for the text, Cormorant Garamond (which has no bold) for headings and the store's name. */
+:root:where([data-theme='default'][data-fonts='classic']) {
+  --font-body: #{meta.inspect(fonts.$sans)};
+  --font-display: #{meta.inspect(fonts.$serif)};
+  --display-weight: 400;
+  font-family: var(--font-body);
+
+  :is(h1, h2, h3, .brand) {
+    font-family: var(--font-display);
+    font-weight: var(--display-weight);
+  }
 }

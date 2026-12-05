@@ -34,8 +34,7 @@ test('each host is its own store, in its own language', async ({ page }) => {
 });
 
 test("each host gets its own store's theme from GET /store, in the server's HTML, with that theme's stylesheet only", async ({ page }) => {
-  // rosha.localhost and gallery.localhost are the same store, whose API says "gallery"; THEME_OVERRIDE=4:rosha on this
-  // server makes storefront 4 (rosha.localhost) rosha, and only it.
+  // rosha.localhost and gallery.localhost are the same artist's store, for which the API says "rosha" and "gallery".
   // The theme stylesheets a page links (its l21-themes tag lists them all, for client-rendered pages).
   const linked = (html: string) => [
     ...new Set((html.match(/<link [^>]*href="\/(theme-[a-z-]+)\.css\?v=[0-9a-f]{8}"/g) ?? []).map(l => /theme-[a-z-]+/.exec(l)![0])),

@@ -23,6 +23,7 @@ export const DEFAULT_THEME: ThemeManifest = {
     stickyBuyBar: false,
     footer: 'plain',
   },
+  // fontPairing: modern keeps the system fonts here (no download, as before); classic is Cormorant Garamond and Inter.
   settings: [SETTINGS.accent, SETTINGS.fontPairing, SETTINGS.colorScheme],
   defaults: { accent: '#1F6FEB', fontPairing: 'modern', colorScheme: 'auto' },
   preview: '/themes/default/preview.webp',

@@ -3,7 +3,7 @@ import express from 'express';
 import { join } from 'node:path';
 import type { ServerRequestContext, ThemeStyles } from './app/core/tenant/tenant';
 import { EnvError, StorefrontEnv, readEnv } from './server/env';
-import { HtmlCache, isCacheable } from './server/html-cache';
+import { HtmlCache, isCacheable, isPreview } from './server/html-cache';
 import { RssBuilder } from './server/rss';
 import { SitemapBuilder, robotsTxt, storeUnavailableHtml } from './server/sitemap';
 import { withTenant } from './server/tenant-tag';
@@ -124,7 +124,9 @@ export function createStoreServer({
       if (!resolved) return;
       const { tenant } = resolved;
 
-      const cacheable = htmlCache.enabled && isCacheable(req.method, req.path);
+      // A theme preview link (?preview=<token>, good or expired) is never cached, here or by anyone else, nor indexed.
+      const preview = isPreview(req.originalUrl);
+      const cacheable = htmlCache.enabled && isCacheable(req.method, req.path) && !preview;
       const cached = cacheable ? htmlCache.get(tenant.id, req.originalUrl) : null;
       if (cached) {
         res.status(cached.status);
@@ -151,6 +153,10 @@ export function createStoreServer({
       response.headers.forEach((value, name) => {
         if (name !== 'content-length') headers.push([name, value]);
       });
+      if (preview) {
+        for (let i = headers.length - 1; i >= 0; i--) if (headers[i][0] === 'cache-control') headers.splice(i, 1);
+        headers.push(['cache-control', 'no-store'], ['x-robots-tag', 'noindex']);
+      }
       if (!headers.some(([name]) => name === 'cache-control')) headers.push(['cache-control', 'no-cache']);
       if (cacheable) htmlCache.set(tenant.id, req.originalUrl, { status: response.status, headers, body });
 
@@ -200,11 +206,6 @@ if (isMainModule(import.meta.url) || process.env['pm_id']) {
   entry.listen(env.port, error => {
     if (error) throw error;
     console.log(`Loom21 storefront (${env.mode} mode) listening on http://localhost:${env.port}`);
-    if (env.themeOverrides.length)
-      console.warn(
-        `Loom21 storefront: THEME_OVERRIDE ${env.themeOverrides.map(o => `${o.storefrontId}:${o.theme}`).join(',')} is for local/dev ` +
-          'runs only, until the API returns the theme (docs/THEMES_PLAN.md, T2).',
-      );
   });
 }
 

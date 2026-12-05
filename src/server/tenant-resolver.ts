@@ -26,11 +26,6 @@ export function tenantId(publishableKey: string): string {
 
 type Fetch = typeof fetch;
 
-/** THEME_OVERRIDE's theme for this store, if any (local/dev only until T2: docs/THEMES_PLAN.md). */
-function withThemeOverride(tenant: Tenant, theme: string | undefined): Tenant {
-  return theme ? { ...tenant, themeOverride: theme } : tenant;
-}
-
 /**
  * Single mode. The store's language comes from GET /store; the answer is cached for 5 minutes (a refusal for 15
  * seconds, so a fixed key or re-enabled store comes back soon).
@@ -66,17 +61,13 @@ export class SingleTenantResolver implements TenantResolver {
       }
       const store = (await response.json()) as { language?: string };
       const value: ResolvedTenant = {
-        tenant: withThemeOverride(
-          {
-            id: tenantId(key),
-            publishableKey: key,
-            apiBase: this.env.apiBase,
-            language: store.language === 'bg' ? 'bg' : 'en',
-            baseUrl: this.env.publicBaseUrl!,
-          },
-          // Single mode: the one entry is this store's (its storefront id isn't known here).
-          this.env.themeOverrides[0]?.theme,
-        ),
+        tenant: {
+          id: tenantId(key),
+          publishableKey: key,
+          apiBase: this.env.apiBase,
+          language: store.language === 'bg' ? 'bg' : 'en',
+          baseUrl: this.env.publicBaseUrl!,
+        },
         serverSecret: this.env.serverSecret,
       };
       this.cached = { value, until: this.now() + CACHE_MS };
@@ -166,17 +157,14 @@ export class HostedTenantResolver implements TenantResolver {
     return this.remember(
       hostname,
       {
-        tenant: withThemeOverride(
-          {
-            // The storefront, not its key: rolling the key keeps the shoppers' carts.
-            id: tenantId(`storefront-${answer.storefrontId}`),
-            publishableKey: answer.publishableKey,
-            apiBase: this.env.apiBase,
-            language: answer.language === 'bg' ? 'bg' : 'en',
-            baseUrl: `https://${hostname}`,
-          },
-          this.env.themeOverrides.find(o => o.storefrontId === answer.storefrontId)?.theme,
-        ),
+        tenant: {
+          // The storefront, not its key: rolling the key keeps the shoppers' carts.
+          id: tenantId(`storefront-${answer.storefrontId}`),
+          publishableKey: answer.publishableKey,
+          apiBase: this.env.apiBase,
+          language: answer.language === 'bg' ? 'bg' : 'en',
+          baseUrl: `https://${hostname}`,
+        },
         serverSecret: this.env.hostSecret,
       },
       CACHE_MS,

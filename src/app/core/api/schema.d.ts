@@ -413,7 +413,9 @@ export interface paths {
     };
     get: {
       parameters: {
-        query?: never;
+        query?: {
+          preview?: string;
+        };
         header?: never;
         path?: never;
         cookie?: never;
@@ -940,13 +942,21 @@ export interface components {
       accentColor?: string | null;
       socialLinks?: string[] | null;
       footerText?: string | null;
-      theme?: string | null;
+      /**
+       * @description A theme id: public themes and the private ones granted to some accounts.
+       * @enum {string|null}
+       */
+      theme?: 'default' | 'gallery' | 'rosha' | null;
+      themeSettings?: {
+        [key: string]: unknown;
+      } | null;
       heroImage?: components['schemas']['ProductImageResponse'];
       tagline?: string | null;
       forms?: components['schemas']['StoreFormsResponse'];
       journal?: boolean;
       heroLink?: components['schemas']['StoreHeroLinkResponse'];
       spotlights?: components['schemas']['SpotlightResponse'][] | null;
+      preview?: boolean;
     };
     StoreVatResponse: {
       charged?: boolean;

@@ -65,8 +65,9 @@ export class StorefrontApi {
     return this.http.post<T>(this.base + path, body, { headers }).pipe(catchError(e => throwError(() => ApiError.from(e))));
   }
 
-  store(): Observable<Store> {
-    return this.get<Store>('/store');
+  /** The store; with a theme preview token from the page's ?preview= (the admin's Preview button), the previewed look. */
+  store(preview?: string | null): Observable<Store> {
+    return this.get<Store>('/store', preview ? new HttpParams().set('preview', preview) : undefined);
   }
 
   categories(): Observable<Category[]> {

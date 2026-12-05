@@ -106,7 +106,7 @@ test.describe('message forms', () => {
       origin: string | null;
     }[];
     const post = log.find(c => c.method === 'POST' && c.path === '/messages');
-    expect(post?.key).toBe('l21_pk_live_gallery');
+    expect(post?.key).toBe('l21_pk_live_rosha');
     expect(post?.origin).toBe(GALLERY);
     // Nothing from anywhere else.
     expect(urls.filter(u => !u.startsWith(GALLERY) && !u.startsWith(MOCK))).toEqual([]);

@@ -31,8 +31,16 @@
   -webkit-text-size-adjust: 100%;
 }
 
+/*
+ * Light only when the store's colorScheme setting is "light" (StoreConfig sets data-scheme="light" on <html>): no dark
+ * tokens then, here or in a theme (they guard their dark rules the same way), and light form controls.
+ */
+:root[data-scheme='light'] {
+  color-scheme: light;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:where(:not([data-scheme='light'])) {
     --bg: #131316;
     --fg: #ececf1;
     --muted: #a3a3ad;

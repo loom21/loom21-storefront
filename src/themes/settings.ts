@@ -2,7 +2,8 @@ import type { SettingDef } from './types';
 
 /**
  * The first set of theme settings (docs/THEMES_PLAN.md, 2.5), as the backend's registry defines them. Each manifest
- * lists the ones its theme offers. The storefront applies them from T4 on; until then only the defaults matter.
+ * lists the ones its theme offers; resolveTheme applies the store's (themeAttributes and StoreConfig turn them into
+ * <html> attributes and CSS variables).
  */
 export const SETTINGS = {
   accent: { key: 'accent', type: 'color' },

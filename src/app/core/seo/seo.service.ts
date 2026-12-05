@@ -1,6 +1,7 @@
 import { DOCUMENT, Injectable, inject } from '@angular/core';
 import { Meta, Title } from '@angular/platform-browser';
 import { scriptJson } from '../json';
+import { StoreConfig } from '../store/store-config';
 import { TENANT } from '../tenant/tenant';
 
 /** Markdown or HTML as plain text, for a meta description: no tags, no link targets, no emphasis marks. */
@@ -64,7 +65,7 @@ export function articleJsonLd(a: ArticleData): object {
 
 /**
  * A page's title, description, canonical URL, Open Graph tags and JSON-LD. Set while the server renders, so they are
- * in the HTML before any script runs.
+ * in the HTML before any script runs. A theme preview (StoreConfig.preview) is noindex on every page, with no canonical.
  */
 @Injectable({ providedIn: 'root' })
 export class SeoService {
@@ -72,8 +73,10 @@ export class SeoService {
   private readonly meta = inject(Meta);
   private readonly document = inject(DOCUMENT);
   private readonly baseUrl = inject(TENANT).baseUrl;
+  private readonly config = inject(StoreConfig);
 
-  set(tags: SeoTags): void {
+  set(seo: SeoTags): void {
+    const tags = this.config.preview() ? { ...seo, noindex: true } : seo;
     this.title.setTitle(tags.title);
     const description = plainText(tags.description).slice(0, 300);
     this.tag('name', 'description', description);

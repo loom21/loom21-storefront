@@ -1,9 +1,9 @@
 import { DEFAULT_THEME } from './default/manifest';
 import { GALLERY_THEME } from './gallery/manifest';
 import { ROSHA_THEME } from './rosha/manifest';
-import type { HomeSection, LayoutSwitches, ResolvedTheme, SettingDef, ThemeManifest } from './types';
+import type { CardStyle, HomeSection, LayoutSwitches, ResolvedTheme, SettingDef, ThemeManifest } from './types';
 
-/** Every theme this storefront knows, by id. Their ids must be in the API's theme enum (scripts/check-themes.mjs). */
+/** Every theme this storefront knows, by id. Their ids must be the API's theme enum (scripts/check-themes.mjs). */
 export const THEMES: Readonly<Record<string, ThemeManifest>> = Object.fromEntries(
   [DEFAULT_THEME, GALLERY_THEME, ROSHA_THEME].map(t => [t.id, t]),
 );
@@ -13,15 +13,6 @@ export const DEFAULT_THEME_ID = DEFAULT_THEME.id;
 /** The theme a store's id names; an unknown id, null or missing is the default theme. */
 export function themeManifest(id: string | null | undefined): ThemeManifest {
   return (id && Object.hasOwn(THEMES, id) ? THEMES[id] : null) ?? DEFAULT_THEME;
-}
-
-/**
- * The theme id for GET /store's `theme`: a known id, else the default. `override` (THEME_OVERRIDE, local/dev only until
- * the API returns rosha) replaces "gallery" only, so a store switched to another theme is never forced back.
- */
-export function storeThemeId(apiTheme: string | null | undefined, override?: string | null): string {
-  if (override && apiTheme === 'gallery' && Object.hasOwn(THEMES, override)) return override;
-  return themeManifest(apiTheme).id;
 }
 
 /** The theme, then the theme it extends, and so on (a loop or an unknown parent ends the chain). */
@@ -39,7 +30,8 @@ const LATER_HOME: Partial<Record<HomeSection, HomeSection | null>> = { 'collecti
 /**
  * The switches as the templates render them (docs/THEMES_PLAN.md, 2.2): values typed for later themes become the
  * nearest built one: compact-search → split, a split hero → full, collections-grid → collections-bar, the home journal
- * → nothing yet, bordered cards → plain, quick-add → none, sidebar filters → chips.
+ * → nothing yet, quick-add → none, sidebar filters → chips. Every card style is built (the gallery family's tiles; the
+ * default grid has one card look).
  */
 export function renderable(layout: LayoutSwitches): LayoutSwitches {
   const home: HomeSection[] = [];
@@ -52,16 +44,29 @@ export function renderable(layout: LayoutSwitches): LayoutSwitches {
     header: layout.header === 'compact-search' ? 'split' : layout.header,
     hero: layout.hero === 'split' ? 'full' : layout.hero,
     home,
-    card: layout.card === 'bordered' ? 'plain' : layout.card,
     cardAction: 'none',
     collectionFilters: layout.collectionFilters === 'sidebar' ? 'chips' : layout.collectionFilters,
   };
 }
 
+/** A setting's value as the theme takes it: a #rrggbb colour, one of the enum's values, true or false; else null. */
+export function settingValue(def: SettingDef, value: unknown): unknown {
+  switch (def.type) {
+    case 'color':
+      return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value.trim()) ? value.trim() : null;
+    case 'boolean':
+      return typeof value === 'boolean' ? value : null;
+    default:
+      return typeof value === 'string' && def.values?.includes(value) ? value : null;
+  }
+}
+
 /**
  * A theme with everything it inherits (following `extends`): the parent's switches, slots, settings and defaults, with
- * the theme's own over them, then the store's settings over the defaults (only keys the theme offers). A theme without a
- * parent must set every switch; the default theme's fill any gap so a broken manifest still renders.
+ * the theme's own over them, then the store's settings (GET /store's themeSettings) over the defaults: only keys the
+ * theme offers, with a value of the setting's type (anything else keeps the default). The cardStyle setting is the card
+ * switch. A theme without a parent must set every switch; the default theme's fill any gap so a broken manifest still
+ * renders.
  */
 export function resolveTheme(id: string | null | undefined, settings: Record<string, unknown> | null = null): ResolvedTheme {
   const chain = lineageOf(id);
@@ -71,7 +76,12 @@ export function resolveTheme(id: string | null | undefined, settings: Record<str
   const defs = new Map<string, SettingDef>();
   for (const theme of root) for (const def of theme.settings) defs.set(def.key, def);
   const merged: Record<string, unknown> = Object.assign({}, ...root.map(t => t.defaults));
-  for (const [key, value] of Object.entries(settings ?? {})) if (defs.has(key)) merged[key] = value;
+  for (const [key, value] of Object.entries(settings ?? {})) {
+    const def = defs.get(key);
+    const checked = def ? settingValue(def, value) : null;
+    if (checked !== null) merged[key] = checked;
+  }
+  if (defs.has('cardStyle') && typeof merged['cardStyle'] === 'string') layout.card = merged['cardStyle'] as CardStyle;
   return {
     id: chain[0].id,
     lineage: chain.map(t => t.id),
@@ -79,5 +89,24 @@ export function resolveTheme(id: string | null | undefined, settings: Record<str
     layout: renderable(layout),
     slots,
     settings: merged,
+  };
+}
+
+/**
+ * The theme's settings as attributes for <html> (StoreConfig sets them, on the server too), which the theme stylesheets
+ * read: data-fonts (fontPairing), data-scheme="light" (colorScheme light: no dark tokens), data-tile-ratio, data-card
+ * (the card switch) and data-paper (paperTexture on); null removes one. The gallery family's only: tile ratio, card and
+ * paper. The accent is set as CSS variables instead (StoreConfig).
+ */
+export function themeAttributes(theme: ResolvedTheme): Record<string, string | null> {
+  const s = theme.settings;
+  const gallery = theme.lineage.includes('gallery');
+  const text = (value: unknown) => (typeof value === 'string' ? value : null);
+  return {
+    'data-fonts': text(s['fontPairing']),
+    'data-scheme': s['colorScheme'] === 'light' ? 'light' : null,
+    'data-tile-ratio': gallery ? text(s['tileRatio']) : null,
+    'data-card': gallery ? theme.layout.card : null,
+    'data-paper': gallery && s['paperTexture'] === true ? '' : null,
   };
 }

@@ -13,7 +13,10 @@ export type NavSource = 'pages' | 'collections' | 'both';
 export type HeroStyle = 'full' | 'split' | 'none';
 /** collections-grid: later, as collections-bar. journal: later, nothing yet. */
 export type HomeSection = 'spotlights' | 'collections-bar' | 'collections-grid' | 'available' | 'new' | 'about' | 'promise' | 'journal';
-/** mat: the photo in a mounted mat (gallery). bordered: later (market), as plain. */
+/**
+ * The cardStyle setting, where a theme offers it. In the gallery family: mat, each photo in a mounted mat; plain, the
+ * photo on its own; bordered, the photo in a thin line. The default grid's card is the same for all three.
+ */
 export type CardStyle = 'plain' | 'mat' | 'bordered';
 /** quick-add: later (market), as none. */
 export type CardAction = 'none' | 'quick-add';
@@ -88,6 +91,6 @@ export interface ResolvedTheme {
   /** As the templates render them: values not built yet are replaced by their fallback. */
   layout: LayoutSwitches;
   slots: Partial<Record<SlotName, SlotLoader>>;
-  /** The theme's defaults with the store's settings over them. */
+  /** The theme's defaults with the store's settings over them (each checked: settingValue). */
   settings: Record<string, unknown>;
 }

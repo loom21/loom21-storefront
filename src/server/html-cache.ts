@@ -16,6 +16,11 @@ export function isCacheable(method: string, path: string): boolean {
   return method === 'GET' && CATALOG.test(path);
 }
 
+/** A theme preview link: the URL has ?preview= (docs/THEMES_PLAN.md, T4). Never cached, whether the token is good or not. */
+export function isPreview(url: string): boolean {
+  return new URL(url, 'http://localhost').searchParams.has('preview');
+}
+
 export class HtmlCache {
   private readonly pages = new Map<string, { page: CachedPage; until: number }>();
 

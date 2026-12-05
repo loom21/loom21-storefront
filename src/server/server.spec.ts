@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EnvError, readEnv } from './env';
-import { HtmlCache, isCacheable } from './html-cache';
+import { HtmlCache, isCacheable, isPreview } from './html-cache';
 import { RssBuilder, rssXml } from './rss';
 import { SitemapBuilder, robotsTxt, sitemapXml } from './sitemap';
 import { withTenant } from './tenant-tag';
@@ -340,38 +340,21 @@ describe('HostedTenantResolver', () => {
   });
 });
 
-describe('THEME_OVERRIDE (local/dev only, until the API returns rosha)', () => {
-  it('reads storefront id:theme entries, and refuses anything else', () => {
-    expect(readEnv({ ...single }).themeOverrides).toEqual([]);
-    expect(readEnv({ ...single, THEME_OVERRIDE: '8:rosha' }).themeOverrides).toEqual([{ storefrontId: 8, theme: 'rosha' }]);
-    expect(() => readEnv({ ...single, THEME_OVERRIDE: 'rosha' })).toThrow(/storefront id:theme/);
-    expect(() => readEnv({ ...single, THEME_OVERRIDE: '8:rosha,9:gallery' })).toThrow(/one entry in single mode/);
-  });
-
-  it("single mode: the one entry is the store's; it reaches the page tag", async () => {
+describe('themes from the API (docs/THEMES_PLAN.md, T4)', () => {
+  it('has no THEME_OVERRIDE any more: the env ignores it and the tenant has no theme', async () => {
     const env = readEnv({ ...single, THEME_OVERRIDE: '8:rosha' });
+    expect(env).not.toHaveProperty('themeOverrides');
     const fetchFn = (async () => new Response(JSON.stringify({ language: 'en' }), { status: 200 })) as unknown as typeof fetch;
     const resolved = await new SingleTenantResolver(env, fetchFn).resolve();
-    expect(resolved?.tenant.themeOverride).toBe('rosha');
-    expect(withTenant('<html lang="en"><head></head></html>', resolved!.tenant)).toContain('"themeOverride":"rosha"');
+    expect(Object.keys(resolved!.tenant).sort()).toEqual(['apiBase', 'baseUrl', 'id', 'language', 'publishableKey']);
   });
 
-  it('hosted mode: only the storefront whose id it names', async () => {
-    const env = readEnv({
-      STOREFRONT_MODE: 'hosted',
-      LOOM21_HOST_SECRET: 'host-secret',
-      LOOM21_INTERNAL_API_BASE: 'http://loom21-api:8081',
-      THEME_OVERRIDE: '8:rosha, 9:gallery',
-    });
-    const ids: Record<string, number> = { 'rosha.example': 8, 'bees.example': 7 };
-    const fetchFn = (async (url: string) => {
-      const host = decodeURIComponent(url.split('/').pop()!);
-      const body = { storefrontId: ids[host], publishableKey: 'l21_pk_live_x', language: 'en', isEnabled: true };
-      return new Response(JSON.stringify(body), { status: 200 });
-    }) as unknown as typeof fetch;
-    const resolver = new HostedTenantResolver(env, fetchFn);
-    expect((await resolver.resolve('rosha.example'))?.tenant.themeOverride).toBe('rosha');
-    expect((await resolver.resolve('bees.example'))?.tenant).not.toHaveProperty('themeOverride');
+  it('knows a theme preview link by its ?preview=, with a token or without', () => {
+    expect(isPreview('/?preview=abc.def')).toBe(true);
+    expect(isPreview('/p/raw-honey?x=1&preview=')).toBe(true);
+    expect(isPreview('/')).toBe(false);
+    expect(isPreview('/c/honey?available=1')).toBe(false);
+    expect(isPreview('/search?q=preview')).toBe(false);
   });
 });
 

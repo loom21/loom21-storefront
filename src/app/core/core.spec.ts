@@ -1,4 +1,5 @@
 import { HttpErrorResponse, HttpRequest, HttpResponse } from '@angular/common/http';
+import { REQUEST } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import bg from './i18n/bg.json';
@@ -22,7 +23,7 @@ import {
 import { clampQuantity, formatCountdown, formatDate, formatPrice, priceDisplay, withVat } from './format';
 import { I18n } from './i18n/i18n.service';
 import { buildMessage, fieldErrors, isValidDeadline, maskDate, parseDeadline, todayIso } from './messages';
-import { plainText } from './seo/seo.service';
+import { SeoService, plainText } from './seo/seo.service';
 import { TENANT, Tenant } from './tenant/tenant';
 import { isSafeImageUrl, renderMarkdown } from '../shared/markdown.pipe';
 
@@ -289,20 +290,20 @@ describe('the gallery theme', () => {
     sheet.remove();
   });
 
-  it('sets the resolved theme on <html>: rosha through the override, the tiled grid only for the gallery family', async () => {
+  it('sets the resolved theme and its settings on <html>, the tiled grid only for the gallery family', async () => {
     const html = document.documentElement;
     const sheet = document.createElement('link');
     sheet.setAttribute('data-theme-style', '');
     document.head.appendChild(sheet);
-    const load = async (theme: string | null, themeOverride?: string) => {
+    const load = async (theme: string | null, themeSettings: Record<string, unknown> | null = null) => {
       html.removeAttribute('style');
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
         providers: [
-          { provide: TENANT, useValue: { ...tenant(), themeOverride } },
+          { provide: TENANT, useValue: tenant() },
           {
             provide: StorefrontApi,
-            useValue: { store: () => of({ theme, accentColor: null }), pages: () => of([]), categories: () => of([]) },
+            useValue: { store: () => of({ theme, themeSettings, accentColor: null }), pages: () => of([]), categories: () => of([]) },
           },
         ],
       });
@@ -311,25 +312,103 @@ describe('the gallery theme', () => {
       return config;
     };
 
-    const rosha = await load('gallery', 'rosha');
+    const rosha = await load('rosha');
     expect(html.getAttribute('data-theme')).toBe('rosha');
     expect(rosha.gallery()).toBe(true);
     expect(rosha.layout().footer).toBe('band');
     expect(Object.keys(rosha.slots()).sort()).toEqual(['footer-art', 'section-divider']);
     expect(html.style.getPropertyValue('--grid-desktop')).toBe('3');
+    expect(html.getAttribute('data-card')).toBe('mat');
+    expect(html.getAttribute('data-paper')).toBe('');
+    expect(html.getAttribute('data-fonts')).toBe('classic');
+    // The theme's own accent when the store has none.
+    expect(html.style.getPropertyValue('--store-accent')).toBe('#24456E');
 
-    const gallery = await load('gallery');
+    const gallery = await load('gallery', {
+      accent: '#7a1f2b',
+      fontPairing: 'modern',
+      tileRatio: '4/5',
+      cardStyle: 'bordered',
+      paperTexture: false,
+      colorScheme: 'light',
+    });
     expect(html.getAttribute('data-theme')).toBe('gallery');
     expect(gallery.slots()).toEqual({});
+    expect(gallery.layout().card).toBe('bordered');
+    expect(html.style.getPropertyValue('--store-accent')).toBe('#7a1f2b');
+    expect(html.getAttribute('data-fonts')).toBe('modern');
+    expect(html.getAttribute('data-tile-ratio')).toBe('4/5');
+    expect(html.getAttribute('data-card')).toBe('bordered');
+    expect(html.hasAttribute('data-paper')).toBe(false);
+    expect(html.getAttribute('data-scheme')).toBe('light');
+    expect(document.head.querySelector('meta[name="color-scheme"]')?.getAttribute('content')).toBe('light');
 
-    // The override only replaces gallery; an unknown theme is the default.
+    // An unknown theme is the default; the gallery family's attributes go.
     for (const theme of ['default', 'nope', null]) {
-      const config = await load(theme, 'rosha');
+      const config = await load(theme);
       expect(html.getAttribute('data-theme'), String(theme)).toBe('default');
       expect(config.gallery()).toBe(false);
-      expect(html.getAttribute('style')).toBeNull();
+      expect(html.getAttribute('style')).toBe('--accent: #1F6FEB;');
+      expect(html.getAttribute('data-fonts')).toBe('modern');
+      for (const name of ['data-scheme', 'data-tile-ratio', 'data-card', 'data-paper']) expect(html.hasAttribute(name), name).toBe(false);
     }
-    html.removeAttribute('data-theme');
+    for (const name of ['style', 'data-theme', 'data-fonts']) html.removeAttribute(name);
+    document.head.querySelector('meta[name="color-scheme"]')?.remove();
+    sheet.remove();
+  });
+
+  it("sends the page's ?preview= token to GET /store and tells a good preview from an expired one", async () => {
+    const html = document.documentElement;
+    const sheet = document.createElement('link');
+    sheet.setAttribute('data-theme-style', '');
+    document.head.appendChild(sheet);
+    const tokens: (string | null | undefined)[] = [];
+    const load = async (url: string, preview: boolean) => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: TENANT, useValue: tenant() },
+          { provide: REQUEST, useValue: new Request(url) },
+          {
+            provide: StorefrontApi,
+            useValue: {
+              store: (token?: string | null) => {
+                tokens.push(token);
+                return of({ theme: preview ? 'gallery' : 'default', themeSettings: null, accentColor: null, preview });
+              },
+              pages: () => of([]),
+              categories: () => of([]),
+            },
+          },
+        ],
+      });
+      const config = TestBed.inject(StoreConfig);
+      await config.load();
+      return config;
+    };
+    const robots = () => document.head.querySelector('meta[name="robots"]')?.getAttribute('content') ?? null;
+
+    const good = await load('http://shop.example/p/x?preview=tok.sig', true);
+    expect(tokens.pop()).toBe('tok.sig');
+    expect([good.preview(), good.previewExpired()]).toEqual([true, false]);
+    expect(html.getAttribute('data-theme')).toBe('gallery');
+    expect(robots()).toBe('noindex');
+    // SeoService keeps every page of a preview noindex, without a canonical URL.
+    TestBed.inject(SeoService).set({ title: 'x', path: '/p/x' });
+    expect(robots()).toBe('noindex');
+    expect(document.head.querySelector('link[rel="canonical"]')).toBeNull();
+    document.head.querySelector('meta[name="robots"]')?.remove();
+
+    const expired = await load('http://shop.example/?preview=old', false);
+    expect(tokens.pop()).toBe('old');
+    expect([expired.preview(), expired.previewExpired()]).toEqual([false, true]);
+    expect(robots()).toBeNull();
+
+    const plain = await load('http://shop.example/?q=1', false);
+    expect(tokens.pop()).toBeNull();
+    expect([plain.preview(), plain.previewExpired()]).toEqual([false, false]);
+
+    for (const name of ['style', 'data-theme', 'data-fonts', 'data-tile-ratio', 'data-card']) html.removeAttribute(name);
     sheet.remove();
   });
 

@@ -434,6 +434,15 @@
         "tags": [
           "StorefrontStore"
         ],
+        "parameters": [
+          {
+            "name": "preview",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success",
@@ -1711,7 +1720,18 @@
             "nullable": true
           },
           "theme": {
+            "enum": [
+              "default",
+              "gallery",
+              "rosha"
+            ],
             "type": "string",
+            "description": "A theme id: public themes and the private ones granted to some accounts.",
+            "nullable": true
+          },
+          "themeSettings": {
+            "type": "object",
+            "additionalProperties": {},
             "nullable": true
           },
           "heroImage": {
@@ -1736,6 +1756,9 @@
               "$ref": "#/components/schemas/SpotlightResponse"
             },
             "nullable": true
+          },
+          "preview": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false

@@ -1,6 +1,7 @@
 // The theme contract (docs/THEMES_PLAN.md, section 2), checked before the unit tests (npm test). For every theme folder
-// under src/themes: its manifest's id is the folder's name, a known theme id (the OpenAPI enum of Store.theme once T2
-// adds one; until then THEME_IDS below) and its stylesheet bundle is built by angular.json without being injected; its
+// under src/themes: its manifest's id is the folder's name, a theme id the API knows (the OpenAPI enum of Store.theme,
+// npm run api:fetch; and every id there has a folder) and its stylesheet bundle is built by angular.json without being
+// injected; its
 // theme.scss compiles; under :root[data-theme=<id>] it defines every required token, in light and in dark (on top of
 // styles.scss's :root, which every store loads); and --fg on --bg, --muted on --bg, --accent-text on --accent and
 // --accent-ink on --bg reach 4.5:1 with the theme's default colours.
@@ -22,9 +23,6 @@ const REQUIRED = `
   --focus-ring`
   .trim()
   .split(/\s+/);
-
-// Until T2 puts the ids in the OpenAPI (Store.theme as an enum), the ids the backend's registry will have.
-const THEME_IDS = ['default', 'gallery', 'rosha'];
 
 const PAIRS = [
   ['--fg', '--bg'],
@@ -184,9 +182,13 @@ const angular = JSON.parse(readFileSync(path('angular.json'), 'utf8'));
 const styles = Object.values(angular.projects)[0].architect.build.options.styles;
 const openapi = JSON.parse(readFileSync(path('openapi/storefront-v1.json'), 'utf8'));
 const apiEnum = openapi.components?.schemas?.StoreResponse?.properties?.theme?.enum;
-const knownIds = apiEnum ?? THEME_IDS;
+if (!Array.isArray(apiEnum)) fail('openapi/storefront-v1.json: StoreResponse.theme has no enum (npm run api:fetch)');
+const knownIds = apiEnum ?? [];
 
-const base = tokens(compile(new URL('src/styles.scss', root).pathname.replace(/^\/([A-Za-z]:)/, '$1')).css, s => s === ':root');
+// The dark tokens' root is guarded by the colorScheme setting (data-scheme="light": no dark tokens).
+const LIGHT_GUARD = String.raw`:not\(\[data-scheme=["']?light["']?\]\)`;
+const baseRoot = new RegExp(String.raw`^:root(?::where\(${LIGHT_GUARD}\))?$`);
+const base = tokens(compile(new URL('src/styles.scss', root).pathname.replace(/^\/([A-Za-z]:)/, '$1')).css, s => baseRoot.test(s));
 
 const themesDir = path('src/themes/');
 const folders = readdirSync(themesDir, { withFileTypes: true })
@@ -200,8 +202,7 @@ for (const folder of folders) {
   const parent = /\bextends:\s*'([^']+)'/.exec(manifest)?.[1];
   ids.add(id);
   if (id !== folder) fail(`src/themes/${folder}: the manifest's id is "${id}", not the folder's name`);
-  if (!knownIds.includes(id))
-    fail(`${id}: not a theme id the API knows (${apiEnum ? 'OpenAPI enum' : 'THEME_IDS'}: ${knownIds.join(', ')})`);
+  if (!knownIds.includes(id)) fail(`${id}: not a theme id the API knows (OpenAPI enum: ${knownIds.join(', ')})`);
   if (parent && !folders.includes(parent)) fail(`${id}: extends "${parent}", which is not a theme`);
   if (stylesheet !== `theme-${id}`) fail(`${id}: its stylesheet must be "theme-${id}", not "${stylesheet}"`);
   const entry = styles.find(s => typeof s === 'object' && s.bundleName === stylesheet);
@@ -220,7 +221,7 @@ for (const folder of folders) {
     fail(`${id}: theme.scss does not compile: ${e.message}`);
     continue;
   }
-  const themeRoot = new RegExp(`^:root(?::where\\()?\\[data-theme=["']?${id}["']?\\]\\)?$`);
+  const themeRoot = new RegExp(String.raw`^:root(?::where\()?\[data-theme=["']?${id}["']?\](?:${LIGHT_GUARD})?\)?$`);
   const own = tokens(css, s => themeRoot.test(s.replace(/\s+body$/, '')));
   if (!Object.keys(own.light).length) fail(`${id}: no tokens under :root[data-theme='${id}']`);
 
@@ -244,7 +245,7 @@ for (const folder of folders) {
     }
   }
 }
-for (const id of THEME_IDS) if (!ids.has(id)) fail(`no theme folder for "${id}"`);
+for (const id of knownIds) if (!ids.has(id)) fail(`no theme folder for "${id}"`);
 
 if (problems) process.exit(1);
 console.log(`themes: ${[...ids].join(', ')}: every token in light and dark, contrast checked.`);

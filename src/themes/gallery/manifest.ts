@@ -26,6 +26,7 @@ export const GALLERY_THEME: ThemeManifest = {
     footer: 'band',
   },
   settings: [SETTINGS.accent, SETTINGS.fontPairing, SETTINGS.tileRatio, SETTINGS.cardStyle, SETTINGS.paperTexture, SETTINGS.colorScheme],
-  defaults: { accent: '#24456E', fontPairing: 'classic', tileRatio: '1/1', cardStyle: 'mat', paperTexture: true, colorScheme: 'auto' },
+  // As the backend's registry: a public theme starts without the paper grain (rosha turns it on).
+  defaults: { accent: '#24456E', fontPairing: 'classic', tileRatio: '1/1', cardStyle: 'mat', paperTexture: false, colorScheme: 'auto' },
   preview: '/themes/gallery/preview.webp',
 };

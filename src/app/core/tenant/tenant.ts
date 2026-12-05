@@ -15,11 +15,6 @@ export interface Tenant {
   language: 'en' | 'bg';
   /** The store's own address, for canonical URLs: https://shop.example.com */
   baseUrl: string;
-  /**
-   * Local/dev only, until the API knows the theme (docs/THEMES_PLAN.md, T2): the theme to use when GET /store says
-   * "gallery" (THEME_OVERRIDE, src/server/env.ts). Public like the theme itself, which is on every page's <html>.
-   */
-  themeOverride?: string;
 }
 
 /** What the server passes Angular for one request (AngularNodeAppEngine.handle's context). Never sent to the browser. */
@@ -56,9 +51,7 @@ export const TENANT_TAG_ID = 'l21-tenant';
 
 /** Only the public fields, so nothing else on an object can reach the page. */
 export function publicTenant(t: Tenant): Tenant {
-  const tenant: Tenant = { id: t.id, publishableKey: t.publishableKey, apiBase: t.apiBase, language: t.language, baseUrl: t.baseUrl };
-  if (t.themeOverride) tenant.themeOverride = t.themeOverride;
-  return tenant;
+  return { id: t.id, publishableKey: t.publishableKey, apiBase: t.apiBase, language: t.language, baseUrl: t.baseUrl };
 }
 
 /**

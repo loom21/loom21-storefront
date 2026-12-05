@@ -4,8 +4,8 @@ import { defineConfig, devices } from '@playwright/test';
  * End-to-end tests against the built store (npm run build first) and the mock Storefront API (e2e/mock-api.mjs).
  * Five store servers: English on 4100 (no page cache, so tests that change the shop see it at once), Bulgarian on
  * 4101 (with the 30-second page cache), hosted mode on 4102, which serves whichever store a *.localhost host is, the
- * artist's store in the rosha theme on 4103 (the API says "gallery"; THEME_OVERRIDE maps it, as for Nadya's store until
- * the API knows rosha) and the same store in the plain gallery theme on 4104.
+ * artist's store in the rosha theme on 4103 (its own key, for which the API says "rosha", as for Nadya's store) and the
+ * same store in the plain gallery theme on 4104.
  */
 const api = 'http://localhost:5179/storefront/v1';
 const store = (port: number, key: string, cacheSeconds: number, extra: Record<string, string> = {}) => ({
@@ -36,7 +36,7 @@ export default defineConfig({
     { command: 'node e2e/mock-api.mjs', url: 'http://localhost:5179/__test/log', reuseExistingServer: !process.env['CI'], timeout: 30_000 },
     store(4100, 'l21_pk_live_test', 0),
     store(4101, 'l21_pk_live_bg', 30),
-    store(4103, 'l21_pk_live_gallery', 0, { THEME_OVERRIDE: '8:rosha' }),
+    store(4103, 'l21_pk_live_rosha', 0),
     store(4104, 'l21_pk_live_gallery', 0),
     {
       command: 'node dist/loom21-storefront/server/server.mjs',
@@ -50,7 +50,6 @@ export default defineConfig({
         LOOM21_INTERNAL_API_BASE: 'http://localhost:5179',
         HTML_CACHE_SECONDS: '0',
         PORT: '4102',
-        THEME_OVERRIDE: '4:rosha',
       },
     },
   ],

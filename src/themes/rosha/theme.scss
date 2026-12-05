@@ -8,7 +8,7 @@
 $root: ":root:where([data-theme='rosha'])";
 
 @include gallery.fonts;
-@include gallery.rules($root);
+@include gallery.rules('rosha');
 
 /* Cormorant Garamond with the standard Cyrillic forms, as her design pass decided (gallery: the language's own). */
 #{$root},

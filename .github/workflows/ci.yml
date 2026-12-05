@@ -34,8 +34,8 @@ jobs:
           LOOM21_API_BASE=http://localhost:5179/storefront/v1 LOOM21_PUBLISHABLE_KEY=l21_pk_live_test \
             LOOM21_SERVER_SECRET=l21_ss_test PUBLIC_BASE_URL=http://localhost:4100 PORT=4100 \
             node dist/loom21-storefront/server/server.mjs &
-          LOOM21_API_BASE=http://localhost:5179/storefront/v1 LOOM21_PUBLISHABLE_KEY=l21_pk_live_gallery \
-            LOOM21_SERVER_SECRET=l21_ss_test PUBLIC_BASE_URL=http://localhost:4103 PORT=4103 THEME_OVERRIDE=8:rosha \
+          LOOM21_API_BASE=http://localhost:5179/storefront/v1 LOOM21_PUBLISHABLE_KEY=l21_pk_live_rosha \
+            LOOM21_SERVER_SECRET=l21_ss_test PUBLIC_BASE_URL=http://localhost:4103 PORT=4103 \
             node dist/loom21-storefront/server/server.mjs &
           npx wait-on@8.0.3 http://localhost:4100/healthz http://localhost:4103/healthz
           npx @lhci/cli@0.15.1 autorun

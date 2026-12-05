@@ -1,7 +1,7 @@
 import { APIRequestContext, Locator, Page, expect, test } from '@playwright/test';
 
-// The gallery theme: the artist's store of the mock API (key l21_pk_live_gallery) on port 4103, in the rosha theme (it
-// extends gallery: THEME_OVERRIDE, playwright.config.ts), and on 4104 in the plain gallery theme (the "themes" tests at
+// The gallery theme: the artist's store of the mock API on port 4103 in the rosha theme (key l21_pk_live_rosha; it
+// extends gallery), and on 4104 in the plain gallery theme (key l21_pk_live_gallery) (the "themes" tests at
 // the end). Its photos come from the mock itself, so every request a page makes goes to the store or the API.
 const MOCK = 'http://localhost:5179';
 const GALLERY = 'http://localhost:4103';

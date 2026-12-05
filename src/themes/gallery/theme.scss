@@ -6,4 +6,4 @@
 @use 'gallery';
 
 @include gallery.fonts;
-@include gallery.rules(":root:where([data-theme='gallery'])");
+@include gallery.rules('gallery');

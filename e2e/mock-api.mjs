@@ -1,8 +1,7 @@
 // A fake Loom21 Storefront API (/storefront/v1) for local runs and the Playwright tests: a small bee shop, prices
-// before VAT, a checkout that is paid when the test says so; and an artist's store in the gallery theme (key
-// l21_pk_live_gallery) whose photos the mock serves itself (/img/…), so its pages load nothing from anywhere else.
-// The API says "gallery" for it; the e2e servers show it in the rosha theme (4103 and rosha.localhost, through
-// THEME_OVERRIDE) and in the plain gallery theme (4104, gallery.localhost), until the API returns rosha (THEMES_PLAN, T2).
+// before VAT, a checkout that is paid when the test says so; and an artist's store whose photos the mock serves itself
+// (/img/…), so its pages load nothing from anywhere else: in the rosha theme for key l21_pk_live_rosha (4103,
+// rosha.localhost) and in the public gallery theme for l21_pk_live_gallery (4104, gallery.localhost).
 // Not the real thing: the real API's rules live in loom21.
 //   node e2e/mock-api.mjs            → http://localhost:5179/storefront/v1
 // Test controls (not part of the real API):
@@ -10,7 +9,10 @@
 //   POST /__test/reset     forget requests, checkouts and overrides
 //   POST /__test/config    { storeDisabled, checkoutAvailable, language, bitcoinOnly, hidePrices, stock: { [id]: n },
 //                            price: { [id]: before VAT } (0 = price on request),
-//                            theme (the bee shop's; the artist's store is always "gallery"),
+//                            theme (the bee shop's; the artist's store is "gallery" or "rosha" by its key),
+//                            themeSettings (every store's saved settings; GET /store merges the theme's defaults),
+//                            previews ({ [token]: { theme, themeSettings } }: GET /store?preview=<token> shows it with
+//                            preview: true; any other token is expired: the saved look, preview: false),
 //                            paymentSeconds (how long a payment lives, 600 when not set),
 //                            failPayments (that many POST …/payments answer 502 payment_provider_error),
 //                            failStore (GET /store answers 500, as when the API is down; storeDisabled is a refusal),
@@ -35,6 +37,8 @@ const KEY = process.env.MOCK_API_KEY || 'l21_pk_live_test';
 const BG_KEY = 'l21_pk_live_bg';
 // An artist's store in the gallery theme: originals (stock 0 = sold), a print linked to its original by original_code.
 const GALLERY_KEY = 'l21_pk_live_gallery';
+// The same artist's store on her private theme: the API says "rosha" for this key (as for Nadya's storefront).
+const ROSHA_KEY = 'l21_pk_live_rosha';
 const SECRET = process.env.MOCK_API_SECRET || 'l21_ss_test';
 // The platform's host secret (hosted mode): the host lookup needs it, and the API takes it as any store's server secret.
 const HOST_SECRET = 'host-secret-test';
@@ -43,9 +47,8 @@ const HOSTS = {
   'bees.localhost': { storefrontId: 1, publishableKey: KEY, language: 'en', isEnabled: true },
   'pchelin.localhost': { storefrontId: 2, publishableKey: BG_KEY, language: 'bg', isEnabled: true },
   'closed.localhost': { storefrontId: 3, publishableKey: KEY, language: 'en', isEnabled: false },
-  // The artist's store twice: the store server's THEME_OVERRIDE=4:rosha makes rosha.localhost the rosha theme (as for
-  // Nadya's storefront until the API returns rosha); gallery.localhost stays the plain gallery theme.
-  'rosha.localhost': { storefrontId: 4, publishableKey: GALLERY_KEY, language: 'en', isEnabled: true },
+  // The artist's store twice: rosha.localhost on her private rosha theme, gallery.localhost on the public gallery theme.
+  'rosha.localhost': { storefrontId: 4, publishableKey: ROSHA_KEY, language: 'en', isEnabled: true },
   'gallery.localhost': { storefrontId: 5, publishableKey: GALLERY_KEY, language: 'en', isEnabled: true },
   // Looked up by one test only, so the store server hasn't cached it.
   'fresh.localhost': { storefrontId: 1, publishableKey: KEY, language: 'en', isEnabled: true },
@@ -327,8 +330,8 @@ const galleryPages = [
   { type: 'shipping', group: 'legal', title: 'Delivery', bodyMarkdown: '# Delivery\n\nFramed and insured.', updatedAt: now },
 ];
 
-/** The current request's store: the artist's for the gallery key, the bee shop for the others. */
-const isGallery = () => state.key === GALLERY_KEY;
+/** The current request's store: the artist's for the gallery and rosha keys, the bee shop for the others. */
+const isGallery = () => state.key === GALLERY_KEY || state.key === ROSHA_KEY;
 const catalog = () =>
   isGallery()
     ? { categories: galleryCategories, products: galleryProducts, pages: galleryPages, publicFields: GALLERY_PUBLIC_FIELDS }
@@ -465,7 +468,38 @@ function messageErrors(b) {
   return Object.keys(errors).length ? errors : null;
 }
 
-function store() {
+// The backend's theme registry (loom21: StorefrontThemes.cs): each theme's settings with their defaults (rosha's are
+// gallery's with the paper grain on).
+const GALLERY_SETTINGS = {
+  accent: '#24456e',
+  fontPairing: 'classic',
+  tileRatio: '1/1',
+  cardStyle: 'mat',
+  paperTexture: false,
+  colorScheme: 'auto',
+};
+const THEME_SETTINGS = {
+  default: { accent: '#1f6feb', fontPairing: 'modern', colorScheme: 'auto' },
+  gallery: GALLERY_SETTINGS,
+  rosha: { ...GALLERY_SETTINGS, paperTexture: true },
+};
+
+/**
+ * GET /store's theme, themeSettings and accentColor, as the API merges them: the theme's defaults, then the store's old
+ * accent colour, then its saved settings (config.themeSettings) or a preview's; a key the theme doesn't take is left out.
+ */
+function look(savedTheme, legacyAccent, preview) {
+  const theme = preview ? preview.theme : savedTheme;
+  const chosen = (preview ? preview.themeSettings : state.config.themeSettings) ?? {};
+  const defaults = THEME_SETTINGS[theme] ?? THEME_SETTINGS.default;
+  const themeSettings = { ...defaults };
+  for (const [key, value] of Object.entries({ accent: legacyAccent, ...chosen }))
+    if (key in defaults && value != null) themeSettings[key] = value;
+  return { theme, themeSettings, accentColor: chosen.accent ?? legacyAccent, preview: !!preview };
+}
+
+/** The store; `preview` ({ theme, themeSettings }) shows instead of the saved look, as for a good ?preview= token. */
+function store(preview = null) {
   const c = state.config;
   if (isGallery())
     return {
@@ -484,10 +518,9 @@ function store() {
       language: 'en',
       seoTitle: 'Rosha: pressed flowers and cyanotypes',
       seoDescription: 'Pressed flowers, cyanotypes and glass, made in Sofia.',
-      accentColor: '#24456e',
       socialLinks: [],
       footerText: null,
-      theme: 'gallery',
+      ...look(state.key === ROSHA_KEY ? 'rosha' : 'gallery', '#24456e', preview),
       heroImage: art('hero', 16, 9),
       tagline: 'Pressed flowers from my own garden\nCyanotypes and glass\nMade slowly in Sofia',
       forms: forms(),
@@ -510,10 +543,9 @@ function store() {
     language: state.language ?? c.language,
     seoTitle: 'Bee shop: raw honey from the Balkans',
     seoDescription: 'Honey, candles and hive inspections.',
-    accentColor: '#c47f00',
     socialLinks: ['https://instagram.com/bees'],
     footerText: 'Bee shop Ltd, Sofia',
-    theme: c.theme ?? 'default',
+    ...look(c.theme ?? 'default', '#c47f00', preview),
     heroImage: null,
     tagline: null,
     forms: forms(),
@@ -687,15 +719,20 @@ const server = createServer(async (req, res) => {
     return problem(res, 403, 'origin_not_allowed', { detail: `Origin ${origin} isn't allowed for this storefront.` });
 
   const key = req.headers['loom21-publishable-key'];
-  if ((key !== KEY && key !== BG_KEY && key !== GALLERY_KEY) || state.config.storeDisabled) return problem(res, 401, 'invalid_key');
+  if (![KEY, BG_KEY, GALLERY_KEY, ROSHA_KEY].includes(key) || state.config.storeDisabled) return problem(res, 401, 'invalid_key');
   state.key = key;
   state.language = key === BG_KEY ? 'bg' : state.config.language;
   const serverSecret = req.headers['loom21-server-secret'];
   if (serverSecret && serverSecret !== SECRET && serverSecret !== HOST_SECRET) return problem(res, 401, 'invalid_server_secret');
 
   let m;
-  if (req.method === 'GET' && route === '/store')
-    return state.config.failStore ? problem(res, 500, 'internal_error') : send(res, 200, store());
+  if (req.method === 'GET' && route === '/store') {
+    if (state.config.failStore) return problem(res, 500, 'internal_error');
+    // Like the real API: a preview is never cached; a token it doesn't know gives the saved look with preview: false.
+    const token = url.searchParams.get('preview');
+    if (token === null) return send(res, 200, store());
+    return send(res, 200, store(state.config.previews?.[token] ?? null), 'application/json', { 'Cache-Control': 'no-store' });
+  }
   if (req.method === 'GET' && route === '/categories') return send(res, 200, catalog().categories);
   if (req.method === 'GET' && route === '/pages')
     return send(

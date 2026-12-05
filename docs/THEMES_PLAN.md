@@ -254,14 +254,54 @@ an expired token shows the saved look plus the notice.
 
 Order: T1 → T2 → T3 and T4 (either order). T1 is safe before Nadya's launch (no visual change).
 
-## 8. Pricing (draft, decide before T3 ships)
+## 8. Pricing (recommended 2026-12-04, pending Svetlan's OK)
 
-| | Free | Starter | Higher plans |
-|---|---|---|---|
-| Public themes | all | all | all |
-| Accent, logo, hero, colour scheme | ✓ | ✓ | ✓ |
-| Font pairing, tile ratio, card style, paper texture, preview | | ✓ | ✓ |
-| Private (bespoke) theme | | one-off build fee | one-off build fee |
+Plans as on the website: Free €0, Starter €29, Growth €79, Pro €179 per month.
+
+| | Free | Starter | Growth | Pro |
+|---|---|---|---|---|
+| All public themes | ✓ | ✓ | ✓ | ✓ |
+| Accent, logo, hero, colour scheme (`accent`, `colorScheme`) | ✓ | ✓ | ✓ | ✓ |
+| Preview before publishing (any setting, locked ones included) | ✓ | ✓ | ✓ | ✓ |
+| `fontPairing`, `tileRatio`, `cardStyle`, `paperTexture` | preview only | ✓ | ✓ | ✓ |
+| Private theme "Branded" (extends a public theme: palette, font pairing, 1–2 slot pieces) | | €390 one-off | €390 one-off | included with annual Pro |
+| Private theme "Bespoke" (own layout switches and home sections, more slot pieces) | | from €990, quoted | from €990, quoted | from €990, quoted |
+
+Why: public themes free on every plan (Shopify sells paid themes as one-off purchases, median ≈ $287; "every theme included, 0% fees" is the cleaner story); Free stores must look good because they carry "Powered by Loom21"; Starter already has the custom domain, so the "make it yours" settings sit beside it; lock saving, not previewing, so a Free merchant sees their own store improved before upgrading.
+
+**Downgrades:** settings above the plan are kept but ignored at render (theme defaults used); upgrading restores them. A private theme needs Starter+; below that the store renders the parent (`extends`) theme with the stored settings.
+
+**Launch partners:** the first 3–5 private themes free or at cost in exchange for a case study and a footer link. Nadya (`rosha`) is partner #1.
+
+**Prompt T2b (loom21), after T2 and before T3:**
+
+```
+Read docs/THEMES_PLAN.md section 8. In Services/Storefront/StorefrontThemes.cs add MinPlan to ThemeSettingDef (accent,
+colorScheme: free; fontPairing, tileRatio, cardStyle, paperTexture: starter) and a MinPlan for private themes (starter), using the
+existing plan types/order. Saving a setting above the owner's plan → 422 validation_failed on "themeSettings.<key>" with code
+"plan_required" and the required plan; theme-preview accepts any setting. GET /store merges theme defaults over settings the
+current plan doesn't cover (stored values are kept, not deleted), and a private theme on a plan below its MinPlan renders its
+parent (extends) theme with the stored settings. GET api/storefronts/themes returns minPlan per setting and per theme. Tests:
+save refused on Free and accepted on Starter, preview allowed on Free, downgrade keeps values but renders defaults, private theme
+falls back to its parent below Starter. The storefront must need no change: in the fallback case GET /store returns the parent's
+id in "theme" (the stored theme stays unchanged in the database).
+```
+
+**Prompt T3b (loom21 ClientApp), after T2b** (T3 and T4 already ran without plan locks):
+
+```
+Read docs/THEMES_PLAN.md section 8 and the Theme section of the Look & SEO tab built in T3. Using minPlan from GET
+api/storefronts/themes: settings above the owner's current plan show a small plan badge ("Starter") next to the label and stay
+editable, so Preview works with them. On Save, if any changed setting is above the plan, don't send it: show a notice listing
+those settings with an "Upgrade" link to Settings → Subscription, and save the rest. Private themes the owner can't use on their
+plan show the badge on the card and can be previewed but not saved. When a store is currently rendering a fallback (private theme
+below its plan, or settings ignored after a downgrade), show a one-line hint at the top of the Theme section explaining it and
+that upgrading restores the saved look. EN and BG texts. Tests for the badges, the partial save and the fallback hint.
+```
+
+Check after T2b + T3b: on Free, change the font pairing → Preview shows it, Save keeps the rest with the upgrade notice, live store unchanged; on Starter it saves and shows; downgrade Nadya's dev account to Free → her store shows gallery with her accent and the admin shows the fallback hint; back on Starter, rosha returns exactly.
+
+T3 addition (superseded by T3b): locked settings show a small plan badge ("Starter"), stay editable for Preview, and Save explains what needs an upgrade.
 
 ## 9. T2 outcome: decisions (2026-12-04)
 

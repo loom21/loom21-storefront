@@ -50,6 +50,11 @@ export interface Store {
   footerText: string | null;
   /** A theme id (src/themes/registry.ts: default, gallery, rosha); anything else, or null, is the default theme. */
   theme: string | null;
+  /**
+   * The theme's settings, its defaults merged (docs/THEMES_PLAN.md 2.5: accent, fontPairing, tileRatio, cardStyle,
+   * paperTexture, colorScheme; only the ones the theme offers). resolveTheme checks each value again.
+   */
+  themeSettings: Record<string, unknown> | null;
   heroImage: ProductImage | null;
   /** Up to 3 lines, one per line break. */
   tagline: string | null;
@@ -61,6 +66,11 @@ export interface Store {
   heroLink: HeroLink | null;
   /** Up to 3 tiles under the collections, active and inside their dates, in the merchant's order; [] when none. */
   spotlights: Spotlight[];
+  /**
+   * GET /store?preview=<token>: true while the token is good (theme and themeSettings are then the previewed ones);
+   * false for an expired, altered or other store's token (the saved look) and without one.
+   */
+  preview: boolean;
 }
 
 /** GET /store's heroLink. `href` is a store path starting with "/" or an https:// address; `text` may be null. */
