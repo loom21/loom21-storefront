@@ -11,6 +11,8 @@ type Assert<T extends true> = T;
 
 export type SchemaCheck = [
   Assert<SameKeys<T.Store, Schemas['StoreResponse']>>,
+  Assert<SameKeys<T.HeroLink, Schemas['StoreHeroLinkResponse']>>,
+  Assert<SameKeys<T.Spotlight, Schemas['SpotlightResponse']>>,
   Assert<SameKeys<T.ShippingMethod, Schemas['ShippingMethodResponse']>>,
   Assert<SameKeys<T.Category, Schemas['CategoryResponse']>>,
   Assert<SameKeys<T.ProductImage, Schemas['ProductImageResponse']>>,
@@ -22,6 +24,12 @@ export type SchemaCheck = [
   Assert<SameKeys<T.Paged<T.ProductSummary>, Schemas['ProductSummaryResponsePagedResponse']>>,
   Assert<SameKeys<T.Sitemap, Schemas['SitemapResponse']>>,
   Assert<SameKeys<T.SitemapEntry, Schemas['SitemapEntryResponse']>>,
+  Assert<SameKeys<T.SitemapPost, Schemas['SitemapPostResponse']>>,
+  Assert<SameKeys<T.PostSummary, Schemas['PostSummaryResponse']>>,
+  Assert<SameKeys<T.Paged<T.PostSummary>, Schemas['PostSummaryResponsePagedResponse']>>,
+  Assert<SameKeys<T.Post, Schemas['PostResponse']>>,
+  Assert<SameKeys<T.PostLink, Schemas['PostLinkResponse']>>,
+  Assert<SameKeys<T.PostAlternate, Schemas['PostAlternateResponse']>>,
   Assert<SameKeys<T.PageSummary, Schemas['PageSummaryResponse']>>,
   Assert<SameKeys<T.Page, Schemas['PageResponse']>>,
   Assert<SameKeys<T.CartItem, Schemas['CartItemRequest']>>,
@@ -35,4 +43,6 @@ export type SchemaCheck = [
   Assert<SameKeys<T.Checkout, Schemas['CheckoutResponse']>>,
   Assert<SameKeys<T.Payment, Schemas['PaymentResponse']>>,
   Assert<SameKeys<T.CheckoutStatus, Schemas['CheckoutStatusResponse']>>,
+  Assert<SameKeys<T.MessageRequest, Schemas['MessageRequest']>>,
+  Assert<SameKeys<T.MessageReceived, Schemas['MessageReceivedResponse']>>,
 ];

@@ -29,6 +29,18 @@ export class I18n {
     return format(TEXTS[this.language][key] ?? TEXTS.en[key] ?? key, params);
   }
 
+  private readonly plurals = new Intl.PluralRules(this.locale);
+
+  /**
+   * A count in the language's plural form: `{key}.one`, `{key}.other` (or another CLDR category when the language has
+   * it), falling back to `{key}.other`, with {n} filled in. plural('gallery.count', 37) → "37 творби".
+   */
+  plural(key: string, n: number): string {
+    const texts: Record<string, string> = TEXTS[this.language];
+    const exact = `${key}.${this.plurals.select(n)}`;
+    return this.t((exact in texts ? exact : `${key}.other`) as TextKey, { n });
+  }
+
   /** What the buyer reads for a failed call: never the API's code or its English detail. */
   error(error: unknown): string {
     const e = ApiError.from(error);

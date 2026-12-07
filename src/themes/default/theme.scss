@@ -1,0 +1,53 @@
+/*
+ * theme-default.css: the default theme (loom21 docs/THEMES_PLAN.md, section 3). Its base tokens (--bg, --fg, --muted, --surface,
+ * --border, --accent, --accent-text, --radius, light and dark) are styles.scss's :root, which every store loads and every
+ * theme builds on; here is the rest of the theme contract (section 2.1), with the values the default rules use today.
+ * Most are references to the base tokens, so they follow it into dark mode on their own. No images.
+ *
+ * Fonts (the fontPairing setting): modern, the default, keeps the system fonts, so a default store loads no fonts at
+ * all, as before. classic sets the headings and the store's name in Cormorant Garamond and the rest in Inter; the faces
+ * are declared here and downloaded only by a store that uses them.
+ */
+@use 'sass:meta';
+@use '../fonts';
+
+@include fonts.classic;
+
+:root:where([data-theme='default']) {
+  --accent-deep: var(--accent);
+  --accent-soft: var(--surface);
+  /* Links and the focus ring are the accent itself. */
+  --accent-ink: var(--accent);
+  --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-display: var(--font-body);
+  --display-weight: 700;
+  --display-features: normal;
+  --radius-sm: 8px;
+  --space-section: 32px;
+  --space-block: 24px;
+  --gap-grid: var(--gap);
+  --tile-ratio: 1;
+  --card-bg: transparent;
+  --card-pad: 0;
+  --card-line: transparent;
+  --card-shadow: none;
+  --card-shadow-hover: none;
+  --header-bg: var(--bg);
+  --header-fg: var(--fg);
+  --footer-bg: var(--surface);
+  --footer-fg: var(--fg);
+  --focus-ring: var(--accent);
+}
+
+/* fontPairing classic: Inter for the text, Cormorant Garamond (which has no bold) for headings and the store's name. */
+:root:where([data-theme='default'][data-fonts='classic']) {
+  --font-body: #{meta.inspect(fonts.$sans)};
+  --font-display: #{meta.inspect(fonts.$serif)};
+  --display-weight: 400;
+  font-family: var(--font-body);
+
+  :is(h1, h2, h3, .brand) {
+    font-family: var(--font-display);
+    font-weight: var(--display-weight);
+  }
+}

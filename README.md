@@ -10,7 +10,7 @@ No cookies, no analytics, no third-party scripts or fonts. The browser keeps onl
 
 ## Quick start with Docker
 
-1. In Loom21, open **Settings → Storefronts** and create a storefront (or open yours):
+1. In Loom21, open **Online store** in the main menu and create a storefront (or open yours):
    - **Developer → Publishable key**: copy it.
    - **Developer → Server secret → Generate**: copy it now; it is shown once.
    - **Developer → Allowed websites**: add your store's address, e.g. `https://shop.example.com`. The cart and checkout call the API from the shopper's browser, so without it they can't load.
@@ -44,9 +44,12 @@ Or without Compose: `docker run --env-file .env -p 4000:4000 ghcr.io/loom21/loom
 | `/c/:slug` | server | A category, 24 a page, sortable |
 | `/p/:slug` | server | A product, with JSON-LD; a real 404 when it isn't published |
 | `/search?q=` | server | Search (no text: every product). Not indexed. |
-| `/pages/:type` | server | About, terms, privacy, returns, shipping, seller details: written in Loom21 (Storefronts → Pages) |
+| `/pages/:type` | server | About, terms, privacy, returns, shipping, seller details: written in Loom21 (Online store → Pages) |
+| `/journal?page=` | server | The journal: published posts, newest first, 12 a page; linked in the header once there is one (Online store → Journal) |
+| `/journal/:slug` | server | A post, with Article JSON-LD, the works in it and share links (plain links, no scripts); a real 404 for a draft |
 | `/cart`, `/checkout`, `/checkout/pay`, `/checkout/complete` | browser | Not indexed |
-| `/sitemap.xml`, `/robots.txt`, `/healthz` | server | |
+| `/sitemap.xml`, `/robots.txt`, `/journal/rss.xml`, `/healthz` | server | The sitemap lists the journal's posts; the RSS feed has the 20 newest |
+| `/readyz` | server | Readiness: 200 when the store's key works (hosted mode: the host secret and loom21's internal port), else 503, with which check failed. `/healthz` is liveness only and never calls loom21. |
 
 Prices are the server's: the cart holds only ids and quantities, and every total comes from the API's quote, so a stale cart can't show a wrong price. Product pages show prices with VAT, in fiat, sats or both as the merchant's Bitcoin settings say; the cart and checkout list them before VAT, with the VAT on its own line. Availability on a product page is as of when the page was rendered (up to `HTML_CACHE_SECONDS` old); the quote and the checkout always check again.
 
@@ -66,7 +69,7 @@ A storefront that is turned off (or whose key was revoked) gets a neutral "isn't
 
 ## Hosted mode
 
-loom21 runs this same code for every merchant (`STOREFRONT_MODE=hosted`): one deployment, the store chosen by the request's host, on `{label}.loom21.shop` and on custom domains merchants verify in Settings → Storefronts → Domains. The host is looked up through loom21's internal endpoint with a platform secret (`LOOM21_HOST_SECRET`, `LOOM21_INTERNAL_API_BASE`), cached for 5 minutes. How it's deployed: [deploy/hosted/README.md](deploy/hosted/README.md).
+loom21 runs this same code for every merchant (`STOREFRONT_MODE=hosted`): one deployment, the store chosen by the request's host, on `{label}.loom21.shop` and on custom domains merchants verify in Online store → Domains. The host is looked up through loom21's internal endpoint with a platform secret (`LOOM21_HOST_SECRET`, `LOOM21_INTERNAL_API_BASE`), cached for 5 minutes. How it's deployed: [deploy/hosted/README.md](deploy/hosted/README.md).
 
 ## Run it locally
 
@@ -88,7 +91,7 @@ For development with live reload: `npm start`, with the same variables set in yo
 
 - `npm run lint`: types, the English and Bulgarian texts have the same keys, formatting.
 - `npm test`: unit tests (Vitest).
-- `npm run build && npm run e2e`: Playwright against the mock API. It starts the mock and three store servers: English on 4100, Bulgarian on 4101, and hosted mode on 4102 (stores at `bees.localhost:4102`, `pchelin.localhost:4102`).
+- `npm run build && npm run e2e`: Playwright against the mock API. It starts the mock and five store servers: English on 4100, Bulgarian on 4101, hosted mode on 4102 (stores at `bees.localhost:4102`, `pchelin.localhost:4102`, `rosha.localhost:4102`, `gallery.localhost:4102`), the artist's store in the rosha theme on 4103 and the same store in plain gallery on 4104.
 - `npm run lighthouse`: performance, SEO and accessibility of the home and product pages, with the mock and a store running on port 4100.
 
 ## The API's types
@@ -102,10 +105,11 @@ npm run api:types
 
 ## Fork it, theme it
 
-- **Colours and spacing:** the tokens at the top of `src/styles.scss`. The merchant's accent colour (Storefronts → Look & SEO) overrides `--accent`.
+- **Colours and spacing:** the tokens at the top of `src/styles.scss`. The merchant's accent colour (Online store → Look & SEO → Theme settings) overrides `--accent`.
+- **Themes**: each theme is a folder in `src/themes/<id>/`: `manifest.ts` (its layout switches, settings, defaults and slot components), `theme.scss` (its tokens and rules under `:root[data-theme='<id>']`, light and dark) and optional slot components; its images are in `public/themes/<id>/`. `src/themes/registry.ts` resolves a store's theme, following `extends`. The store's theme (Look & SEO, `theme` in `GET /store`) is set as `data-theme` on `<html>` while the server renders, and the server links that theme's stylesheet only (`theme-<id>.css`, built by angular.json without being injected, versioned by its content), so the first paint is right and a store loads no other theme's CSS, fonts or images. `default` uses system fonts. `gallery`, for artists: a paper ground, tiles that never crop the work, sold work last and marked "Sold", a hero photo and tagline, and Cormorant Garamond and Inter, self-hosted in `public/fonts/` (latin and cyrillic, OFL licences included). `rosha` extends gallery with one artist's botanical sprig and footer print. Templates follow `StoreConfig.layout()` (header, hero, home sections, grid, card, footer, buy bar, filters) and `<app-slot>`; the gallery family's own markup checks `StoreConfig.gallery()`. The store's theme settings (`themeSettings` in `GET /store`: accent, font pairing, tile ratio, card style, paper texture, colour scheme) are applied the same way, as `data-*` attributes on `<html>` that the theme's stylesheet reads; a store loads only its font pairing's fonts. **Preview:** the admin's Preview button opens the store with `?preview=<token>`; the token goes to `GET /store` (on the server and in the browser), the page shows a small "Preview" label, is `noindex` and is never cached. An expired token shows the saved look with a notice. `npm test` first runs `scripts/check-themes.mjs`: every theme defines every token of the contract, light and dark, with readable contrast, and every theme id is the API's (`openapi/storefront-v1.json`).
 - **Texts:** `src/app/core/i18n/en.json` and `bg.json`. A new language is a new file with the same keys, and its code in `I18n`.
 - **Pages:** `src/app/features/`. Each fetches what it needs from `StorefrontApi`.
-- Keep the rules that protect the merchant and the shopper: never put the server secret in browser code (`Tenant` must stay public), never trust a price from the cart, and render the merchant's Markdown only through `MarkdownPipe` (raw HTML is escaped, and Angular's sanitiser removes the rest).
+- Keep the rules that protect the merchant and the shopper: never put the server secret in browser code (`Tenant` must stay public), never trust a price from the cart, and render the merchant's Markdown only through `MarkdownPipe` (raw HTML is escaped, images load only from `https:` or a relative address on the store, and Angular's sanitiser removes the rest).
 
 ## Installing
 

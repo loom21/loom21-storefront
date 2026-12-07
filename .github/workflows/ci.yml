@@ -28,13 +28,16 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: End-to-end tests (mock Storefront API)
         run: npm run e2e
-      - name: Lighthouse (home and product page)
+      - name: Lighthouse (home and product page, default and rosha theme)
         run: |
           node e2e/mock-api.mjs &
           LOOM21_API_BASE=http://localhost:5179/storefront/v1 LOOM21_PUBLISHABLE_KEY=l21_pk_live_test \
             LOOM21_SERVER_SECRET=l21_ss_test PUBLIC_BASE_URL=http://localhost:4100 PORT=4100 \
             node dist/loom21-storefront/server/server.mjs &
-          npx wait-on@8.0.3 http://localhost:4100/healthz
+          LOOM21_API_BASE=http://localhost:5179/storefront/v1 LOOM21_PUBLISHABLE_KEY=l21_pk_live_rosha \
+            LOOM21_SERVER_SECRET=l21_ss_test PUBLIC_BASE_URL=http://localhost:4103 PORT=4103 \
+            node dist/loom21-storefront/server/server.mjs &
+          npx wait-on@8.0.3 http://localhost:4100/healthz http://localhost:4103/healthz
           npx @lhci/cli@0.15.1 autorun
       - uses: actions/upload-artifact@v7
         if: failure()

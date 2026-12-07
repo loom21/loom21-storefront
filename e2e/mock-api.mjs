@@ -1,16 +1,34 @@
 // A fake Loom21 Storefront API (/storefront/v1) for local runs and the Playwright tests: a small bee shop, prices
-// before VAT, a checkout that is paid when the test says so. Not the real thing: the real API's rules live in loom21.
+// before VAT, a checkout that is paid when the test says so; and an artist's store whose photos the mock serves itself
+// (/img/…), so its pages load nothing from anywhere else: in the rosha theme for key l21_pk_live_rosha (4103,
+// rosha.localhost) and in the public gallery theme for l21_pk_live_gallery (4104, gallery.localhost).
+// Not the real thing: the real API's rules live in loom21.
 //   node e2e/mock-api.mjs            → http://localhost:5179/storefront/v1
 // Test controls (not part of the real API):
 //   GET  /__test/log       every API request seen, with the headers that matter
 //   POST /__test/reset     forget requests, checkouts and overrides
 //   POST /__test/config    { storeDisabled, checkoutAvailable, language, bitcoinOnly, hidePrices, stock: { [id]: n },
+//                            price: { [id]: before VAT } (0 = price on request),
+//                            theme (the bee shop's; the artist's store is "gallery" or "rosha" by its key),
+//                            themeSettings (every store's saved settings; GET /store merges the theme's defaults),
+//                            previews ({ [token]: { theme, themeSettings } }: GET /store?preview=<token> shows it with
+//                            preview: true; any other token is expired: the saved look, preview: false),
 //                            paymentSeconds (how long a payment lives, 600 when not set),
-//                            failPayments (that many POST …/payments answer 502 payment_provider_error) }
+//                            failPayments (that many POST …/payments answer 502 payment_provider_error),
+//                            failStore (GET /store answers 500, as when the API is down; storeDisabled is a refusal),
+//                            forms: { contact, commission } (both stores; both off when not set),
+//                            rateLimitMessages (POST /messages answers 429 rate_limited),
+//                            journal (the bee shop's two posts are published; the artist's journal always is),
+//                            heroLink ({ href, text } or null) and spotlights (a list) for both stores: the artist's
+//                            has a hero link and three spotlights when not set, the bee shop none,
+//                            allowedOrigins (a list: a browser call from any other Origin answers 403
+//                            origin_not_allowed, as the real API does; the store server sends no Origin) }
+//   GET  /__test/messages  the messages POST /messages kept (never a filled honeypot's)
 //   POST /__test/pay       pays every open checkout
 //   POST /__test/forget    forgets every checkout (their status is then 404, as after a long time)
 // loom21's internal host lookup for hosted mode (on the same port here; loom21 serves it on its internal port only):
 //   GET  /internal/storefront-hosts/{hostname}   needs Loom21-Host-Secret
+//   GET  /internal/ping                          204 with Loom21-Host-Secret, else 404 (the store's /readyz)
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 
@@ -18,6 +36,10 @@ const PORT = Number(process.env.MOCK_API_PORT || 5179);
 const KEY = process.env.MOCK_API_KEY || 'l21_pk_live_test';
 // A second store on the same API, in Bulgarian (the tests run a second store server with it).
 const BG_KEY = 'l21_pk_live_bg';
+// An artist's store in the gallery theme: originals (stock 0 = sold), a print linked to its original by original_code.
+const GALLERY_KEY = 'l21_pk_live_gallery';
+// The same artist's store on her private theme: the API says "rosha" for this key (as for Nadya's storefront).
+const ROSHA_KEY = 'l21_pk_live_rosha';
 const SECRET = process.env.MOCK_API_SECRET || 'l21_ss_test';
 // The platform's host secret (hosted mode): the host lookup needs it, and the API takes it as any store's server secret.
 const HOST_SECRET = 'host-secret-test';
@@ -26,6 +48,9 @@ const HOSTS = {
   'bees.localhost': { storefrontId: 1, publishableKey: KEY, language: 'en', isEnabled: true },
   'pchelin.localhost': { storefrontId: 2, publishableKey: BG_KEY, language: 'bg', isEnabled: true },
   'closed.localhost': { storefrontId: 3, publishableKey: KEY, language: 'en', isEnabled: false },
+  // The artist's store twice: rosha.localhost on her private rosha theme, gallery.localhost on the public gallery theme.
+  'rosha.localhost': { storefrontId: 4, publishableKey: ROSHA_KEY, language: 'en', isEnabled: true },
+  'gallery.localhost': { storefrontId: 5, publishableKey: GALLERY_KEY, language: 'en', isEnabled: true },
   // Looked up by one test only, so the store server hasn't cached it.
   'fresh.localhost': { storefrontId: 1, publishableKey: KEY, language: 'en', isEnabled: true },
 };
@@ -37,10 +62,13 @@ const categories = [
   { id: '22222222-2222-2222-2222-222222222222', slug: 'candles', name: 'Candles', pictureUrl: null, updatedAt: now },
 ];
 
+// A product photo has its large size's pixels, like the API's.
 const image = name => ({
   thumb: `https://picsum.photos/seed/${name}/160/160`,
   normal: `https://picsum.photos/seed/${name}/400/400`,
   large: `https://picsum.photos/seed/${name}/800/800`,
+  width: 800,
+  height: 800,
 });
 
 const baseProducts = [
@@ -127,14 +155,202 @@ const baseProducts = [
 ];
 
 const pages = [
-  { type: 'about', title: 'About us', bodyMarkdown: '# About us\n\nBees since 1990.', updatedAt: now },
+  { type: 'about', group: 'content', title: 'About us', bodyMarkdown: '# About us\n\nBees since 1990.', updatedAt: now },
+  { type: 'contact', group: 'content', title: 'Contact', bodyMarkdown: '# Contact\n\nQuestions about bees?', updatedAt: now },
   {
     type: 'terms',
+    group: 'legal',
     title: 'Terms and conditions',
     bodyMarkdown: '# Terms\n\n1. You may withdraw within **14 days**.\n\n[evil](javascript:alert(1))',
     updatedAt: now,
   },
 ];
+
+// The artist's store. Photos are SVGs from this mock (/img/{seed}/{width}/{height}.svg), portrait like her frames.
+const MOCK_ORIGIN = `http://localhost:${PORT}`;
+// A hero or a cover keeps no size (width and height null, like the API's); an artwork's photo has its large size's pixels.
+const art = (name, w = 4, h = 5) => ({
+  thumb: `${MOCK_ORIGIN}/img/${name}/${w * 40}/${h * 40}.svg`,
+  normal: `${MOCK_ORIGIN}/img/${name}/${w * 100}/${h * 100}.svg`,
+  large: `${MOCK_ORIGIN}/img/${name}/${w * 300}/${h * 300}.svg`,
+  width: null,
+  height: null,
+});
+const artPhoto = (name, [w, h] = [4, 5]) => ({ ...art(name, w, h), width: w * 300, height: h * 300 });
+const galleryCategories = [
+  { id: '33333333-3333-3333-3333-333333333331', slug: 'pressed-flowers', name: 'Pressed flowers', pictureUrl: null, updatedAt: now },
+  { id: '33333333-3333-3333-3333-333333333332', slug: 'cyanotypes', name: 'Cyanotypes', pictureUrl: null, updatedAt: now },
+  { id: '33333333-3333-3333-3333-333333333333', slug: 'prints', name: 'Prints & cards', pictureUrl: null, updatedAt: now },
+];
+const artwork = (id, slug, name, category, code, stock, created, fields, images = 1, description = null) => ({
+  id,
+  slug,
+  name,
+  categoryId: category.id,
+  category: category.name,
+  categorySlug: category.slug,
+  brand: null,
+  model: null,
+  measure: 'pc',
+  isService: false,
+  price: { 'RH-': 120, 'P-0': 25 }[code.slice(0, 3)] ?? 60,
+  code,
+  publicDescription: description,
+  stock,
+  created,
+  customFields: fields,
+  priceTiers: [],
+  images,
+  art: true,
+});
+const size = v => ({ name: 'size_cm', label: 'Size', value: v });
+const year = v => ({ name: 'year', label: 'Year', value: v });
+const frame = v => ({ name: 'frame', label: 'Frame', value: v });
+const [flowers, cyanotypes, prints] = galleryCategories;
+const galleryProducts = [
+  artwork(205, 'papaver-rhoeas', 'Papaver rhoeas', flowers, 'RH-040', 0, 11, [size('21×30'), year(2025)]),
+  artwork(
+    200,
+    'helleborus',
+    'Helleborus',
+    flowers,
+    'RH-013',
+    0,
+    10,
+    [size('30×40'), year(2025)],
+    2,
+    'Hellebores from the garden, pressed on **handmade paper**.',
+  ),
+  artwork(203, 'helleborus-print', 'Helleborus, print', prints, 'P-013', 8, 9, [
+    size('21×30'),
+    { name: 'original_code', label: 'Original', value: 'RH-013' },
+  ]),
+  // Framed: the public field frame fills the product page's "Frame and size" section.
+  artwork(
+    201,
+    'pulsatilla-vulgaris',
+    'Pulsatilla vulgaris',
+    flowers,
+    'RH-020',
+    1,
+    8,
+    [size('21×30'), year(2026), frame('Black wooden frame, glass')],
+    3,
+  ),
+  artwork(204, 'octopus', 'Octopus', cyanotypes, 'RH-102', 1, 7, [size('20×25'), year(2026)]),
+  // A landscape frame (3:2) among the portrait ones, made to order (the public field kind): never sold or out of stock.
+  {
+    ...artwork(202, 'eschscholzia-californica', 'Eschscholzia californica', flowers, 'RH-031', 1, 6, [
+      year(2026),
+      { name: 'kind', label: 'Kind', value: 'made-to-order' },
+    ]),
+    ratio: [3, 2],
+  },
+  // Older cyanotypes, all available: with them, more than the home page's six works are available.
+  // Its description has "print" (the search tests: a match by description, after one by name).
+  artwork(206, 'fern', 'Fern', cyanotypes, 'RH-103', 1, 5, [size('20×25'), year(2026)], 1, 'A sun print on cotton paper.'),
+  artwork(207, 'queen-annes-lace', "Queen Anne's lace", cyanotypes, 'RH-104', 1, 4, [size('20×25'), year(2025)]),
+  artwork(208, 'ginkgo', 'Ginkgo', cyanotypes, 'RH-105', 1, 3, [size('20×25'), year(2025)]),
+];
+// The artist's journal: 14 published posts (12 a page, so two pages), newest first, and a draft that answers 404. The
+// newest has a cover, a captioned image, a <script> that must show as text, and three works; the second has no cover.
+const day = n => new Date(Date.UTC(2026, 10, 20 - n, 9)).toISOString().replace('.000', '');
+const post = (slug, title, n, extra = {}) => ({
+  slug,
+  language: 'en',
+  title,
+  excerpt: `${title}: notes from the studio.`,
+  cover: art(`post-${slug}`, 3, 2),
+  publishedAt: day(n),
+  updatedAt: day(n),
+  bodyMarkdown: `Notes from the studio about ${title.toLowerCase()}.`,
+  productIds: [],
+  published: true,
+  ...extra,
+});
+const galleryPosts = [
+  post('toned-cyanotypes', 'Toned cyanotypes', 0, {
+    excerpt: 'Turmeric, paprika and coffee turn the blue into warm browns.',
+    updatedAt: day(-1),
+    bodyMarkdown: [
+      'Cyanotypes are blue. **Toning** them with things from the kitchen changes that.',
+      '',
+      // The real API's images are https: URLs; the mock's are http:, which the store doesn't load. A path on the store
+      // itself is allowed (and it serves this one).
+      '![Turmeric, paprika and coffee](/favicon.ico)',
+      '',
+      '<script>alert(1)</script>',
+    ].join('\n'),
+    productIds: [204, 201, 205],
+  }),
+  post('one-gallery-show', 'Botanical wishlist at One Gallery', 1, { cover: null }),
+  ...Array.from({ length: 12 }, (_, i) => post(`studio-notes-${i + 1}`, `Studio notes ${i + 1}`, i + 2)),
+  post('draft-wreaths', 'Christmas wreaths (draft)', -5, { published: false }),
+];
+// The bee shop's, when __test/config { journal: true }: a default-theme store with a journal.
+const beePosts = [
+  post('spring-harvest', 'Spring harvest', 0, { cover: null, productIds: [100], bodyMarkdown: 'The first **acacia** honey is in.' }),
+  post('swarm-season', 'Swarm season', 3, { cover: null }),
+];
+/** The current store's published posts, newest first; the bee shop's are in its language (en or bg). */
+const postsOf = () =>
+  isGallery()
+    ? galleryPosts.filter(p => p.published)
+    : state.config.journal
+      ? beePosts.map(p => ({ ...p, language: state.language ?? 'en' }))
+      : [];
+const postSummary = ({ slug, language, title, excerpt, cover, publishedAt, updatedAt }) => ({
+  slug,
+  language,
+  title,
+  excerpt,
+  cover,
+  publishedAt,
+  updatedAt,
+});
+
+// The fields a store shows publicly; GET /products?field= on any other answers 422, like the real API.
+const GALLERY_PUBLIC_FIELDS = ['size_cm', 'year', 'original_code', 'kind', 'frame'];
+const galleryPages = [
+  {
+    type: 'about',
+    group: 'content',
+    title: 'About',
+    bodyMarkdown: `# About\n\nFlowers from my own garden.\n\n![The garden](${MOCK_ORIGIN}/img/garden/8/5.svg)`,
+    updatedAt: now,
+  },
+  { type: 'contact', group: 'content', title: 'Contact', bodyMarkdown: '# Contact\n\nWrite to me.', updatedAt: now },
+  {
+    type: 'commissions',
+    group: 'content',
+    title: 'Commissions',
+    bodyMarkdown: '# Commissions\n\nA piece from your own flowers.',
+    updatedAt: now,
+  },
+  { type: 'terms', group: 'legal', title: 'Terms', bodyMarkdown: '# Terms\n\nOriginals are one of a kind.', updatedAt: now },
+  { type: 'shipping', group: 'legal', title: 'Delivery', bodyMarkdown: '# Delivery\n\nFramed and insured.', updatedAt: now },
+];
+
+/** The current request's store: the artist's for the gallery and rosha keys, the bee shop for the others. */
+const isGallery = () => state.key === GALLERY_KEY || state.key === ROSHA_KEY;
+const catalog = () =>
+  isGallery()
+    ? { categories: galleryCategories, products: galleryProducts, pages: galleryPages, publicFields: GALLERY_PUBLIC_FIELDS }
+    : { categories, products: baseProducts, pages, publicFields: ['material'] };
+const allProducts = [...baseProducts, ...galleryProducts];
+
+/** A flat colour per seed with its name on it: enough to see which photo is which. */
+function svg(seed, width, height) {
+  let hash = 0;
+  for (const c of seed) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
+  const hue = hash % 360;
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
+    `<rect width="100%" height="100%" fill="hsl(${hue} 35% 72%)"/>` +
+    `<rect x="10%" y="10%" width="80%" height="80%" fill="none" stroke="hsl(${hue} 40% 35%)" stroke-width="${Math.max(2, width / 100)}"/>` +
+    `</svg>`
+  );
+}
 
 const shippingMethods = [
   { id: 1, name: 'Pickup', price: 0, requiresAddress: false },
@@ -150,24 +366,28 @@ function reset() {
     log: [],
     checkouts: new Map(),
     idempotency: new Map(),
-    config: { storeDisabled: false, checkoutAvailable: true, language: 'en', bitcoinOnly: false, hidePrices: false, stock: {} },
+    messages: [],
+    config: { storeDisabled: false, checkoutAvailable: true, language: 'en', bitcoinOnly: false, hidePrices: false, stock: {}, price: {} },
   };
 }
 reset();
 
 const stockOf = p => (p.id in state.config.stock ? state.config.stock[p.id] : p.stock);
+const priceOf = p => (p.id in (state.config.price ?? {}) ? state.config.price[p.id] : p.price);
 const MAX_LINE = 10;
 
 function availability(p) {
   if (p.isService) return { status: 'in_stock', quantity: null, maxQuantity: MAX_LINE };
   const s = stockOf(p);
   if (s <= 0) return { status: 'out_of_stock', quantity: null, maxQuantity: 0 };
+  // The artist's store shows stock as "hidden": available or sold, never a count.
+  if (p.art) return { status: 'available', quantity: null, maxQuantity: Math.min(s, MAX_LINE) };
   return { status: s <= 2 ? 'low_stock' : 'in_stock', quantity: null, maxQuantity: Math.min(s, MAX_LINE) };
 }
 
 function unitPrice(p, quantity) {
   const tier = [...p.priceTiers].reverse().find(t => quantity >= t.minQuantity);
-  return tier ? tier.unitPrice : p.price;
+  return tier ? tier.unitPrice : priceOf(p);
 }
 
 function summary(p) {
@@ -179,10 +399,10 @@ function summary(p) {
     brand: p.brand,
     measure: p.measure,
     isService: p.isService,
-    price: p.price,
-    priceSats: state.config.hidePrices ? null : sats(p.price),
+    price: priceOf(p),
+    priceSats: state.config.hidePrices ? null : sats(priceOf(p)),
     currency: 'EUR',
-    image: p.images ? image(p.slug) : null,
+    image: p.images ? (p.art ? artPhoto(p.slug, p.ratio) : image(p.slug)) : null,
     availability: availability(p),
     updatedAt: now,
   };
@@ -194,7 +414,9 @@ function full(p) {
     category: p.category,
     model: p.model,
     priceTiers: p.priceTiers,
-    images: Array.from({ length: p.images }, (_, i) => image(`${p.slug}-${i}`)),
+    images: Array.from({ length: p.images }, (_, i) =>
+      p.art ? artPhoto(i ? `${p.slug}-${i}` : p.slug, p.ratio) : image(`${p.slug}-${i}`),
+    ),
     customFields: p.customFields,
     code: p.code,
     publicDescription: p.publicDescription,
@@ -202,8 +424,111 @@ function full(p) {
   };
 }
 
-function store() {
+const forms = () => ({ contact: false, commission: false, ...state.config.forms });
+
+// GET /store's heroLink and spotlights: the artist's December ones (a store path with a query, two store paths and an
+// https address; landscape photos with their sizes, like the API's), or what __test/config sets.
+const GALLERY_HERO_LINK = { href: '/search?q=glass', text: 'Glass trees for Christmas' };
+const GALLERY_SPOTLIGHTS = [
+  { eyebrow: 'New', title: 'Sea creatures in cyanotype', href: '/c/cyanotypes', image: artPhoto('spot-sea', [4, 3]) },
+  { eyebrow: 'Made to order', title: 'Wreaths from the garden', href: '/pages/commissions', image: artPhoto('spot-wreath', [4, 3]) },
+  { eyebrow: null, title: 'Gift cards', href: 'https://gifts.rosha.example/cards', image: artPhoto('spot-gift', [4, 3]) },
+];
+const heroLinkOf = fallback => ('heroLink' in state.config ? state.config.heroLink : fallback);
+const spotlightsOf = fallback => state.config.spotlights ?? fallback;
+
+// POST /messages: the codes and limits the real API takes.
+const DETAIL_CODES = {
+  occasion: ['birthday', 'wedding', 'anniversary', 'memorial', 'corporate', 'other'],
+  size: ['10x15', '13x18', '21x30', '30x40', 'larger', 'not-sure'],
+  budget: ['up-to-30', '30-60', '60-120', '120-plus', 'not-sure'],
+};
+const DETAIL_KEYS = ['occasion', 'plants', 'size', 'budget', 'deadline'];
+
+/** The 422's errors per field, or null when the message is fine. */
+function messageErrors(b) {
+  const errors = {};
+  const bad = (field, why) => (errors[field] ??= []).push(why);
+  const text = v => (typeof v === 'string' ? v.trim() : '');
+  if (text(b.name).length < 1 || text(b.name).length > 100) bad('name', 'length');
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(text(b.email)) || text(b.email).length > 254) bad('email', 'invalid');
+  if (text(b.message).length < 10 || text(b.message).length > 4000) bad('message', 'length');
+  if (b.consent !== true) bad('consent', 'required');
+  if (b.details != null) {
+    if (b.type === 'contact') bad('details', 'not for a contact message');
+    for (const [k, v] of Object.entries(b.details)) {
+      if (!DETAIL_KEYS.includes(k)) bad(`details.${k}`, 'unknown');
+      else if (typeof v !== 'string' || v.length > 200) bad(`details.${k}`, 'length');
+      else if (DETAIL_CODES[k] && !DETAIL_CODES[k].includes(v)) bad(`details.${k}`, 'unknown code');
+      // A day's grace either side of midnight: the shopper's today may be the API's yesterday.
+      else if (k === 'deadline' && (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Date.parse(v) < Date.now() - 2 * 86_400_000))
+        bad('details.deadline', 'past');
+    }
+  }
+  if (b.productId != null && !catalog().products.some(p => p.id === b.productId)) bad('productId', 'unknown');
+  return Object.keys(errors).length ? errors : null;
+}
+
+// The backend's theme registry (loom21: StorefrontThemes.cs): each theme's settings with their defaults (rosha's are
+// gallery's with the paper grain on).
+const GALLERY_SETTINGS = {
+  accent: '#24456e',
+  fontPairing: 'classic',
+  tileRatio: '1/1',
+  cardStyle: 'mat',
+  paperTexture: false,
+  colorScheme: 'auto',
+};
+const THEME_SETTINGS = {
+  default: { accent: '#1f6feb', fontPairing: 'modern', colorScheme: 'auto' },
+  gallery: GALLERY_SETTINGS,
+  rosha: { ...GALLERY_SETTINGS, paperTexture: true },
+};
+
+/**
+ * GET /store's theme, themeSettings and accentColor, as the API merges them: the theme's defaults, then the store's old
+ * accent colour, then its saved settings (config.themeSettings) or a preview's; a key the theme doesn't take is left out.
+ */
+function look(savedTheme, legacyAccent, preview) {
+  const theme = preview ? preview.theme : savedTheme;
+  const chosen = (preview ? preview.themeSettings : state.config.themeSettings) ?? {};
+  const defaults = THEME_SETTINGS[theme] ?? THEME_SETTINGS.default;
+  const themeSettings = { ...defaults };
+  for (const [key, value] of Object.entries({ accent: legacyAccent, ...chosen }))
+    if (key in defaults && value != null) themeSettings[key] = value;
+  return { theme, themeSettings, accentColor: chosen.accent ?? legacyAccent, preview: !!preview };
+}
+
+/** The store; `preview` ({ theme, themeSettings }) shows instead of the saved look, as for a good ?preview= token. */
+function store(preview = null) {
   const c = state.config;
+  if (isGallery())
+    return {
+      name: 'Rosha',
+      logoUrl: null,
+      supportEmail: 'studio@rosha.example',
+      currency: 'EUR',
+      // bitcoinOnly here only takes the card away (the home page's payment line).
+      paymentMethods: c.bitcoinOnly ? ['lightning', 'onchain'] : ['lightning', 'onchain', 'card'],
+      shippingMethods,
+      bitcoin: { hidePrices: false, bitcoinOnly: false },
+      vat: { charged: false, rate: 0 },
+      stockDisplay: 'hidden',
+      checkoutAvailable: c.checkoutAvailable,
+      showPoweredBy: true,
+      language: 'en',
+      seoTitle: 'Rosha: pressed flowers and cyanotypes',
+      seoDescription: 'Pressed flowers, cyanotypes and glass, made in Sofia.',
+      socialLinks: [],
+      footerText: null,
+      ...look(state.key === ROSHA_KEY ? 'rosha' : 'gallery', '#24456e', preview),
+      heroImage: art('hero', 16, 9),
+      tagline: 'Pressed flowers from my own garden\nCyanotypes and glass\nMade slowly in Sofia',
+      forms: forms(),
+      journal: true,
+      heroLink: heroLinkOf(GALLERY_HERO_LINK),
+      spotlights: spotlightsOf(GALLERY_SPOTLIGHTS),
+    };
   return {
     name: 'Bee shop',
     logoUrl: null,
@@ -219,9 +544,15 @@ function store() {
     language: state.language ?? c.language,
     seoTitle: 'Bee shop: raw honey from the Balkans',
     seoDescription: 'Honey, candles and hive inspections.',
-    accentColor: '#c47f00',
     socialLinks: ['https://instagram.com/bees'],
     footerText: 'Bee shop Ltd, Sofia',
+    ...look(c.theme ?? 'default', '#c47f00', preview),
+    heroImage: null,
+    tagline: null,
+    forms: forms(),
+    journal: postsOf().length > 0,
+    heroLink: heroLinkOf(null),
+    spotlights: spotlightsOf([]),
   };
 }
 
@@ -229,7 +560,7 @@ function quote(items, shippingMethodId) {
   const lines = [];
   const warnings = [];
   for (const item of items) {
-    const p = baseProducts.find(x => x.id === item.productId);
+    const p = catalog().products.find(x => x.id === item.productId);
     if (!p) {
       warnings.push({ code: 'product_unavailable', productId: item.productId, message: 'Not available.' });
       continue;
@@ -275,12 +606,13 @@ function quote(items, shippingMethodId) {
   };
 }
 
-const problem = (res, status, code, extra = {}) =>
+const problem = (res, status, code, extra = {}, headers = {}) =>
   send(
     res,
     status,
     { type: `https://loom21.com/docs/storefront-api/errors#${code}`, title: 'Error', status, detail: code, code, ...extra },
     'application/problem+json',
+    headers,
   );
 
 function send(res, status, body, type = 'application/json', headers = {}) {
@@ -346,6 +678,7 @@ const server = createServer(async (req, res) => {
       Object.assign(state.config, (await body(req)) ?? {});
       return send(res, 204);
     }
+    if (path === '/__test/messages') return send(res, 200, state.messages);
     if (path === '/__test/pay') {
       for (const c of state.checkouts.values()) if (c.status === 'awaiting_payment') c.status = 'paid';
       return send(res, 204);
@@ -358,11 +691,21 @@ const server = createServer(async (req, res) => {
   }
 
   let host;
+  if (req.method === 'GET' && path === '/internal/ping') {
+    if (req.headers['loom21-host-secret'] !== HOST_SECRET) return send(res, 404, {});
+    return send(res, 204);
+  }
   if (req.method === 'GET' && (host = path.match(/^\/internal\/storefront-hosts\/([^/]+)$/))) {
     state.log.push({ method: 'GET', path, key: null, secret: req.headers['loom21-host-secret'] ?? null, clientIp: null, origin: null });
     if (req.headers['loom21-host-secret'] !== HOST_SECRET) return send(res, 404, {});
     const found = HOSTS[decodeURIComponent(host[1]).toLowerCase()];
     return found ? send(res, 200, found) : send(res, 404, {});
+  }
+
+  let img;
+  if (req.method === 'GET' && (img = path.match(/^\/img\/([\w-]+)\/(\d{1,4})\/(\d{1,4})\.svg$/))) {
+    res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=86400' });
+    return res.end(svg(img[1], Number(img[2]), Number(img[3])));
   }
 
   if (!path.startsWith(BASE)) return send(res, 404, { error: 'not the storefront API' });
@@ -376,50 +719,114 @@ const server = createServer(async (req, res) => {
     origin: req.headers.origin ?? null,
   });
 
+  const origin = req.headers.origin;
+  if (origin && state.config.allowedOrigins && !state.config.allowedOrigins.includes(origin))
+    return problem(res, 403, 'origin_not_allowed', { detail: `Origin ${origin} isn't allowed for this storefront.` });
+
   const key = req.headers['loom21-publishable-key'];
-  if ((key !== KEY && key !== BG_KEY) || state.config.storeDisabled) return problem(res, 401, 'invalid_key');
+  if (![KEY, BG_KEY, GALLERY_KEY, ROSHA_KEY].includes(key) || state.config.storeDisabled) return problem(res, 401, 'invalid_key');
+  state.key = key;
   state.language = key === BG_KEY ? 'bg' : state.config.language;
   const serverSecret = req.headers['loom21-server-secret'];
   if (serverSecret && serverSecret !== SECRET && serverSecret !== HOST_SECRET) return problem(res, 401, 'invalid_server_secret');
 
   let m;
-  if (req.method === 'GET' && route === '/store') return send(res, 200, store());
-  if (req.method === 'GET' && route === '/categories') return send(res, 200, categories);
+  if (req.method === 'GET' && route === '/store') {
+    if (state.config.failStore) return problem(res, 500, 'internal_error');
+    // Like the real API: a preview is never cached; a token it doesn't know gives the saved look with preview: false.
+    const token = url.searchParams.get('preview');
+    if (token === null) return send(res, 200, store());
+    return send(res, 200, store(state.config.previews?.[token] ?? null), 'application/json', { 'Cache-Control': 'no-store' });
+  }
+  if (req.method === 'GET' && route === '/categories') return send(res, 200, catalog().categories);
   if (req.method === 'GET' && route === '/pages')
     return send(
       res,
       200,
-      pages.map(({ type, title, updatedAt }) => ({ type, title, updatedAt })),
+      catalog().pages.map(({ type, group, title, updatedAt }) => ({ type, group, title, updatedAt })),
     );
   if (req.method === 'GET' && (m = route.match(/^\/pages\/([^/]+)$/))) {
-    const page = pages.find(p => p.type === decodeURIComponent(m[1]));
+    const page = catalog().pages.find(p => p.type === decodeURIComponent(m[1]));
     return page ? send(res, 200, page) : problem(res, 404, 'not_found');
   }
   if (req.method === 'GET' && route === '/sitemap')
     return send(res, 200, {
-      categories: categories.map(c => ({ slug: c.slug, updatedAt: now })),
-      products: baseProducts.map(p => ({ slug: p.slug, updatedAt: now })),
+      categories: catalog().categories.map(c => ({ slug: c.slug, updatedAt: now })),
+      products: catalog().products.map(p => ({ slug: p.slug, updatedAt: now })),
+      // The artist's also has a Bulgarian translation (B4), which this one-language site leaves out of its sitemap.
+      posts: [
+        ...postsOf().map(({ slug, language, updatedAt }) => ({ slug, language, updatedAt })),
+        ...(isGallery() ? [{ slug: 'tonirani-cianotipii', language: 'bg', updatedAt: now }] : []),
+      ],
     });
 
+  if (req.method === 'GET' && route === '/posts') {
+    const list = postsOf();
+    const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
+    const pageSize = Math.min(24, Math.max(1, Number(url.searchParams.get('pageSize')) || 12));
+    return send(res, 200, {
+      items: list.slice((page - 1) * pageSize, page * pageSize).map(postSummary),
+      page,
+      pageSize,
+      totalCount: list.length,
+    });
+  }
+  if (req.method === 'GET' && (m = route.match(/^\/posts\/([^/]+)$/))) {
+    const list = postsOf();
+    const at = list.findIndex(p => p.slug === decodeURIComponent(m[1]).toLowerCase());
+    if (at < 0) return problem(res, 404, 'not_found');
+    const p = list[at];
+    const link = q => (q ? { slug: q.slug, title: q.title } : null);
+    return send(res, 200, {
+      ...postSummary(p),
+      bodyMarkdown: p.bodyMarkdown,
+      products: p.productIds
+        .map(id => allProducts.find(x => x.id === id))
+        .filter(Boolean)
+        .map(summary),
+      alternates: [],
+      previous: link(list[at + 1]),
+      next: link(list[at - 1]),
+    });
+  }
+
   if (req.method === 'GET' && route === '/products') {
-    let list = [...baseProducts];
+    const { products, categories: cats, publicFields } = catalog();
+    let list = [...products];
     const category = url.searchParams.get('category');
     if (category) {
-      const c = categories.find(x => x.slug === category || x.id === category);
+      const c = cats.find(x => x.slug === category || x.id === category);
       list = c ? list.filter(p => p.categoryId === c.id) : [];
     }
+    // q: the name, the category's name or the public description, like the API (without its Bulgarian stemming).
     const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
-    if (q) list = list.filter(p => p.name.toLowerCase().includes(q));
+    const byName = p => !!q && p.name.toLowerCase().includes(q);
+    if (q) list = list.filter(p => byName(p) || [p.category, p.publicDescription].some(t => t?.toLowerCase().includes(q)));
     const sort = url.searchParams.get('sort') || 'newest';
     if (!['newest', 'name', 'price_asc', 'price_desc'].includes(sort))
       return problem(res, 422, 'validation_failed', { errors: { sort: ['bad sort'] } });
     const by = {
       newest: (a, b) => b.created - a.created,
       name: (a, b) => a.name.localeCompare(b.name),
-      price_asc: (a, b) => a.price - b.price,
-      price_desc: (a, b) => b.price - a.price,
+      price_asc: (a, b) => priceOf(a) - priceOf(b),
+      price_desc: (a, b) => priceOf(b) - priceOf(a),
     }[sort];
+    const inStock = p => p.isService || stockOf(p) > 0;
+    if (url.searchParams.get('available') === 'true') list = list.filter(inStock);
+    const code = url.searchParams.get('code')?.trim();
+    if (code) list = list.filter(p => p.code === code);
+    const field = url.searchParams.get('field');
+    if (field) {
+      const at = field.indexOf(':');
+      const name = at > 0 ? field.slice(0, at) : '';
+      if (!publicFields.includes(name)) return problem(res, 422, 'validation_failed', { errors: { field: ['not a public field'] } });
+      const value = field.slice(at + 1);
+      list = list.filter(p => p.customFields.some(f => f.name === name && String(f.value) === value));
+    }
+    // With soldLast what's in stock first, then name matches, then the sort's order (stable sorts keep each part's order).
     list.sort(by);
+    if (q) list.sort((a, b) => Number(byName(b)) - Number(byName(a)));
+    if (url.searchParams.get('soldLast') === 'true') list.sort((a, b) => Number(inStock(b)) - Number(inStock(a)));
     const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
     const pageSize = Math.min(50, Math.max(1, Number(url.searchParams.get('pageSize')) || 20));
     return send(res, 200, {
@@ -431,7 +838,7 @@ const server = createServer(async (req, res) => {
   }
   if (req.method === 'GET' && (m = route.match(/^\/products\/([^/]+)$/))) {
     const key = decodeURIComponent(m[1]);
-    const p = baseProducts.find(x => x.slug === key || String(x.id) === key);
+    const p = catalog().products.find(x => x.slug === key || String(x.id) === key);
     return p ? send(res, 200, full(p)) : problem(res, 404, 'not_found');
   }
 
@@ -439,6 +846,19 @@ const server = createServer(async (req, res) => {
     const b = await body(req);
     if (!b?.items?.length) return problem(res, 422, 'validation_failed', { errors: { items: ['required'] } });
     return send(res, 200, quote(b.items, b.shippingMethodId ?? null));
+  }
+
+  if (req.method === 'POST' && route === '/messages') {
+    const b = await body(req);
+    if (!b || typeof b !== 'object') return problem(res, 400, 'bad_request');
+    // The honeypot: answered like any message, kept nowhere.
+    if (typeof b.website === 'string' && b.website !== '') return send(res, 202, { received: true });
+    if (state.config.rateLimitMessages) return problem(res, 429, 'rate_limited', {}, { 'Retry-After': '600' });
+    if (!['contact', 'commission'].includes(b.type) || !forms()[b.type]) return problem(res, 409, 'form_unavailable');
+    const errors = messageErrors(b);
+    if (errors) return problem(res, 422, 'validation_failed', { errors });
+    state.messages.push({ store: isGallery() ? 'gallery' : 'bees', body: b });
+    return send(res, 202, { received: true });
   }
 
   if (req.method === 'POST' && route === '/checkouts') {
@@ -451,7 +871,7 @@ const server = createServer(async (req, res) => {
     if (known) return send(res, 201, known);
     const short = [];
     for (const item of b.items) {
-      const p = baseProducts.find(x => x.id === item.productId);
+      const p = allProducts.find(x => x.id === item.productId);
       if (p && !p.isService && stockOf(p) < item.quantity)
         short.push({ productId: p.id, requested: item.quantity, available: Math.max(0, stockOf(p)) });
     }

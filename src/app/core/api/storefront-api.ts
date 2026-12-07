@@ -8,12 +8,16 @@ import type {
   Checkout,
   CheckoutRequest,
   CheckoutStatus,
+  MessageReceived,
+  MessageRequest,
   Page,
   PageSummary,
   PageType,
   Paged,
   Payment,
   PaymentMethodName,
+  Post,
+  PostSummary,
   Product,
   ProductSort,
   ProductSummary,
@@ -26,6 +30,14 @@ export interface ProductQuery {
   category?: string | null;
   q?: string | null;
   sort?: ProductSort | null;
+  /** Products with no stock left come after the others, each part in `sort`'s order. */
+  soldLast?: boolean;
+  /** Only products with stock (services always count). */
+  available?: boolean;
+  /** An exact product code: a print finds its original. */
+  code?: string | null;
+  /** A public custom field's value, "name:value": an original finds its prints (original_code:RH-013). */
+  field?: string | null;
   page?: number;
   pageSize?: number;
 }
@@ -53,8 +65,9 @@ export class StorefrontApi {
     return this.http.post<T>(this.base + path, body, { headers }).pipe(catchError(e => throwError(() => ApiError.from(e))));
   }
 
-  store(): Observable<Store> {
-    return this.get<Store>('/store');
+  /** The store; with a theme preview token from the page's ?preview= (the admin's Preview button), the previewed look. */
+  store(preview?: string | null): Observable<Store> {
+    return this.get<Store>('/store', preview ? new HttpParams().set('preview', preview) : undefined);
   }
 
   categories(): Observable<Category[]> {
@@ -64,7 +77,7 @@ export class StorefrontApi {
   products(query: ProductQuery = {}): Observable<Paged<ProductSummary>> {
     let params = new HttpParams();
     for (const [name, value] of Object.entries(query)) {
-      if (value !== null && value !== undefined && value !== '') params = params.set(name, String(value));
+      if (value !== null && value !== undefined && value !== '' && value !== false) params = params.set(name, String(value));
     }
     return this.get<Paged<ProductSummary>>('/products', params);
   }
@@ -79,6 +92,16 @@ export class StorefrontApi {
 
   page(type: PageType | string): Observable<Page> {
     return this.get<Page>(`/pages/${encodeURIComponent(type)}`);
+  }
+
+  /** The journal's published posts in the store's language, newest first; pageSize at most 24. */
+  journalPosts(page = 1, pageSize = 12): Observable<Paged<PostSummary>> {
+    return this.get<Paged<PostSummary>>('/posts', new HttpParams().set('page', page).set('pageSize', pageSize));
+  }
+
+  /** One published journal post; a draft or a scheduled one is a 404 (not_found). */
+  journalPost(slug: string): Observable<Post> {
+    return this.get<Post>(`/posts/${encodeURIComponent(slug)}`);
   }
 
   quote(request: QuoteRequest): Observable<Quote> {
@@ -107,5 +130,10 @@ export class StorefrontApi {
 
   cancel(token: string): Observable<CheckoutStatus> {
     return this.post<CheckoutStatus>(`/checkouts/${encodeURIComponent(token)}/cancel`, {});
+  }
+
+  /** A contact or commission message (browser only, from a submit). The API answers 202, also to a filled honeypot. */
+  sendMessage(body: MessageRequest): Observable<MessageReceived> {
+    return this.post<MessageReceived>('/messages', body);
   }
 }

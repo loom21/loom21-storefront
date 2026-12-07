@@ -8,7 +8,19 @@ export type PaymentMethodName = 'lightning' | 'onchain' | 'card';
 export type StockStatus = 'in_stock' | 'low_stock' | 'out_of_stock' | 'available';
 export type CheckoutState = 'awaiting_payment' | 'paid' | 'expired' | 'cancelled';
 export type ProductSort = 'newest' | 'name' | 'price_asc' | 'price_desc';
-export type PageType = 'about' | 'terms' | 'privacy' | 'returns' | 'shipping' | 'imprint';
+export type PageType =
+  | 'about'
+  | 'process'
+  | 'commissions'
+  | 'workshops'
+  | 'contact'
+  | 'terms'
+  | 'privacy'
+  | 'returns'
+  | 'shipping'
+  | 'imprint';
+/** Content pages (about, process, commissions, workshops, contact) go in a gallery store's header; legal ones in the footer. */
+export type PageGroup = 'content' | 'legal';
 
 export interface ShippingMethod {
   id: number;
@@ -36,6 +48,43 @@ export interface Store {
   accentColor: string | null;
   socialLinks: string[];
   footerText: string | null;
+  /** A theme id (src/themes/registry.ts: default, gallery, rosha); anything else, or null, is the default theme. */
+  theme: string | null;
+  /**
+   * The theme's settings, its defaults merged (loom21 docs/THEMES_PLAN.md 2.5: accent, fontPairing, tileRatio, cardStyle,
+   * paperTexture, colorScheme; only the ones the theme offers). resolveTheme checks each value again.
+   */
+  themeSettings: Record<string, unknown> | null;
+  heroImage: ProductImage | null;
+  /** Up to 3 lines, one per line break. */
+  tagline: string | null;
+  /** The message forms the store takes (POST /messages); both off unless the merchant turns them on. */
+  forms: { contact: boolean; commission: boolean };
+  /** The store has at least one published journal post: the header links /journal. */
+  journal: boolean;
+  /** Where the hero's caption leads; null when the merchant set no link. */
+  heroLink: HeroLink | null;
+  /** Up to 3 tiles under the collections, active and inside their dates, in the merchant's order; [] when none. */
+  spotlights: Spotlight[];
+  /**
+   * GET /store?preview=<token>: true while the token is good (theme and themeSettings are then the previewed ones);
+   * false for an expired, altered or other store's token (the saved look) and without one.
+   */
+  preview: boolean;
+}
+
+/** GET /store's heroLink. `href` is a store path starting with "/" or an https:// address; `text` may be null. */
+export interface HeroLink {
+  href: string;
+  text: string | null;
+}
+
+/** A spotlight tile. `href` as HeroLink's; the image has its large size's width and height (null for an outside address). */
+export interface Spotlight {
+  eyebrow: string | null;
+  title: string;
+  href: string;
+  image: ProductImage;
 }
 
 export interface Category {
@@ -50,6 +99,9 @@ export interface ProductImage {
   thumb: string;
   normal: string;
   large: string;
+  /** The large size's pixels (the smaller sizes have the same proportions). Set on product photos; null on a hero or a cover. */
+  width: number | null;
+  height: number | null;
 }
 
 export interface Availability {
@@ -124,13 +176,60 @@ export interface SitemapEntry {
   updatedAt: string;
 }
 
+export interface SitemapPost {
+  slug: string;
+  language: string;
+  updatedAt: string;
+}
+
 export interface Sitemap {
   categories: SitemapEntry[];
   products: SitemapEntry[];
+  /** Published journal posts, in every language the store writes in. */
+  posts: SitemapPost[];
+}
+
+/** A journal post in GET /posts, newest first. */
+export interface PostSummary {
+  slug: string;
+  language: string;
+  title: string;
+  /** The merchant's, else the body's first paragraph as plain text (at most 300 characters): never null. */
+  excerpt: string;
+  /** Null without a cover. */
+  cover: ProductImage | null;
+  publishedAt: string;
+  updatedAt: string;
+}
+
+/** The older (previous) or newer (next) post in the same language. */
+export interface PostLink {
+  slug: string;
+  title: string;
+}
+
+/** The same post in another language (B4). Not linked yet: this site has one language. */
+export interface PostAlternate {
+  language: string;
+  slug: string;
+}
+
+/** GET /posts/{slug}: a 404 for a draft or a post scheduled for later. */
+export interface Post extends PostSummary {
+  /** Raw Markdown, its images already public URLs: render it sanitised. */
+  bodyMarkdown: string;
+  /** "Works in this post": only the ones still published. */
+  products: ProductSummary[];
+  alternates: PostAlternate[];
+  /** The older post; null for the oldest. */
+  previous: PostLink | null;
+  /** The newer post; null for the newest. */
+  next: PostLink | null;
 }
 
 export interface PageSummary {
   type: PageType;
+  group: PageGroup;
   title: string;
   updatedAt: string;
 }
@@ -239,4 +338,39 @@ export interface CheckoutStatus {
   buyerEmail: string | null;
   receiptUrl: string | null;
   hostedPaymentUrl: string | null;
+}
+
+export type MessageType = 'contact' | 'commission';
+export type Occasion = 'birthday' | 'wedding' | 'anniversary' | 'memorial' | 'corporate' | 'other';
+export type CommissionSize = '10x15' | '13x18' | '21x30' | '30x40' | 'larger' | 'not-sure';
+export type Budget = 'up-to-30' | '30-60' | '60-120' | '120-plus' | 'not-sure';
+
+/** A commission's details: only the filled ones are sent. A contact message has none. */
+export interface MessageDetails {
+  occasion?: Occasion;
+  plants?: string;
+  size?: CommissionSize;
+  budget?: Budget;
+  /** YYYY-MM-DD, not in the past. */
+  deadline?: string;
+}
+
+export interface MessageRequest {
+  type: MessageType;
+  name: string;
+  email: string;
+  phone?: string | null;
+  message: string;
+  details?: MessageDetails | null;
+  /** "Ask about this piece": a published product of this store. */
+  productId: number | null;
+  language: string;
+  /** Must be true. */
+  consent: boolean;
+  /** The honeypot: empty from people. When filled, the API answers 202 and keeps nothing. */
+  website: string;
+}
+
+export interface MessageReceived {
+  received: boolean;
 }

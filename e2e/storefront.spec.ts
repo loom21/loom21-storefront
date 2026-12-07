@@ -285,3 +285,12 @@ test.describe('cart and checkout', () => {
     await expect(page.getByTestId('pay-ended')).toBeVisible({ timeout: 10_000 });
   });
 });
+
+test('readyz says the store is ready, without its key or secret; healthz stays a plain liveness answer', async ({ request }) => {
+  const ready = await request.get('/readyz');
+  expect(ready.status()).toBe(200);
+  const body = await ready.text();
+  expect(JSON.parse(body)).toEqual({ ready: true, checks: { store: 'ok' } });
+  expect(body).not.toContain('l21_');
+  expect(await (await request.get('/healthz')).text()).toBe('ok');
+});

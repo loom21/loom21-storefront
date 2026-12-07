@@ -1,6 +1,7 @@
 import { DOCUMENT, Injectable, inject } from '@angular/core';
 import { Meta, Title } from '@angular/platform-browser';
 import { scriptJson } from '../json';
+import { StoreConfig } from '../store/store-config';
 import { TENANT } from '../tenant/tenant';
 
 /** Markdown or HTML as plain text, for a meta description: no tags, no link targets, no emphasis marks. */
@@ -21,12 +22,50 @@ export interface SeoTags {
   path?: string;
   image?: string | null;
   noindex?: boolean;
-  type?: 'website' | 'product';
+  type?: 'website' | 'product' | 'article';
+  /** An article's dates (ISO): article:published_time and article:modified_time. */
+  published?: string | null;
+  modified?: string | null;
+  /** The journal's RSS feed, as <link rel="alternate">: the journal pages set it. */
+  feed?: { title: string; path: string } | null;
+}
+
+/** What an Article's JSON-LD needs from a journal post. */
+export interface ArticleData {
+  title: string;
+  excerpt: string;
+  publishedAt: string;
+  updatedAt: string;
+  /** The cover's large size, or null. */
+  image: string | null;
+  /** The post's absolute URL. */
+  url: string;
+  /** The store's name: the author and publisher. */
+  storeName: string;
+  storeLogo?: string | null;
+}
+
+/** schema.org Article for a journal post; the store is its author and publisher. */
+export function articleJsonLd(a: ArticleData): object {
+  const store = { '@type': 'Organization', name: a.storeName, logo: a.storeLogo || undefined };
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline: a.title.slice(0, 110),
+    description: plainText(a.excerpt).slice(0, 300) || undefined,
+    datePublished: a.publishedAt,
+    dateModified: a.updatedAt,
+    image: a.image ? [a.image] : undefined,
+    author: store,
+    publisher: store,
+    mainEntityOfPage: { '@type': 'WebPage', '@id': a.url },
+    url: a.url,
+  };
 }
 
 /**
  * A page's title, description, canonical URL, Open Graph tags and JSON-LD. Set while the server renders, so they are
- * in the HTML before any script runs.
+ * in the HTML before any script runs. A theme preview (StoreConfig.preview) is noindex on every page, with no canonical.
  */
 @Injectable({ providedIn: 'root' })
 export class SeoService {
@@ -34,8 +73,10 @@ export class SeoService {
   private readonly meta = inject(Meta);
   private readonly document = inject(DOCUMENT);
   private readonly baseUrl = inject(TENANT).baseUrl;
+  private readonly config = inject(StoreConfig);
 
-  set(tags: SeoTags): void {
+  set(seo: SeoTags): void {
+    const tags = this.config.preview() ? { ...seo, noindex: true } : seo;
     this.title.setTitle(tags.title);
     const description = plainText(tags.description).slice(0, 300);
     this.tag('name', 'description', description);
@@ -46,7 +87,11 @@ export class SeoService {
     this.tag('property', 'og:image', tags.image ?? null);
     const url = tags.path !== undefined && !tags.noindex ? this.baseUrl + tags.path : null;
     this.tag('property', 'og:url', url);
+    const article = tags.type === 'article';
+    this.tag('property', 'article:published_time', article ? (tags.published ?? null) : null);
+    this.tag('property', 'article:modified_time', article ? (tags.modified ?? null) : null);
     this.canonical(url);
+    this.feed(tags.feed ?? null);
     this.setJsonLd(null);
   }
 
@@ -81,5 +126,23 @@ export class SeoService {
       head.appendChild(link);
     }
     link.setAttribute('href', url);
+  }
+
+  /** <link rel="alternate" type="application/rss+xml"> on the journal's pages; removed on the others. */
+  private feed(feed: { title: string; path: string } | null): void {
+    const head = this.document.head;
+    let link = head.querySelector<HTMLLinkElement>('link[rel="alternate"][type="application/rss+xml"]');
+    if (!feed) {
+      link?.remove();
+      return;
+    }
+    if (!link) {
+      link = this.document.createElement('link');
+      link.setAttribute('rel', 'alternate');
+      link.setAttribute('type', 'application/rss+xml');
+      head.appendChild(link);
+    }
+    link.setAttribute('title', feed.title);
+    link.setAttribute('href', this.baseUrl + feed.path);
   }
 }

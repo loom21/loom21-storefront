@@ -1,11 +1,14 @@
 import { AngularNodeAppEngine, createNodeRequestHandler, isMainModule, writeResponseToNodeResponse } from '@angular/ssr/node';
 import express from 'express';
 import { join } from 'node:path';
-import type { ServerRequestContext } from './app/core/tenant/tenant';
+import type { ServerRequestContext, ThemeStyles } from './app/core/tenant/tenant';
 import { EnvError, StorefrontEnv, readEnv } from './server/env';
-import { HtmlCache, isCacheable } from './server/html-cache';
+import { HtmlCache, isCacheable, isPreview } from './server/html-cache';
+import { createReadiness } from './server/readiness';
+import { RssBuilder } from './server/rss';
 import { SitemapBuilder, robotsTxt, storeUnavailableHtml } from './server/sitemap';
 import { withTenant } from './server/tenant-tag';
+import { readThemeStyles, withThemeStyles } from './server/theme-styles';
 import { ResolvedTenant, TenantResolver, createTenantResolver } from './server/tenant-resolver';
 
 const browserDistFolder = join(import.meta.dirname, '../browser');
@@ -14,6 +17,8 @@ export interface StoreServerDeps {
   env: StorefrontEnv;
   resolver?: TenantResolver;
   fetchFn?: typeof fetch;
+  /** The theme stylesheets' URLs by bundle name; read from the built browser files when not given (tests give them). */
+  themeStyles?: ThemeStyles;
 }
 
 /**
@@ -29,10 +34,15 @@ function allowedHosts(env: StorefrontEnv): string[] {
 }
 
 /**
- * The store's Express app: /healthz, /robots.txt and /sitemap.xml per store, the built browser files, then every
+ * The store's Express app: /healthz, /readyz, /robots.txt, /sitemap.xml and /journal/rss.xml per store, the built browser files, then every
  * other request rendered by Angular for its store, with the 30-second page cache for catalog pages.
  */
-export function createStoreServer({ env, resolver = createTenantResolver(env), fetchFn = fetch }: StoreServerDeps): express.Express {
+export function createStoreServer({
+  env,
+  resolver = createTenantResolver(env),
+  fetchFn = fetch,
+  themeStyles = readThemeStyles(browserDistFolder),
+}: StoreServerDeps): express.Express {
   const app = express();
   app.disable('x-powered-by');
   // Behind Caddy or another proxy: req.ip is the shopper's (X-Forwarded-For), which the API's per-IP limits count.
@@ -41,6 +51,8 @@ export function createStoreServer({ env, resolver = createTenantResolver(env), f
   const angularApp = new AngularNodeAppEngine({ allowedHosts: allowedHosts(env), trustProxyHeaders: env.trustProxy !== false });
   const htmlCache = new HtmlCache(env.htmlCacheSeconds);
   const sitemaps = new SitemapBuilder(fetchFn);
+  const feeds = new RssBuilder(fetchFn);
+  const readiness = createReadiness(env, resolver, fetchFn);
 
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -50,8 +62,22 @@ export function createStoreServer({ env, resolver = createTenantResolver(env), f
     next();
   });
 
+  // Liveness: the process answers. Never calls loom21, so an API outage doesn't get the server restarted.
   app.get('/healthz', (_req, res) => {
     res.type('text/plain').setHeader('Cache-Control', 'no-store').send('ok');
+  });
+
+  // Readiness: the store's key, or in hosted mode the host secret and loom21's internal port, work (server/readiness.ts).
+  app.get('/readyz', async (_req, res, next) => {
+    try {
+      const result = await readiness();
+      res
+        .status(result.ready ? 200 : 503)
+        .setHeader('Cache-Control', 'no-store')
+        .json(result);
+    } catch (e) {
+      next(e);
+    }
   });
 
   const tenantFor = async (req: express.Request, res: express.Response): Promise<ResolvedTenant | null> => {
@@ -86,6 +112,26 @@ export function createStoreServer({ env, resolver = createTenantResolver(env), f
     }
   });
 
+  // The journal's RSS feed: the 20 newest posts (before the Angular handler, which would answer it with a 404 page).
+  app.get('/journal/rss.xml', async (req, res, next) => {
+    try {
+      const resolved = await tenantFor(req, res);
+      if (!resolved) return;
+      const xml = await feeds.build(resolved);
+      res.type('application/rss+xml; charset=utf-8').setHeader('Cache-Control', 'public, max-age=600').send(xml);
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  // Short links for Instagram and cards, with their query (?product=): Angular's own server redirect drops it. The
+  // router has the same two redirects for links inside the app.
+  app.get(['/contact', '/commissions'], (req, res) => {
+    const at = req.originalUrl.indexOf('?');
+    const query = at >= 0 ? req.originalUrl.slice(at) : '';
+    res.redirect(302, `/pages/${req.path.replace(/\//g, '').toLowerCase()}${query}`);
+  });
+
   app.use(express.static(browserDistFolder, { maxAge: '1y', index: false, redirect: false }));
 
   app.use(async (req, res, next) => {
@@ -94,7 +140,9 @@ export function createStoreServer({ env, resolver = createTenantResolver(env), f
       if (!resolved) return;
       const { tenant } = resolved;
 
-      const cacheable = htmlCache.enabled && isCacheable(req.method, req.path);
+      // A theme preview link (?preview=<token>, good or expired) is never cached, here or by anyone else, nor indexed.
+      const preview = isPreview(req.originalUrl);
+      const cacheable = htmlCache.enabled && isCacheable(req.method, req.path) && !preview;
       const cached = cacheable ? htmlCache.get(tenant.id, req.originalUrl) : null;
       if (cached) {
         res.status(cached.status);
@@ -104,7 +152,7 @@ export function createStoreServer({ env, resolver = createTenantResolver(env), f
         return;
       }
 
-      const context: ServerRequestContext = { tenant, clientIp: req.ip ?? null, serverSecret: resolved.serverSecret };
+      const context: ServerRequestContext = { tenant, clientIp: req.ip ?? null, serverSecret: resolved.serverSecret, themeStyles };
       const response = await angularApp.handle(req, context);
       if (!response) return next();
 
@@ -114,12 +162,17 @@ export function createStoreServer({ env, resolver = createTenantResolver(env), f
         return;
       }
 
-      // Every page, server- or client-rendered, gets the store's public tenant (never a secret).
-      const body = withTenant(await response.text(), tenant);
+      // Every page, server- or client-rendered, gets the store's public tenant (never a secret) and the theme stylesheets'
+      // URLs (a client-rendered page links its theme in the browser).
+      const body = withThemeStyles(withTenant(await response.text(), tenant), themeStyles);
       const headers: [string, string][] = [];
       response.headers.forEach((value, name) => {
         if (name !== 'content-length') headers.push([name, value]);
       });
+      if (preview) {
+        for (let i = headers.length - 1; i >= 0; i--) if (headers[i][0] === 'cache-control') headers.splice(i, 1);
+        headers.push(['cache-control', 'no-store'], ['x-robots-tag', 'noindex']);
+      }
       if (!headers.some(([name]) => name === 'cache-control')) headers.push(['cache-control', 'no-cache']);
       if (cacheable) htmlCache.set(tenant.id, req.originalUrl, { status: response.status, headers, body });
 

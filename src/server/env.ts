@@ -68,10 +68,10 @@ export function readEnv(env: Record<string, string | undefined> = process.env): 
 
   if (mode === 'single') {
     if (!result.publishableKey?.startsWith('l21_pk_'))
-      throw new EnvError('LOOM21_PUBLISHABLE_KEY is required in single mode (l21_pk_live_…, Settings → Storefronts → Developer).');
+      throw new EnvError('LOOM21_PUBLISHABLE_KEY is required in single mode (l21_pk_live_…, Online store → your storefront → Developer).');
     if (!result.publicBaseUrl) throw new EnvError('PUBLIC_BASE_URL is required in single mode, e.g. https://shop.example.com.');
     if (result.serverSecret && !result.serverSecret.startsWith('l21_ss_'))
-      throw new EnvError('LOOM21_SERVER_SECRET must start with l21_ss_ (Settings → Storefronts → Developer → Server secret).');
+      throw new EnvError('LOOM21_SERVER_SECRET must start with l21_ss_ (Online store → your storefront → Developer → Server secret).');
   } else {
     if (!result.hostSecret) throw new EnvError('LOOM21_HOST_SECRET is required in hosted mode (StorefrontHosting:HostSecret in loom21).');
     if (!result.internalApiBase)

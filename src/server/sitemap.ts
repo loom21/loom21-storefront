@@ -1,3 +1,4 @@
+import type { Sitemap, Store } from '../app/core/api/types';
 import type { ResolvedTenant } from './tenant-resolver';
 
 /** robots.txt: everything may be crawled except the cart, checkout and search (which also say noindex). */
@@ -14,7 +15,7 @@ export function robotsTxt(baseUrl: string): string {
   ].join('\n');
 }
 
-const xmlEscape = (s: string) =>
+export const xmlEscape = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 
 interface Entry {
@@ -32,10 +33,28 @@ export function sitemapXml(baseUrl: string, entries: Entry[]): string {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
 }
 
-type Fetch = typeof fetch;
-const CACHE_MS = 10 * 60_000;
+export type Fetch = typeof fetch;
+export const CACHE_MS = 10 * 60_000;
 
-/** sitemap.xml per store, from GET /sitemap and GET /pages, cached for 10 minutes. */
+/** A GET on the store's API as the store server: its publishable key, and its server secret when it has one. */
+export function apiGetter(resolved: ResolvedTenant, fetchFn: Fetch): <T>(path: string) => Promise<T> {
+  const { tenant } = resolved;
+  const headers: Record<string, string> = { 'Loom21-Publishable-Key': tenant.publishableKey, Accept: 'application/json' };
+  if (resolved.serverSecret) headers['Loom21-Server-Secret'] = resolved.serverSecret;
+  return async <T>(path: string): Promise<T> => {
+    const response = await fetchFn(`${tenant.apiBase}${path}`, { headers, signal: AbortSignal.timeout(10_000) });
+    if (!response.ok) throw new Error(`GET ${path} answered ${response.status}`);
+    return (await response.json()) as T;
+  };
+}
+
+/** The newest of some ISO dates, or undefined. */
+const newest = (dates: string[]) => dates.reduce<string | undefined>((a, b) => (!a || b > a ? b : a), undefined);
+
+/**
+ * sitemap.xml per store, from GET /store, /sitemap and /pages, cached for 10 minutes. Journal posts only in the store's
+ * language: this site has no address for the others yet (B4), and /journal is listed once there is a post.
+ */
 export class SitemapBuilder {
   private readonly cache = new Map<string, { xml: string; until: number }>();
 
@@ -49,22 +68,20 @@ export class SitemapBuilder {
     const hit = this.cache.get(tenant.id);
     if (hit && hit.until > this.now()) return hit.xml;
 
-    const headers: Record<string, string> = { 'Loom21-Publishable-Key': tenant.publishableKey, Accept: 'application/json' };
-    if (resolved.serverSecret) headers['Loom21-Server-Secret'] = resolved.serverSecret;
-    const get = async <T>(path: string): Promise<T> => {
-      const response = await this.fetchFn(`${tenant.apiBase}${path}`, { headers, signal: AbortSignal.timeout(10_000) });
-      if (!response.ok) throw new Error(`GET ${path} answered ${response.status}`);
-      return (await response.json()) as T;
-    };
-    const [sitemap, pages] = await Promise.all([
-      get<{ categories: { slug: string; updatedAt: string }[]; products: { slug: string; updatedAt: string }[] }>('/sitemap'),
+    const get = apiGetter(resolved, this.fetchFn);
+    const [store, sitemap, pages] = await Promise.all([
+      get<Pick<Store, 'language'>>('/store'),
+      get<Sitemap>('/sitemap'),
       get<{ type: string; updatedAt: string }[]>('/pages'),
     ]);
+    const posts = (sitemap.posts ?? []).filter(p => p.language === store.language);
     const xml = sitemapXml(tenant.baseUrl, [
       { path: '/' },
       ...sitemap.categories.map(c => ({ path: `/c/${encodeURIComponent(c.slug)}`, lastmod: c.updatedAt })),
       ...sitemap.products.map(p => ({ path: `/p/${encodeURIComponent(p.slug)}`, lastmod: p.updatedAt })),
       ...pages.map(p => ({ path: `/pages/${encodeURIComponent(p.type)}`, lastmod: p.updatedAt })),
+      ...(posts.length ? [{ path: '/journal', lastmod: newest(posts.map(p => p.updatedAt)) }] : []),
+      ...posts.map(p => ({ path: `/journal/${encodeURIComponent(p.slug)}`, lastmod: p.updatedAt })),
     ]);
     this.cache.set(tenant.id, { xml, until: this.now() + CACHE_MS });
     return xml;

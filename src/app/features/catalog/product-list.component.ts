@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import type { Paged, ProductSort, ProductSummary } from '../../core/api/types';
-import { TPipe } from '../../core/i18n/i18n.service';
+import { I18n, TPipe } from '../../core/i18n/i18n.service';
+import { StoreConfig } from '../../core/store/store-config';
 import { ProductCardComponent } from '../../shared/product-card.component';
 
 export const PAGE_SIZE = 24;
@@ -16,7 +17,10 @@ export function readPage(value: string | null): number {
   return Number.isFinite(n) && n > 1 ? n : 1;
 }
 
-/** A page of products with its sort and pager; both keep the other query parameters (q) as they are. */
+/**
+ * A page of products with its sort and pager; both keep the other query parameters (q, available) as they are. Content
+ * put inside it (the gallery's Available-only toggle) goes in the bar next to the count.
+ */
 @Component({
   selector: 'app-product-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -24,7 +28,8 @@ export function readPage(value: string | null): number {
   template: `
     @let p = paged();
     <div class="list-bar">
-      <span class="muted">{{ 'catalog.count' | t: { n: p.totalCount } }}</span>
+      <span class="muted" data-testid="count">{{ count() }}</span>
+      <ng-content />
       <label class="sort">
         {{ 'catalog.sort' | t }}
         <select [value]="sort()" (change)="setSort($any($event.target).value)" data-testid="sort">
@@ -35,7 +40,7 @@ export function readPage(value: string | null): number {
       </label>
     </div>
     @if (p.items.length) {
-      <div class="grid">
+      <div [class]="gallery() ? 'ggrid' : 'grid'">
         @for (item of p.items; track item.id; let i = $index) {
           <app-product-card [product]="item" [eager]="i < 4" />
         }
@@ -61,6 +66,13 @@ export function readPage(value: string | null): number {
 export class ProductListComponent {
   readonly paged = input.required<Paged<ProductSummary>>();
   readonly sort = input<ProductSort>('newest');
+  readonly gallery = inject(StoreConfig).gallery;
+  private readonly i18n = inject(I18n);
+  /** "37 products"; in the gallery theme in the plural form the count needs: "1 творба", "37 творби". */
+  readonly count = computed(() => {
+    const n = this.paged().totalCount;
+    return this.gallery() ? this.i18n.plural('gallery.count', n) : this.i18n.t('catalog.count', { n });
+  });
 
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);

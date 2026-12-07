@@ -1,8 +1,15 @@
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { EnvError, readEnv } from './env';
-import { HtmlCache, isCacheable } from './html-cache';
-import { robotsTxt, sitemapXml } from './sitemap';
+import { HtmlCache, isCacheable, isPreview } from './html-cache';
+import { createReadiness } from './readiness';
+import { RssBuilder, rssXml } from './rss';
+import { SitemapBuilder, robotsTxt, sitemapXml } from './sitemap';
 import { withTenant } from './tenant-tag';
+import { readThemeStyles, withThemeStyles } from './theme-styles';
 import { HostedTenantResolver, SingleTenantResolver, tenantId } from './tenant-resolver';
+import type { PostSummary } from '../app/core/api/types';
 import type { Tenant } from '../app/core/tenant/tenant';
 
 const single = {
@@ -108,8 +115,10 @@ describe('SingleTenantResolver', () => {
 
 describe('HtmlCache', () => {
   it('caches catalog GET pages only', () => {
-    for (const path of ['/', '/c/honey', '/p/raw-honey', '/pages/terms']) expect(isCacheable('GET', path)).toBe(true);
-    for (const path of ['/cart', '/checkout', '/checkout/pay', '/search', '/p/a/b']) expect(isCacheable('GET', path)).toBe(false);
+    for (const path of ['/', '/c/honey', '/p/raw-honey', '/pages/terms', '/journal', '/journal/', '/journal/toned-cyanotypes'])
+      expect(isCacheable('GET', path)).toBe(true);
+    for (const path of ['/cart', '/checkout', '/checkout/pay', '/search', '/p/a/b', '/journal/a/b', '/journalx'])
+      expect(isCacheable('GET', path)).toBe(false);
     expect(isCacheable('POST', '/')).toBe(false);
   });
 
@@ -144,6 +153,110 @@ describe('robots.txt and sitemap.xml', () => {
   it('escapes addresses and shortens dates', () => {
     const xml = sitemapXml('https://shop', [{ path: '/p/a&b', lastmod: '2026-10-20T10:00:00Z' }]);
     expect(xml).toContain('<loc>https://shop/p/a&amp;b</loc><lastmod>2026-10-20</lastmod>');
+  });
+
+  it("lists the journal and its posts in the store's language only", async () => {
+    const answers: Record<string, unknown> = {
+      '/store': { language: 'en' },
+      '/sitemap': {
+        categories: [],
+        products: [],
+        posts: [
+          { slug: 'older', language: 'en', updatedAt: '2026-11-01T09:00:00Z' },
+          { slug: 'newer', language: 'en', updatedAt: '2026-11-20T09:00:00Z' },
+          { slug: 'na-bulgarski', language: 'bg', updatedAt: '2026-11-21T09:00:00Z' },
+        ],
+      },
+      '/pages': [],
+    };
+    const fetchFn = (async (url: string) =>
+      new Response(JSON.stringify(answers[url.replace('https://api', '')]), { status: 200 })) as unknown as typeof fetch;
+    const xml = await new SitemapBuilder(fetchFn).build(resolved);
+    expect(xml).toContain('<loc>https://shop/journal</loc><lastmod>2026-11-20</lastmod>');
+    expect(xml).toContain('<loc>https://shop/journal/older</loc><lastmod>2026-11-01</lastmod>');
+    expect(xml).toContain('<loc>https://shop/journal/newer</loc>');
+    expect(xml).not.toContain('na-bulgarski');
+  });
+
+  it('leaves /journal out when nothing is published', async () => {
+    const fetchFn = (async (url: string) =>
+      new Response(
+        JSON.stringify(url.endsWith('/sitemap') ? { categories: [], products: [], posts: [] } : url.endsWith('/store') ? {} : []),
+        {
+          status: 200,
+        },
+      )) as unknown as typeof fetch;
+    expect(await new SitemapBuilder(fetchFn).build(resolved)).not.toContain('/journal');
+  });
+});
+
+const resolved = {
+  tenant: { id: 't', publishableKey: 'l21_pk_live_t', apiBase: 'https://api', language: 'en' as const, baseUrl: 'https://shop' },
+  serverSecret: 'l21_ss_t',
+};
+
+const summary = (slug: string, title: string, at: string, extra: Partial<PostSummary> = {}): PostSummary => ({
+  slug,
+  language: 'en',
+  title,
+  excerpt: `${title}, the excerpt`,
+  cover: null,
+  publishedAt: at,
+  updatedAt: at,
+  ...extra,
+});
+
+describe('the journal RSS feed', () => {
+  it('lists the posts with absolute links, RFC 822 dates and escaped text', () => {
+    const xml = rssXml('https://shop', { name: 'Rosha & co', language: 'en', seoDescription: null }, [
+      summary('toned', 'Toned <cyanotypes>', '2026-11-20T09:00:00Z', {
+        cover: { thumb: 't', normal: 'n', large: 'https://img/c.webp', width: null, height: null },
+      }),
+      summary('a&b', 'Second', '2026-11-10T09:00:00Z'),
+    ]);
+    expect(xml).toMatch(/^<\?xml version="1.0" encoding="UTF-8"\?>\n<rss version="2.0"/);
+    expect(xml).toContain('<title>Rosha &amp; co: Journal</title>');
+    expect(xml).toContain('<link>https://shop/journal</link>');
+    expect(xml).toContain('<atom:link href="https://shop/journal/rss.xml" rel="self" type="application/rss+xml"/>');
+    expect(xml).toContain('<title>Toned &lt;cyanotypes&gt;</title>');
+    expect(xml).toContain('<guid isPermaLink="true">https://shop/journal/toned</guid>');
+    expect(xml).toContain('<pubDate>Fri, 20 Nov 2026 09:00:00 GMT</pubDate>');
+    expect(xml).toContain('<enclosure url="https://img/c.webp" length="0" type="image/webp"/>');
+    expect(xml).toContain('<link>https://shop/journal/a%26b</link>');
+    expect(xml).not.toContain('<cyanotypes>');
+    expect(xml.indexOf('toned')).toBeLessThan(xml.indexOf('a%26b'));
+  });
+
+  it('names the journal in the store language, and is valid with no posts', () => {
+    const xml = rssXml('https://shop', { name: 'Роша', language: 'bg', seoDescription: 'Пресовани цветя' }, []);
+    expect(xml).toContain('<title>Роша: Дневник</title>');
+    expect(xml).toContain('<description>Пресовани цветя</description>');
+    expect(xml).toContain('<language>bg</language>');
+    expect(xml).not.toContain('<item>');
+    expect(xml).toContain('</channel>\n</rss>\n');
+  });
+
+  it('asks the API for the 20 newest with the store key and secret, and caches the feed for 10 minutes', async () => {
+    const calls: { url: string; headers: Record<string, string> }[] = [];
+    const fetchFn = (async (url: string, init: RequestInit) => {
+      calls.push({ url, headers: init.headers as Record<string, string> });
+      const body = url.endsWith('/store')
+        ? { name: 'Rosha', language: 'en', seoDescription: null }
+        : { items: [summary('one', 'One', '2026-11-20T09:00:00Z')], page: 1, pageSize: 20, totalCount: 1 };
+      return new Response(JSON.stringify(body), { status: 200 });
+    }) as unknown as typeof fetch;
+    let now = 0;
+    const feeds = new RssBuilder(fetchFn, () => now);
+    expect(await feeds.build(resolved)).toContain('https://shop/journal/one');
+    expect(calls.map(c => c.url).sort()).toEqual(['https://api/posts?pageSize=20', 'https://api/store']);
+    expect(calls[0].headers['Loom21-Publishable-Key']).toBe('l21_pk_live_t');
+    expect(calls[0].headers['Loom21-Server-Secret']).toBe('l21_ss_t');
+    now = 9 * 60_000;
+    await feeds.build(resolved);
+    expect(calls.length).toBe(2);
+    now = 11 * 60_000;
+    await feeds.build(resolved);
+    expect(calls.length).toBe(4);
   });
 });
 
@@ -225,5 +338,103 @@ describe('HostedTenantResolver', () => {
     t = 6 * 60_000;
     expect((await resolver.resolve('shop.bees.example'))?.tenant.publishableKey).toBe('l21_pk_live_bees');
     await expect(resolver.resolve('new.example')).resolves.toBeNull(); // 404 from the fake
+  });
+});
+
+describe('themes from the API (loom21 docs/THEMES_PLAN.md, T4)', () => {
+  it('has no THEME_OVERRIDE any more: the env ignores it and the tenant has no theme', async () => {
+    const env = readEnv({ ...single, THEME_OVERRIDE: '8:rosha' });
+    expect(env).not.toHaveProperty('themeOverrides');
+    const fetchFn = (async () => new Response(JSON.stringify({ language: 'en' }), { status: 200 })) as unknown as typeof fetch;
+    const resolved = await new SingleTenantResolver(env, fetchFn).resolve();
+    expect(Object.keys(resolved!.tenant).sort()).toEqual(['apiBase', 'baseUrl', 'id', 'language', 'publishableKey']);
+  });
+
+  it('knows a theme preview link by its ?preview=, with a token or without', () => {
+    expect(isPreview('/?preview=abc.def')).toBe(true);
+    expect(isPreview('/p/raw-honey?x=1&preview=')).toBe(true);
+    expect(isPreview('/')).toBe(false);
+    expect(isPreview('/c/honey?available=1')).toBe(false);
+    expect(isPreview('/search?q=preview')).toBe(false);
+  });
+});
+
+describe('the theme stylesheets', () => {
+  it('versions each theme-<id>.css by its content, and ignores the other files', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'l21-themes-'));
+    writeFileSync(join(dir, 'theme-gallery.css'), 'a{}');
+    writeFileSync(join(dir, 'theme-rosha.css'), 'b{}');
+    writeFileSync(join(dir, 'styles-ABC.css'), 'c{}');
+    const styles = readThemeStyles(dir);
+    expect(Object.keys(styles).sort()).toEqual(['theme-gallery', 'theme-rosha']);
+    expect(styles['theme-gallery']).toMatch(/^\/theme-gallery\.css\?v=[0-9a-f]{8}$/);
+    expect(styles['theme-gallery'].split('=')[1]).not.toBe(styles['theme-rosha'].split('=')[1]);
+    expect(readThemeStyles(join(dir, 'missing'))).toEqual({});
+  });
+
+  it('writes their URLs into a page for the browser', () => {
+    const html = withThemeStyles('<html><head></head></html>', { 'theme-gallery': '/theme-gallery.css?v=1a2b3c4d' });
+    expect(html).toContain(
+      '<script id="l21-themes" type="application/json">{"theme-gallery":"/theme-gallery.css?v=1a2b3c4d"}</script></head>',
+    );
+  });
+});
+
+describe('readiness (/readyz)', () => {
+  const store = (resolved: boolean) => ({
+    resolve: async () => (resolved ? { tenant: {} as Tenant, serverSecret: null } : null),
+  });
+
+  it('single mode: ready when the store resolves, not when the key or the storefront fails', async () => {
+    const env = readEnv(single);
+    expect(await createReadiness(env, store(true))()).toEqual({ ready: true, checks: { store: 'ok' } });
+    expect(await createReadiness(env, store(false))()).toEqual({ ready: false, checks: { store: 'failed' } });
+  });
+
+  it('hosted mode: pings the internal port with the host secret and checks that the API answers', async () => {
+    const env = readEnv({
+      STOREFRONT_MODE: 'hosted',
+      LOOM21_HOST_SECRET: 'host-secret',
+      LOOM21_INTERNAL_API_BASE: 'http://loom21-api:8081',
+      LOOM21_API_BASE: 'https://app.loom21.com/storefront/v1',
+    });
+    const calls: { url: string; secret: string | undefined }[] = [];
+    const fetchWith = (ping: number, api: number | 'down') =>
+      (async (url: string, init: RequestInit) => {
+        calls.push({ url, secret: (init.headers as Record<string, string>)['Loom21-Host-Secret'] });
+        if (url.endsWith('/internal/ping')) return new Response(null, { status: ping });
+        if (api === 'down') throw new TypeError('fetch failed');
+        return new Response('{}', { status: api });
+      }) as unknown as typeof fetch;
+
+    expect(await createReadiness(env, store(false), fetchWith(204, 401))()).toEqual({
+      ready: true,
+      checks: { hostLookup: 'ok', api: 'ok' },
+    });
+    expect(calls[0]).toEqual({ url: 'http://loom21-api:8081/internal/ping', secret: 'host-secret' });
+    // The host secret never goes to the public API in this check.
+    expect(calls[1]).toEqual({ url: 'https://app.loom21.com/storefront/v1/store', secret: undefined });
+    expect((await createReadiness(env, store(false), fetchWith(404, 401))()).checks).toEqual({ hostLookup: 'failed', api: 'ok' });
+    expect((await createReadiness(env, store(false), fetchWith(204, 'down'))()).checks).toEqual({ hostLookup: 'ok', api: 'failed' });
+    expect((await createReadiness(env, store(false), fetchWith(204, 502))()).ready).toBe(false);
+  });
+
+  it('keeps an answer for 15 seconds', async () => {
+    let t = 0;
+    let resolves = 0;
+    const counting = {
+      resolve: async () => {
+        resolves++;
+        return null;
+      },
+    };
+    const ready = createReadiness(readEnv(single), counting, fetch, () => t);
+    await ready();
+    t = 14_000;
+    await ready();
+    expect(resolves).toBe(1);
+    t = 16_000;
+    await ready();
+    expect(resolves).toBe(2);
   });
 });

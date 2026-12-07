@@ -24,7 +24,27 @@ export interface ServerRequestContext {
   clientIp: string | null;
   /** The store server's secret (single mode) or the platform's (hosted). */
   serverSecret: string | null;
+  /** The theme stylesheets' URLs, by bundle name (src/server/theme-styles.ts). */
+  themeStyles?: ThemeStyles;
 }
+
+/** Each theme stylesheet's URL with its version, by bundle name: { 'theme-gallery': '/theme-gallery.css?v=1a2b3c4d' }. */
+export type ThemeStyles = Record<string, string>;
+export const THEME_STYLES_TAG_ID = 'l21-themes';
+
+/**
+ * The theme stylesheets' URLs. On the server: the request context's. In the browser: the ones the server wrote into the
+ * page (src/server/theme-styles.ts), which a client-rendered page (cart, checkout) needs to link its theme.
+ */
+export const THEME_STYLES = new InjectionToken<ThemeStyles>('THEME_STYLES', {
+  providedIn: 'root',
+  factory: () => {
+    const context = inject(REQUEST_CONTEXT, { optional: true }) as ServerRequestContext | null;
+    if (context?.themeStyles) return context.themeStyles;
+    const text = inject(DOCUMENT).getElementById(THEME_STYLES_TAG_ID)?.textContent;
+    return text ? (JSON.parse(text) as ThemeStyles) : {};
+  },
+});
 
 export const TENANT = new InjectionToken<Tenant>('TENANT');
 export const TENANT_TAG_ID = 'l21-tenant';

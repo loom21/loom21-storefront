@@ -162,6 +162,125 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/storefront/v1/messages': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['MessageRequest'];
+          'text/json': components['schemas']['MessageRequest'];
+          'application/*+json': components['schemas']['MessageRequest'];
+        };
+      };
+      responses: {
+        /** @description Accepted */
+        202: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['MessageReceivedResponse'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/storefront/v1/posts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          lang?: string;
+          page?: number;
+          pageSize?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Success */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['PostSummaryResponsePagedResponse'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/storefront/v1/posts/{slug}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          lang?: string;
+        };
+        header?: never;
+        path: {
+          slug: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Success */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['PostResponse'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/storefront/v1/products': {
     parameters: {
       query?: never;
@@ -175,6 +294,10 @@ export interface paths {
           category?: string;
           q?: string;
           sort?: string;
+          soldLast?: boolean;
+          available?: boolean;
+          code?: string;
+          field?: string;
           page?: number;
           pageSize?: number;
         };
@@ -290,7 +413,9 @@ export interface paths {
     };
     get: {
       parameters: {
-        query?: never;
+        query?: {
+          preview?: string;
+        };
         header?: never;
         path?: never;
         cookie?: never;
@@ -546,8 +671,27 @@ export interface components {
       label?: string | null;
       value?: unknown;
     };
+    MessageReceivedResponse: {
+      received?: boolean;
+    };
+    MessageRequest: {
+      type?: string | null;
+      name?: string | null;
+      email?: string | null;
+      phone?: string | null;
+      message?: string | null;
+      details?: {
+        [key: string]: string | null;
+      } | null;
+      /** Format: int32 */
+      productId?: number | null;
+      language?: string | null;
+      consent?: boolean;
+      website?: string | null;
+    };
     PageResponse: {
       type?: string | null;
+      group?: string | null;
       title?: string | null;
       bodyMarkdown?: string | null;
       /** Format: date-time */
@@ -555,6 +699,7 @@ export interface components {
     };
     PageSummaryResponse: {
       type?: string | null;
+      group?: string | null;
       title?: string | null;
       /** Format: date-time */
       updatedAt?: string;
@@ -575,6 +720,50 @@ export interface components {
       expiresAt?: string | null;
       hostedPaymentUrl?: string | null;
     };
+    PostAlternateResponse: {
+      language?: string | null;
+      slug?: string | null;
+    };
+    PostLinkResponse: {
+      slug?: string | null;
+      title?: string | null;
+    };
+    PostResponse: {
+      slug?: string | null;
+      language?: string | null;
+      title?: string | null;
+      excerpt?: string | null;
+      cover?: components['schemas']['ProductImageResponse'];
+      /** Format: date-time */
+      publishedAt?: string;
+      /** Format: date-time */
+      updatedAt?: string;
+      bodyMarkdown?: string | null;
+      products?: components['schemas']['ProductSummaryResponse'][] | null;
+      alternates?: components['schemas']['PostAlternateResponse'][] | null;
+      previous?: components['schemas']['PostLinkResponse'];
+      next?: components['schemas']['PostLinkResponse'];
+    };
+    PostSummaryResponse: {
+      slug?: string | null;
+      language?: string | null;
+      title?: string | null;
+      excerpt?: string | null;
+      cover?: components['schemas']['ProductImageResponse'];
+      /** Format: date-time */
+      publishedAt?: string;
+      /** Format: date-time */
+      updatedAt?: string;
+    };
+    PostSummaryResponsePagedResponse: {
+      items?: components['schemas']['PostSummaryResponse'][] | null;
+      /** Format: int32 */
+      page?: number;
+      /** Format: int32 */
+      pageSize?: number;
+      /** Format: int32 */
+      totalCount?: number;
+    };
     PriceTierResponse: {
       /** Format: int32 */
       minQuantity?: number;
@@ -585,6 +774,10 @@ export interface components {
       thumb?: string | null;
       normal?: string | null;
       large?: string | null;
+      /** Format: int32 */
+      width?: number | null;
+      /** Format: int32 */
+      height?: number | null;
     };
     ProductResponse: {
       /** Format: int32 */
@@ -702,13 +895,34 @@ export interface components {
       /** Format: date-time */
       updatedAt?: string;
     };
+    SitemapPostResponse: {
+      slug?: string | null;
+      language?: string | null;
+      /** Format: date-time */
+      updatedAt?: string;
+    };
     SitemapResponse: {
       categories?: components['schemas']['SitemapEntryResponse'][] | null;
       products?: components['schemas']['SitemapEntryResponse'][] | null;
+      posts?: components['schemas']['SitemapPostResponse'][] | null;
+    };
+    SpotlightResponse: {
+      eyebrow?: string | null;
+      title?: string | null;
+      href?: string | null;
+      image?: components['schemas']['ProductImageResponse'];
     };
     StoreBitcoinResponse: {
       hidePrices?: boolean;
       bitcoinOnly?: boolean;
+    };
+    StoreFormsResponse: {
+      contact?: boolean;
+      commission?: boolean;
+    };
+    StoreHeroLinkResponse: {
+      href?: string | null;
+      text?: string | null;
     };
     StoreResponse: {
       name?: string | null;
@@ -728,6 +942,21 @@ export interface components {
       accentColor?: string | null;
       socialLinks?: string[] | null;
       footerText?: string | null;
+      /**
+       * @description A theme id: public themes and the private ones granted to some accounts.
+       * @enum {string|null}
+       */
+      theme?: 'default' | 'gallery' | 'rosha' | null;
+      themeSettings?: {
+        [key: string]: unknown;
+      } | null;
+      heroImage?: components['schemas']['ProductImageResponse'];
+      tagline?: string | null;
+      forms?: components['schemas']['StoreFormsResponse'];
+      journal?: boolean;
+      heroLink?: components['schemas']['StoreHeroLinkResponse'];
+      spotlights?: components['schemas']['SpotlightResponse'][] | null;
+      preview?: boolean;
     };
     StoreVatResponse: {
       charged?: boolean;

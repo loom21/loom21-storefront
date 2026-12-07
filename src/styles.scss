@@ -1,6 +1,8 @@
 /*
- * The store's look: system fonts only (no web fonts, no third-party requests), light and dark, and the merchant's accent
- * colour as --accent (set by StoreConfig from GET /store). To theme a fork, change the tokens below.
+ * The store's look: system fonts, light and dark, and the merchant's accent colour as --accent (set by StoreConfig from
+ * GET /store). To theme a fork, change the tokens below. These are the base every theme builds on. StoreConfig sets the
+ * store's theme as data-theme on <html>, and the store server links that theme's own stylesheet (src/themes/<id>/
+ * theme.scss, built as theme-<id>.css), whose rules apply only under :root[data-theme='<id>'] (loom21 docs/THEMES_PLAN.md).
  */
 :root {
   color-scheme: light dark;
@@ -29,8 +31,16 @@
   -webkit-text-size-adjust: 100%;
 }
 
+/*
+ * Light only when the store's colorScheme setting is "light" (StoreConfig sets data-scheme="light" on <html>): no dark
+ * tokens then, here or in a theme (they guard their dark rules the same way), and light form controls.
+ */
+:root[data-scheme='light'] {
+  color-scheme: light;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:where(:not([data-scheme='light'])) {
     --bg: #131316;
     --fg: #ececf1;
     --muted: #a3a3ad;
@@ -270,6 +280,15 @@ textarea {
 }
 .card:hover .card__name {
   text-decoration: underline;
+}
+/* Home: the merchant's spotlights, as cards with a 4:3 photo (loom21 docs/SPOTLIGHT_PLAN.md) */
+.spotlights {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.card__photo--wide {
+  aspect-ratio: 4 / 3;
 }
 .card__name {
   font-weight: 500;
@@ -649,6 +668,77 @@ legend {
   margin-left: auto;
   color: var(--muted);
 }
+
+/* Contact and commission forms (MessageFormComponent), under the contact and commissions pages */
+.mform-section {
+  max-width: 760px;
+  padding-bottom: 48px;
+}
+.mform {
+  max-width: 560px;
+}
+.mform form {
+  display: block;
+}
+.mform .field textarea {
+  resize: vertical;
+}
+.mform__details {
+  margin: 16px 0 4px;
+}
+.mform__about {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.mform__about img {
+  width: 48px;
+  height: 60px;
+  object-fit: cover;
+  border-radius: 4px;
+}
+.mform__remove {
+  margin-left: auto;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 1.4rem;
+  line-height: 1;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+.mform__remove:hover {
+  color: var(--fg);
+}
+.mform__note {
+  margin: 8px 0 0;
+}
+.mform__consent {
+  align-items: flex-start;
+  margin-top: 8px;
+}
+.mform__consent input {
+  margin-top: 4px;
+}
+.mform__send {
+  margin-top: 16px;
+}
+.mform__alt {
+  margin-top: 16px;
+}
+/* The honeypot: off screen, not display:none (some bots skip hidden fields). */
+.hp {
+  position: absolute;
+  left: -10000px;
+  top: auto;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.ask {
+  margin: 0;
+}
 .summary-lines {
   list-style: none;
   padding: 0;
@@ -751,5 +841,172 @@ legend {
   white-space: pre-line;
 }
 .powered {
+  color: var(--muted);
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Journal (/journal, /journal/:slug): a plain list and a readable column; the gallery theme restyles both below. */
+.header__link {
+  color: var(--fg);
+  text-decoration: none;
+  white-space: nowrap;
+  padding: 8px 4px;
+}
+.header__link:hover,
+.header__link.is-current {
+  text-decoration: underline;
+}
+.jlist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 24px;
+  max-width: 760px;
+}
+.jitem {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.jitem:not(:has(.jitem__cover)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.jitem__cover img {
+  width: 160px;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border-radius: 8px;
+  background: var(--surface);
+}
+.jitem__title {
+  margin: 0;
+  font-size: 1.25rem;
+}
+.jitem__date {
+  font-size: 0.85rem;
+}
+.jitem__excerpt {
+  margin: 6px 0 0;
+}
+.jfeed {
+  margin-top: 24px;
+  font-size: 0.85rem;
+}
+.jfeed a {
+  color: var(--muted);
+}
+.post__column {
+  max-width: 680px;
+  margin: 0 auto;
+}
+.post__title {
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+.post__date {
+  display: block;
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin-bottom: 20px;
+}
+.post__image {
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius);
+  margin-bottom: 20px;
+}
+.post__body {
+  font-size: 1.05rem;
+  line-height: 1.7;
+}
+.post__body .figure {
+  display: block;
+  margin: 24px 0;
+}
+.post__body .figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.post__body .figure__caption {
+  display: block;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-align: center;
+}
+.post__share {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 32px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.post__share-label,
+.post__copied {
+  color: var(--muted);
+}
+.post__works {
+  margin-top: 40px;
+}
+.post__nav {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 40px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.post__nav a {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 48%;
+  text-decoration: none;
+  color: var(--fg);
+}
+.post__nav a:only-child {
+  max-width: 100%;
+}
+.post__next {
+  margin-left: auto;
+  text-align: right;
+}
+.post__nav-label {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+@media (max-width: 600px) {
+  .jitem {
+    grid-template-columns: 96px minmax(0, 1fr);
+  }
+  .jitem__cover img {
+    width: 96px;
+  }
+}
+
+/* No store (GET /store failed): no theme is known, so a neutral centred block in the base tokens. */
+.store-down {
+  max-width: 560px;
+  text-align: center;
+  padding-top: clamp(48px, 10vw, 120px);
+  padding-bottom: clamp(48px, 10vw, 120px);
+}
+.store-down p {
   color: var(--muted);
 }

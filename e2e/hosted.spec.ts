@@ -33,6 +33,25 @@ test('each host is its own store, in its own language', async ({ page }) => {
   await expect(page.getByTestId('add-to-cart')).toHaveText('Добави в количката');
 });
 
+test("each host gets its own store's theme from GET /store, in the server's HTML, with that theme's stylesheet only", async ({ page }) => {
+  // rosha.localhost and gallery.localhost are the same artist's store, for which the API says "rosha" and "gallery".
+  // The theme stylesheets a page links (its l21-themes tag lists them all, for client-rendered pages).
+  const linked = (html: string) => [
+    ...new Set((html.match(/<link [^>]*href="\/(theme-[a-z-]+)\.css\?v=[0-9a-f]{8}"/g) ?? []).map(l => /theme-[a-z-]+/.exec(l)![0])),
+  ];
+  const rosha = await (await page.goto(at('rosha')))!.text();
+  expect(rosha).toMatch(/<html[^>]* data-theme="rosha"/);
+  expect(rosha).toContain('data-testid="gallery-header"');
+  expect(linked(rosha)).toEqual(['theme-rosha']);
+  const gallery = await (await page.goto(at('gallery')))!.text();
+  expect(gallery).toMatch(/<html[^>]* data-theme="gallery"/);
+  expect(linked(gallery)).toEqual(['theme-gallery']);
+  const bees = await (await page.goto(at('bees')))!.text();
+  expect(bees).toMatch(/<html[^>]* data-theme="default"/);
+  expect(bees).not.toContain('gallery-header');
+  expect(linked(bees)).toEqual(['theme-default']);
+});
+
 test('an unknown host and a turned-off store get the unavailable page with 404', async ({ page }) => {
   for (const host of ['nobody', 'closed']) {
     const response = await page.goto(at(host));
@@ -72,4 +91,13 @@ test('robots.txt and the sitemap name the host they were asked on', async ({ pag
   await expect(page.locator('body')).toContainText('Sitemap: https://bees.localhost/sitemap.xml');
   await page.goto(at('pchelin', '/sitemap.xml'));
   expect(await page.content()).toContain('https://pchelin.localhost/p/raw-honey');
+});
+
+test('readyz: the host secret reaches the internal port and the API answers; the answer holds no secret', async ({ request }) => {
+  const response = await request.get('http://localhost:4102/readyz');
+  expect(response.status()).toBe(200);
+  expect(response.headers()['cache-control']).toBe('no-store');
+  const body = await response.text();
+  expect(JSON.parse(body)).toEqual({ ready: true, checks: { hostLookup: 'ok', api: 'ok' } });
+  expect(body).not.toContain('host-secret');
 });

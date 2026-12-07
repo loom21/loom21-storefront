@@ -12,6 +12,7 @@ import { webUrl } from '../../core/format';
 import { I18n, TPipe } from '../../core/i18n/i18n.service';
 import { SeoService } from '../../core/seo/seo.service';
 import { StoreConfig } from '../../core/store/store-config';
+import { EmptyStateComponent } from '../../shared/empty-state.component';
 
 /** EU and EEA countries, then a few common others; names in the store's language (Intl.DisplayNames). */
 const COUNTRIES = [
@@ -62,7 +63,7 @@ const COUNTRIES = [
 @Component({
   selector: 'app-checkout-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, TPipe],
+  imports: [ReactiveFormsModule, RouterLink, TPipe, EmptyStateComponent],
   templateUrl: './checkout.page.html',
 })
 export class CheckoutPage {
