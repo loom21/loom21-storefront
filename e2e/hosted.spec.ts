@@ -92,3 +92,12 @@ test('robots.txt and the sitemap name the host they were asked on', async ({ pag
   await page.goto(at('pchelin', '/sitemap.xml'));
   expect(await page.content()).toContain('https://pchelin.localhost/p/raw-honey');
 });
+
+test('readyz: the host secret reaches the internal port and the API answers; the answer holds no secret', async ({ request }) => {
+  const response = await request.get('http://localhost:4102/readyz');
+  expect(response.status()).toBe(200);
+  expect(response.headers()['cache-control']).toBe('no-store');
+  const body = await response.text();
+  expect(JSON.parse(body)).toEqual({ ready: true, checks: { hostLookup: 'ok', api: 'ok' } });
+  expect(body).not.toContain('host-secret');
+});

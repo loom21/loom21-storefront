@@ -1780,7 +1780,7 @@
     "securitySchemes": {
       "StorefrontKey": {
         "type": "apiKey",
-        "description": "A publishable key (l21_pk_live_…) from Settings → Storefronts → Developer.",
+        "description": "A publishable key (l21_pk_live_…) from Online store → your storefront → Developer.",
         "name": "Loom21-Publishable-Key",
         "in": "header"
       },

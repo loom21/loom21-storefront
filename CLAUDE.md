@@ -47,7 +47,7 @@ Prettier settings: print width 140, single quotes, `arrowParens: avoid`.
 
 ## Architecture
 
-**Server (`src/server.ts`, `src/server/`).** `createStoreServer` builds the Express app. It serves `/healthz`, `/robots.txt`, `/sitemap.xml` and `/journal/rss.xml` itself, plus the `/contact` and `/commissions` redirects (which keep their query string), then static files, then Angular rendering. For each request:
+**Server (`src/server.ts`, `src/server/`).** `createStoreServer` builds the Express app. It serves `/healthz` (liveness), `/readyz` (readiness, `server/readiness.ts`), `/robots.txt`, `/sitemap.xml` and `/journal/rss.xml` itself, plus the `/contact` and `/commissions` redirects (which keep their query string), then static files, then Angular rendering. For each request:
 1. `TenantResolver` (`tenant-resolver.ts`) maps the host to a store. In `single` mode the store comes from the env key. In `hosted` mode (`STOREFRONT_MODE=hosted`) it is looked up through Loom21's internal endpoint with `LOOM21_HOST_SECRET` and cached for 5 minutes. With no store, the response is 503 in single mode or 404 in hosted mode.
 2. A `ServerRequestContext` (tenant, client IP, server secret) goes to `AngularNodeAppEngine.handle` as the request context.
 3. `withTenant` (`tenant-tag.ts`) injects the **public** tenant into every HTML page as `<script id="l21-tenant">`.

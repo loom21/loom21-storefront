@@ -28,6 +28,7 @@
 //   POST /__test/forget    forgets every checkout (their status is then 404, as after a long time)
 // loom21's internal host lookup for hosted mode (on the same port here; loom21 serves it on its internal port only):
 //   GET  /internal/storefront-hosts/{hostname}   needs Loom21-Host-Secret
+//   GET  /internal/ping                          204 with Loom21-Host-Secret, else 404 (the store's /readyz)
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 
@@ -690,6 +691,10 @@ const server = createServer(async (req, res) => {
   }
 
   let host;
+  if (req.method === 'GET' && path === '/internal/ping') {
+    if (req.headers['loom21-host-secret'] !== HOST_SECRET) return send(res, 404, {});
+    return send(res, 204);
+  }
   if (req.method === 'GET' && (host = path.match(/^\/internal\/storefront-hosts\/([^/]+)$/))) {
     state.log.push({ method: 'GET', path, key: null, secret: req.headers['loom21-host-secret'] ?? null, clientIp: null, origin: null });
     if (req.headers['loom21-host-secret'] !== HOST_SECRET) return send(res, 404, {});

@@ -1,6 +1,6 @@
 # Hosted mode: loom21's own deployment
 
-One storefront deployment serves every merchant's store: on `{label}.loom21.shop`, made for each storefront, and on custom domains the merchant verifies (Settings → Storefronts → Domains). The store is chosen by the request's host.
+One storefront deployment serves every merchant's store: on `{label}.loom21.shop`, made for each storefront, and on custom domains the merchant verifies (Online store → the storefront → Domains). The store is chosen by the request's host.
 
 ```
 shopper ──HTTPS──▶ Cloudflare (for SaaS) ──▶ storefront Container App (STOREFRONT_MODE=hosted)
@@ -37,6 +37,7 @@ Settings (Container App environment variables; the two secrets as Container Apps
 | `StorefrontHosting__CnameTarget` | `stores.loom21.shop` |
 | `StorefrontHosting__InternalPort` | `8081` |
 | `StorefrontHosting__HostSecret` | a long random string (secret), the same as the storefront's `LOOM21_HOST_SECRET` |
+| `StorefrontHosting__PreviousHostSecret` | empty; the old secret only while changing it (below) |
 | `StorefrontHosting__Cloudflare__ZoneId` | the zone's id |
 | `StorefrontHosting__Cloudflare__ApiToken` | the token from step 1.4 (secret) |
 
@@ -72,7 +73,12 @@ A second Container App in the **same environment**, from the image `ghcr.io/<own
 | `HTML_CACHE_SECONDS` | `30` |
 | `PORT` | `4000` (the ingress's target port) |
 
-External ingress on port 4000; health probe `GET /healthz`. The storefront keeps no state of its own (only short caches), so it can run more than one replica.
+External ingress on port 4000. Probes: liveness `GET /healthz` (never calls loom21, so an API outage doesn't restart it), readiness `GET /readyz` (503 until the host secret reaches loom21's internal port and the API answers; the body names the failed check). The storefront keeps no state of its own (only short caches), so it can run more than one replica.
+
+**Changing the host secret** without taking the stores down:
+1. On the API, set `StorefrontHosting__PreviousHostSecret` to the current secret and `StorefrontHosting__HostSecret` to the new one, and let the revision start. The API now accepts both.
+2. Set this app's `LOOM21_HOST_SECRET` to the new one, and let its revision start (`GET /readyz` answers 200 when it works).
+3. Empty `StorefrontHosting__PreviousHostSecret`. A previous secret alone, with no current one, opens nothing.
 
 ## What a merchant does
 

@@ -252,6 +252,8 @@ visible only on that page view. e2e: a store with each setting changed; preview 
 an expired token shows the saved look plus the notice.
 ```
 
+**T4 done (2026-12-05, storefront repository `cdd235c`).** The store applies `themeSettings` and passes `?preview=` on to `GET /store`; a preview page is never cached, is noindex and shows the Preview label, and an expired token shows the saved look with a notice.
+
 Order: T1 → T2 → T3 and T4 (either order). T1 is safe before Nadya's launch (no visual change).
 
 ## 8. Pricing (gating decided and built 2026-12-05 via T2b/T3b; euro prices are launch prices to test)
@@ -287,6 +289,8 @@ falls back to its parent below Starter. The storefront must need no change: in t
 id in "theme" (the stored theme stays unchanged in the database).
 ```
 
+**T2b done (2026-12-04).** The 422 carries `problems: { "<field>": { code: "plan_required" | "invalid", plan } }`. On a save, a setting above the plan may be sent with its stored value or left out, and it stays stored; only a new value is refused, and null clears it. So the current app keeps saving after a downgrade, and T3b can drop the locked settings that changed without losing the stored ones. The plan comes from `GetEntitlementsAsync(...).PlanType`.
+
 **Prompt T3b (loom21 ClientApp), after T2b** (T3 and T4 already ran without plan locks):
 
 ```
@@ -298,6 +302,8 @@ plan show the badge on the card and can be previewed but not saved. When a store
 below its plan, or settings ignored after a downgrade), show a one-line hint at the top of the Theme section explaining it and
 that upgrading restores the saved look. EN and BG texts. Tests for the badges, the partial save and the fallback hint.
 ```
+
+**T3b done (2026-12-04).** The plan is `planType` from `GET api/subscriptions/usage-summary` (unreadable = nothing badged or held back; the server still checks). `themeSaveForPlan` (`helpers/storefront-themes.ts`) builds the theme part of Save: a changed setting above the plan is sent with its stored value (or left out when it had none), a locked setting taken back to its default is sent as `null` (any plan may clear), and a locked theme other than the saved one sends the saved theme with its stored settings. What was held back stays in the form, so Preview keeps showing it, and the Theme section shows "Saved, except what needs the Starter plan: …" with Upgrade. `liveFallback` mirrors `StorefrontThemes.Rendered`/`Merged` for the one-line hint at the top of the section.
 
 Check after T2b + T3b: on Free, change the font pairing → Preview shows it, Save keeps the rest with the upgrade notice, live store unchanged; on Starter it saves and shows; downgrade Nadya's dev account to Free → her store shows gallery with her accent and the admin shows the fallback hint; back on Starter, rosha returns exactly.
 

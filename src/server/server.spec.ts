@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EnvError, readEnv } from './env';
 import { HtmlCache, isCacheable, isPreview } from './html-cache';
+import { createReadiness } from './readiness';
 import { RssBuilder, rssXml } from './rss';
 import { SitemapBuilder, robotsTxt, sitemapXml } from './sitemap';
 import { withTenant } from './tenant-tag';
@@ -376,5 +377,64 @@ describe('the theme stylesheets', () => {
     expect(html).toContain(
       '<script id="l21-themes" type="application/json">{"theme-gallery":"/theme-gallery.css?v=1a2b3c4d"}</script></head>',
     );
+  });
+});
+
+describe('readiness (/readyz)', () => {
+  const store = (resolved: boolean) => ({
+    resolve: async () => (resolved ? { tenant: {} as Tenant, serverSecret: null } : null),
+  });
+
+  it('single mode: ready when the store resolves, not when the key or the storefront fails', async () => {
+    const env = readEnv(single);
+    expect(await createReadiness(env, store(true))()).toEqual({ ready: true, checks: { store: 'ok' } });
+    expect(await createReadiness(env, store(false))()).toEqual({ ready: false, checks: { store: 'failed' } });
+  });
+
+  it('hosted mode: pings the internal port with the host secret and checks that the API answers', async () => {
+    const env = readEnv({
+      STOREFRONT_MODE: 'hosted',
+      LOOM21_HOST_SECRET: 'host-secret',
+      LOOM21_INTERNAL_API_BASE: 'http://loom21-api:8081',
+      LOOM21_API_BASE: 'https://app.loom21.com/storefront/v1',
+    });
+    const calls: { url: string; secret: string | undefined }[] = [];
+    const fetchWith = (ping: number, api: number | 'down') =>
+      (async (url: string, init: RequestInit) => {
+        calls.push({ url, secret: (init.headers as Record<string, string>)['Loom21-Host-Secret'] });
+        if (url.endsWith('/internal/ping')) return new Response(null, { status: ping });
+        if (api === 'down') throw new TypeError('fetch failed');
+        return new Response('{}', { status: api });
+      }) as unknown as typeof fetch;
+
+    expect(await createReadiness(env, store(false), fetchWith(204, 401))()).toEqual({
+      ready: true,
+      checks: { hostLookup: 'ok', api: 'ok' },
+    });
+    expect(calls[0]).toEqual({ url: 'http://loom21-api:8081/internal/ping', secret: 'host-secret' });
+    // The host secret never goes to the public API in this check.
+    expect(calls[1]).toEqual({ url: 'https://app.loom21.com/storefront/v1/store', secret: undefined });
+    expect((await createReadiness(env, store(false), fetchWith(404, 401))()).checks).toEqual({ hostLookup: 'failed', api: 'ok' });
+    expect((await createReadiness(env, store(false), fetchWith(204, 'down'))()).checks).toEqual({ hostLookup: 'ok', api: 'failed' });
+    expect((await createReadiness(env, store(false), fetchWith(204, 502))()).ready).toBe(false);
+  });
+
+  it('keeps an answer for 15 seconds', async () => {
+    let t = 0;
+    let resolves = 0;
+    const counting = {
+      resolve: async () => {
+        resolves++;
+        return null;
+      },
+    };
+    const ready = createReadiness(readEnv(single), counting, fetch, () => t);
+    await ready();
+    t = 14_000;
+    await ready();
+    expect(resolves).toBe(1);
+    t = 16_000;
+    await ready();
+    expect(resolves).toBe(2);
   });
 });

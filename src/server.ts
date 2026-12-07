@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { ServerRequestContext, ThemeStyles } from './app/core/tenant/tenant';
 import { EnvError, StorefrontEnv, readEnv } from './server/env';
 import { HtmlCache, isCacheable, isPreview } from './server/html-cache';
+import { createReadiness } from './server/readiness';
 import { RssBuilder } from './server/rss';
 import { SitemapBuilder, robotsTxt, storeUnavailableHtml } from './server/sitemap';
 import { withTenant } from './server/tenant-tag';
@@ -33,7 +34,7 @@ function allowedHosts(env: StorefrontEnv): string[] {
 }
 
 /**
- * The store's Express app: /healthz, /robots.txt, /sitemap.xml and /journal/rss.xml per store, the built browser files, then every
+ * The store's Express app: /healthz, /readyz, /robots.txt, /sitemap.xml and /journal/rss.xml per store, the built browser files, then every
  * other request rendered by Angular for its store, with the 30-second page cache for catalog pages.
  */
 export function createStoreServer({
@@ -51,6 +52,7 @@ export function createStoreServer({
   const htmlCache = new HtmlCache(env.htmlCacheSeconds);
   const sitemaps = new SitemapBuilder(fetchFn);
   const feeds = new RssBuilder(fetchFn);
+  const readiness = createReadiness(env, resolver, fetchFn);
 
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -60,8 +62,22 @@ export function createStoreServer({
     next();
   });
 
+  // Liveness: the process answers. Never calls loom21, so an API outage doesn't get the server restarted.
   app.get('/healthz', (_req, res) => {
     res.type('text/plain').setHeader('Cache-Control', 'no-store').send('ok');
+  });
+
+  // Readiness: the store's key, or in hosted mode the host secret and loom21's internal port, work (server/readiness.ts).
+  app.get('/readyz', async (_req, res, next) => {
+    try {
+      const result = await readiness();
+      res
+        .status(result.ready ? 200 : 503)
+        .setHeader('Cache-Control', 'no-store')
+        .json(result);
+    } catch (e) {
+      next(e);
+    }
   });
 
   const tenantFor = async (req: express.Request, res: express.Response): Promise<ResolvedTenant | null> => {
