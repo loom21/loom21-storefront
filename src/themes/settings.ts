@@ -1,7 +1,7 @@
 import type { SettingDef } from './types';
 
 /**
- * The first set of theme settings (docs/THEMES_PLAN.md, 2.5), as the backend's registry defines them. Each manifest
+ * The first set of theme settings (loom21 docs/THEMES_PLAN.md, 2.5), as the backend's registry defines them. Each manifest
  * lists the ones its theme offers; resolveTheme applies the store's (themeAttributes and StoreConfig turn them into
  * <html> attributes and CSS variables).
  */

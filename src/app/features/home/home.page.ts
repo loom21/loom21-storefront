@@ -46,12 +46,12 @@ const AVAILABLE_NOW = 5;
 
 /**
  * The store's front page: its name and description, its categories and the 12 newest products. Gallery theme
- * (docs/DESIGN_PASS_PLAN.md, D3; docs/SIGNATURE_PLAN.md, G3-G7): the hero photo, the tagline as the intro under a
+ * (loom21 docs/DESIGN_PASS_PLAN.md, D3; loom21 docs/SIGNATURE_PLAN.md, G3-G7): the hero photo, the tagline as the intro under a
  * sprig, the collections bar, five works available now as a wall (the first large, with its size), the About block
  * (the About page's first paragraph and image in a mat, the logo as a signature) and the promise band.
- * Both themes (docs/SPOTLIGHT_PLAN.md): the merchant's hero link as a caption, and up to 3 spotlight tiles after the
+ * Both themes (loom21 docs/SPOTLIGHT_PLAN.md): the merchant's hero link as a caption, and up to 3 spotlight tiles after the
  * collections. Both come with GET /store, so they cost no request; the spotlight photos load lazily.
- * The theme decides (docs/THEMES_PLAN.md, 2.2): the hero switch, the sections and their order (layout.home), and the
+ * The theme decides (loom21 docs/THEMES_PLAN.md, 2.2): the hero switch, the sections and their order (layout.home), and the
  * spotlights' card (mat or plain). The data follows the theme's family: a gallery store's home, or the default one.
  */
 @Component({

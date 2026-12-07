@@ -32,7 +32,7 @@ const STYLESHEET_WAIT_MS = 3000;
 
 /**
  * The store (GET /store) and its published pages (GET /pages), loaded once before the first render
- * (app.config.ts). Resolves the store's theme with its settings (docs/THEMES_PLAN.md: src/themes/registry.ts) and loads
+ * (app.config.ts). Resolves the store's theme with its settings (loom21 docs/THEMES_PLAN.md: src/themes/registry.ts) and loads
  * its slot components, sets the accent colour as the --accent CSS variable, the theme as data-theme and its settings as
  * data-* attributes on <html> (themeAttributes), and links the theme's stylesheet: on the server too, so the first
  * paint is right. A gallery store also loads its categories here, for its header and footer.

@@ -1,7 +1,7 @@
 import type { Type } from '@angular/core';
 
 /**
- * The theme contract (docs/THEMES_PLAN.md, section 2). A theme is a folder under src/themes: manifest.ts (this file's
+ * The theme contract (loom21 docs/THEMES_PLAN.md, section 2). A theme is a folder under src/themes: manifest.ts (this file's
  * ThemeManifest), theme.scss (its tokens and rules under :root[data-theme='<id>'], built as the theme-<id> stylesheet)
  * and optional slot components. Values marked "later" are typed now; resolveTheme renders the nearest built one.
  */
@@ -53,7 +53,7 @@ export interface LayoutSwitches {
 export type SlotName = 'section-divider' | 'footer-art' | 'home-after-hero' | 'product-after-actions';
 export const SLOT_NAMES: readonly SlotName[] = ['section-divider', 'footer-art', 'home-after-hero', 'product-after-actions'];
 
-/** A setting the merchant can change (docs/THEMES_PLAN.md, 2.5); mirrors the backend's schema. */
+/** A setting the merchant can change (loom21 docs/THEMES_PLAN.md, 2.5); mirrors the backend's schema. */
 export interface SettingDef {
   key: string;
   type: 'color' | 'enum' | 'boolean';

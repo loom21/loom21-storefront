@@ -341,7 +341,7 @@ describe('HostedTenantResolver', () => {
   });
 });
 
-describe('themes from the API (docs/THEMES_PLAN.md, T4)', () => {
+describe('themes from the API (loom21 docs/THEMES_PLAN.md, T4)', () => {
   it('has no THEME_OVERRIDE any more: the env ignores it and the tenant has no theme', async () => {
     const env = readEnv({ ...single, THEME_OVERRIDE: '8:rosha' });
     expect(env).not.toHaveProperty('themeOverrides');

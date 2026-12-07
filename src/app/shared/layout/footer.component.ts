@@ -7,7 +7,7 @@ import { SlotOutletComponent } from '../slot-outlet.component';
 
 /**
  * The store's pages, contact, social links, footer text and, when the plan shows it, "Powered by Loom21". Gallery theme
- * (docs/DESIGN_PASS_PLAN.md, decision 13): an accent band with four columns (the logo or name and the tagline; Shop =
+ * (loom21 docs/DESIGN_PASS_PLAN.md, decision 13): an accent band with four columns (the logo or name and the tagline; Shop =
  * the collections; Studio = the content pages and the journal; Contact and Information = the legal pages), then a base
  * line with the copyright. The theme's footer switch: band (this) or plain; the band holds the footer-art slot.
  */

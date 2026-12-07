@@ -1,6 +1,6 @@
 import { APIRequestContext, Page, expect, test } from '@playwright/test';
 
-// Theme settings and previews (docs/THEMES_PLAN.md, T4). GET /store's themeSettings come from the mock's
+// Theme settings and previews (loom21 docs/THEMES_PLAN.md, T4). GET /store's themeSettings come from the mock's
 // __test/config { themeSettings }, and a preview token from { previews: { [token]: { theme, themeSettings } } }; any other
 // token is expired (the saved look, preview: false), as in the real API.
 const MOCK = 'http://localhost:5179';

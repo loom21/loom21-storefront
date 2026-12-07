@@ -2,7 +2,7 @@
  * The store's look: system fonts, light and dark, and the merchant's accent colour as --accent (set by StoreConfig from
  * GET /store). To theme a fork, change the tokens below. These are the base every theme builds on. StoreConfig sets the
  * store's theme as data-theme on <html>, and the store server links that theme's own stylesheet (src/themes/<id>/
- * theme.scss, built as theme-<id>.css), whose rules apply only under :root[data-theme='<id>'] (docs/THEMES_PLAN.md).
+ * theme.scss, built as theme-<id>.css), whose rules apply only under :root[data-theme='<id>'] (loom21 docs/THEMES_PLAN.md).
  */
 :root {
   color-scheme: light dark;
@@ -281,7 +281,7 @@ textarea {
 .card:hover .card__name {
   text-decoration: underline;
 }
-/* Home: the merchant's spotlights, as cards with a 4:3 photo (docs/SPOTLIGHT_PLAN.md) */
+/* Home: the merchant's spotlights, as cards with a 4:3 photo (loom21 docs/SPOTLIGHT_PLAN.md) */
 .spotlights {
   list-style: none;
   margin: 0;

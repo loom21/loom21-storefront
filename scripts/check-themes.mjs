@@ -1,4 +1,4 @@
-// The theme contract (docs/THEMES_PLAN.md, section 2), checked before the unit tests (npm test). For every theme folder
+// The theme contract (loom21 docs/THEMES_PLAN.md, section 2), checked before the unit tests (npm test). For every theme folder
 // under src/themes: its manifest's id is the folder's name, a theme id the API knows (the OpenAPI enum of Store.theme,
 // npm run api:fetch; and every id there has a folder) and its stylesheet bundle is built by angular.json without being
 // injected; its

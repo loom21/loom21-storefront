@@ -10,7 +10,7 @@ export function taglineLines(tagline: string | null | undefined): string[] {
 }
 
 /**
- * The custom fields an artwork uses (docs/artist-website-plan.md 2.3), by name. The API returns only the public ones, so
+ * The custom fields an artwork uses (loom21 docs/artist-website-plan.md 2.3), by name. The API returns only the public ones, so
  * a field the merchant keeps private (the series, by default) is simply missing.
  */
 export const ARTWORK_FIELDS = {

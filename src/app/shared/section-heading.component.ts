@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 import { SlotOutletComponent } from './slot-outlet.component';
 
 /**
- * Gallery theme (docs/SIGNATURE_PLAN.md, G3): a section's title, centred under the theme's section-divider slot (a thin
+ * Gallery theme (loom21 docs/SIGNATURE_PLAN.md, G3): a section's title, centred under the theme's section-divider slot (a thin
  * rule; rosha's sprig), with an optional eyebrow above it, anything projected under it (the home intro's paragraph) and
  * an optional link under that.
  */

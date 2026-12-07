@@ -9,7 +9,7 @@ import { StoreConfig } from '../../core/store/store-config';
 
 /**
  * The store's name or logo, a search box (a plain GET form, works without JavaScript), the journal when it has posts,
- * and the cart (the theme's header switch: split). centered (the gallery theme, docs/DESIGN_PASS_PLAN.md, decisions 1-3): on paper, the logo left, one nav row centred
+ * and the cart (the theme's header switch: split). centered (the gallery theme, loom21 docs/DESIGN_PASS_PLAN.md, decisions 1-3): on paper, the logo left, one nav row centred
  * (Shop, Journal, the content pages), search and cart right. The collections are not in it (the pages show them), except
  * in the phone menu: a <details> disclosure, so it opens without JavaScript.
  */

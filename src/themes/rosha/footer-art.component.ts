@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 
 /**
- * rosha's footer-art slot (docs/SIGNATURE_PLAN.md, G8): white botanicals along the bottom of the footer band, like a sun
+ * rosha's footer-art slot (loom21 docs/SIGNATURE_PLAN.md, G8): white botanicals along the bottom of the footer band, like a sun
  * print; decoration only. Positioned by theme.scss (.gfooter__print) against the band.
  */
 @Component({

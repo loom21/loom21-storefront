@@ -807,7 +807,7 @@ test.describe('gallery theme: title blocks, empty states and forms (design pass 
   });
 });
 
-test.describe('hero link and spotlights (docs/SPOTLIGHT_PLAN.md)', () => {
+test.describe('hero link and spotlights (loom21 docs/SPOTLIGHT_PLAN.md)', () => {
   const box = async (page: Page, testId: string) => (await page.getByTestId(testId).first().boundingBox())!;
   const spotImage = {
     thumb: `${MOCK}/img/spot/160/120.svg`,
@@ -1017,7 +1017,7 @@ test.describe('hero link and spotlights (docs/SPOTLIGHT_PLAN.md)', () => {
   });
 });
 
-test.describe('product page: fold-outs, phone buy bar, paying with Bitcoin (docs/SIGNATURE_PLAN.md G12-G14)', () => {
+test.describe('product page: fold-outs, phone buy bar, paying with Bitcoin (loom21 docs/SIGNATURE_PLAN.md G12-G14)', () => {
   const afterSign = (details: Locator) => details.locator('summary').evaluate(s => getComputedStyle(s, '::after').content);
 
   test('Delivery is open with the shipping page’s first paragraph; Frame and size and Care open on a click', async ({ page, request }) => {
@@ -1230,7 +1230,7 @@ test.describe('default theme', () => {
   });
 });
 
-test.describe('themes (docs/THEMES_PLAN.md)', () => {
+test.describe('themes (loom21 docs/THEMES_PLAN.md)', () => {
   const PLAIN = 'http://localhost:4104';
   const themeFiles = (urls: string[]) => urls.filter(u => /\/theme-[a-z-]+\.css/.test(u)).map(u => new URL(u).pathname);
 

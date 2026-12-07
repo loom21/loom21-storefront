@@ -4,7 +4,7 @@ import type { SlotName } from '../../themes/types';
 import { StoreConfig } from '../core/store/store-config';
 
 /**
- * A named place a theme can fill (docs/THEMES_PLAN.md, 2.3): the theme's component when it has one, otherwise what is
+ * A named place a theme can fill (loom21 docs/THEMES_PLAN.md, 2.3): the theme's component when it has one, otherwise what is
  * put inside (the fallback, often nothing). StoreConfig loads the theme's slot components before the first render, so
  * the server and the browser render the same thing. display: contents, so it adds no box to the layout.
  */

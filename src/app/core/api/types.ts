@@ -51,7 +51,7 @@ export interface Store {
   /** A theme id (src/themes/registry.ts: default, gallery, rosha); anything else, or null, is the default theme. */
   theme: string | null;
   /**
-   * The theme's settings, its defaults merged (docs/THEMES_PLAN.md 2.5: accent, fontPairing, tileRatio, cardStyle,
+   * The theme's settings, its defaults merged (loom21 docs/THEMES_PLAN.md 2.5: accent, fontPairing, tileRatio, cardStyle,
    * paperTexture, colorScheme; only the ones the theme offers). resolveTheme checks each value again.
    */
   themeSettings: Record<string, unknown> | null;

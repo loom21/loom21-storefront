@@ -43,7 +43,7 @@ const NO_RELATED: Related = { prints: [], original: null, more: [], shipping: nu
  * description, "Add to cart" or else "Ask about this piece" as the main action, and what the buyer can count on.
  * Three lists load after the product (still on the server): its prints (original_code), the original of a print
  * (code), and three more from its collection; with them the shipping page, whose first paragraph opens the Delivery
- * section. Signature styling (docs/SIGNATURE_PLAN.md): fold-out Delivery, Frame and size, and Care sections under the
+ * section. Signature styling (loom21 docs/SIGNATURE_PLAN.md): fold-out Delivery, Frame and size, and Care sections under the
  * actions (G12), a buy bar on phones once the main button has scrolled away (G13), and "How?" after the sats line,
  * which explains paying with Bitcoin (G14).
  */

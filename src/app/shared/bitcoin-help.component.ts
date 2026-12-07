@@ -5,7 +5,7 @@ import { StoreConfig } from '../core/store/store-config';
 let nextId = 0;
 
 /**
- * G14 (docs/SIGNATURE_PLAN.md): "How do I pay with Bitcoin?" as a link-styled button and a modal <dialog>: three steps,
+ * G14 (loom21 docs/SIGNATURE_PLAN.md): "How do I pay with Bitcoin?" as a link-styled button and a modal <dialog>: three steps,
  * why, and "No wallet? Pay by card." when the store takes cards. Nothing at all unless the store takes Lightning.
  * Esc, the close button, "Got it" and a click on the backdrop close it; focus goes back to the button.
  * Its host is an inline element, but a <dialog> closes an open <p> when the HTML is parsed: never put it inside a <p>.

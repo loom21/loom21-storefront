@@ -1,5 +1,5 @@
 /*
- * theme-default.css: the default theme (docs/THEMES_PLAN.md, section 3). Its base tokens (--bg, --fg, --muted, --surface,
+ * theme-default.css: the default theme (loom21 docs/THEMES_PLAN.md, section 3). Its base tokens (--bg, --fg, --muted, --surface,
  * --border, --accent, --accent-text, --radius, light and dark) are styles.scss's :root, which every store loads and every
  * theme builds on; here is the rest of the theme contract (section 2.1), with the values the default rules use today.
  * Most are references to the base tokens, so they follow it into dark mode on their own. No images.

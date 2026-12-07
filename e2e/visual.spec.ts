@@ -1,7 +1,7 @@
 import { Page, expect, test } from '@playwright/test';
 
 /**
- * Pixel checks of the themes (docs/THEMES_PLAN.md, T1: "the same pixels as today"): home, a collection, a product page,
+ * Pixel checks of the themes (loom21 docs/THEMES_PLAN.md, T1: "the same pixels as today"): home, a collection, a product page,
  * the footer and the empty cart (client-rendered), light and dark, for the default store (4100) and the artist's store
  * in the rosha theme (4103, Nadya's look), plus the plain gallery theme (4104).
  *

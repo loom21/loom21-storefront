@@ -1,5 +1,5 @@
 /*
- * The gallery theme (docs/THEMES_PLAN.md, section 3): for artists. A paper ground, no cards, borders or shadows, large
+ * The gallery theme (loom21 docs/THEMES_PLAN.md, section 3): for artists. A paper ground, no cards, borders or shadows, large
  * tiles (--tile-ratio) that never crop the work, a light display serif for names and statements, a plain sans for the
  * rest. Fonts are self-hosted in /fonts (latin and cyrillic, OFL: see the licence files there); only theme-gallery.css
  * and the themes extending it declare them, so default stores load no fonts at all.
@@ -146,14 +146,14 @@
     --photo-max-height: min(80vh, 900px);
     --font-display: #{meta.inspect(fonts.$serif)};
     --font-body: #{meta.inspect(fonts.$sans)};
-    /* Mounted prints (docs/SIGNATURE_PLAN.md, G4): the mat, its inner line round the photo, its shadow. */
+    /* Mounted prints (loom21 docs/SIGNATURE_PLAN.md, G4): the mat, its inner line round the photo, its shadow. */
     --card-bg: #fbfaf6;
     --card-line: rgba(34, 33, 31, 0.12);
     --card-shadow: 0 1px 2px rgba(34, 33, 31, 0.06), 0 18px 30px -22px rgba(34, 33, 31, 0.45);
     --card-shadow-hover: 0 1px 2px rgba(34, 33, 31, 0.06), 0 26px 40px -24px rgba(34, 33, 31, 0.55);
     --header-shadow: rgba(34, 33, 31, 0.35);
     /*
-   * The rest of the theme contract (docs/THEMES_PLAN.md, 2.1), with the values the rules below use today. Not every
+   * The rest of the theme contract (loom21 docs/THEMES_PLAN.md, 2.1), with the values the rules below use today. Not every
    * rule reads them yet; they adopt them as theme settings (T4) need them.
    */
     --radius-sm: 0;
@@ -677,7 +677,7 @@
       object-fit: cover;
     }
     /*
-   * The hero link (docs/SPOTLIGHT_PLAN.md): a paper caption on the photo's lower left; on a phone, and with no photo,
+   * The hero link (loom21 docs/SPOTLIGHT_PLAN.md): a paper caption on the photo's lower left; on a phone, and with no photo,
    * under it at full width. The photo stays the largest paint.
    */
     .ghero {
@@ -2118,7 +2118,7 @@
   }
 
   /*
- * Theme settings (docs/THEMES_PLAN.md 2.5), from StoreConfig's data-* attributes on <html>. Each block has the
+ * Theme settings (loom21 docs/THEMES_PLAN.md 2.5), from StoreConfig's data-* attributes on <html>. Each block has the
  * specificity of the rule it changes and comes after it. accent: --store-accent and its roles, set inline (StoreConfig).
  * paperTexture: data-paper, above. colorScheme: data-scheme="light" turns $dark off.
  */

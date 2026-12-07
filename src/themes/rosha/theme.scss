@@ -1,5 +1,5 @@
 /*
- * theme-rosha.css: Nadya Roshá's private theme (docs/THEMES_PLAN.md, section 3). It extends gallery: the gallery's fonts,
+ * theme-rosha.css: Nadya Roshá's private theme (loom21 docs/THEMES_PLAN.md, section 3). It extends gallery: the gallery's fonts,
  * tokens and rules compiled under rosha's root, then what is hers: the Bulgarian "locl" forms off in the display face,
  * the sprig over section titles (the section-divider slot) and the cyanotype print in the footer band (footer-art).
  */
@@ -38,7 +38,7 @@ $root: ":root:where([data-theme='rosha'])";
     opacity: 0.16;
     pointer-events: none;
     /*
-     * H1 (docs/SIGNATURE_PLAN.md, section 6): the print only at the two edges, clear behind the columns in the middle.
+     * H1 (loom21 docs/SIGNATURE_PLAN.md, section 6): the print only at the two edges, clear behind the columns in the middle.
      * On phones the 900px print is centred and much wider than the screen, so % of the print would leave nothing in view:
      * there the stops are measured from its centre in vw.
      */

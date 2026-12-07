@@ -2,7 +2,7 @@ import { SETTINGS } from '../settings';
 import type { ThemeManifest } from '../types';
 
 /**
- * Artists, makers, small studios (docs/DESIGN_PASS_PLAN.md, docs/SIGNATURE_PLAN.md): paper, a display serif, mounted
+ * Artists, makers, small studios (loom21 docs/DESIGN_PASS_PLAN.md, loom21 docs/SIGNATURE_PLAN.md): paper, a display serif, mounted
  * tiles that never crop the work, an accent band for a footer. No slot components: section titles sit under a thin rule.
  */
 export const GALLERY_THEME: ThemeManifest = {

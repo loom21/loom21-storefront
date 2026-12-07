@@ -28,7 +28,7 @@ export function lineageOf(id: string | null | undefined): ThemeManifest[] {
 const LATER_HOME: Partial<Record<HomeSection, HomeSection | null>> = { 'collections-grid': 'collections-bar', journal: null };
 
 /**
- * The switches as the templates render them (docs/THEMES_PLAN.md, 2.2): values typed for later themes become the
+ * The switches as the templates render them (loom21 docs/THEMES_PLAN.md, 2.2): values typed for later themes become the
  * nearest built one: compact-search → split, a split hero → full, collections-grid → collections-bar, the home journal
  * → nothing yet, quick-add → none, sidebar filters → chips. Every card style is built (the gallery family's tiles; the
  * default grid has one card look).

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 
 /**
- * rosha's section-divider slot (docs/SIGNATURE_PLAN.md, G3): a botanical sprig over a section's title. Inline, so it
+ * rosha's section-divider slot (loom21 docs/SIGNATURE_PLAN.md, G3): a botanical sprig over a section's title. Inline, so it
  * takes --accent-ink (currentColor) for any accent; decoration, hidden from readers. display: contents, so the sprig is
  * the heading's flex item as it always was.
  */

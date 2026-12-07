@@ -11,7 +11,7 @@ import { HeaderComponent } from './shared/layout/header.component';
 /**
  * The shell. Without a store (GET /store failed) there is no theme to know, so the two fallbacks use the neutral
  * .store-down block: "isn't taking orders" when the API refused the store, or "couldn't load" with a retry otherwise.
- * A theme preview (docs/THEMES_PLAN.md, T4) shows a small fixed "Preview" label on every page; an expired preview token
+ * A theme preview (loom21 docs/THEMES_PLAN.md, T4) shows a small fixed "Preview" label on every page; an expired preview token
  * shows the saved look with a notice, on the page it was opened with only.
  */
 @Component({
@@ -82,7 +82,7 @@ export class App {
   }
 
   /**
-   * Gallery theme (docs/SIGNATURE_PLAN.md, G10): photos fade in as they load. Only once the app runs in the browser, so
+   * Gallery theme (loom21 docs/SIGNATURE_PLAN.md, G10): photos fade in as they load. Only once the app runs in the browser, so
    * a page without JavaScript (or before it starts) shows every image as it is. The server's images that may already
    * be painting (loaded, or not lazy: the hero) are marked first, so none disappears; from then on each image is marked
    * when it loads or fails. The CSS only hides unmarked images under html.gfade and without prefers-reduced-motion.
