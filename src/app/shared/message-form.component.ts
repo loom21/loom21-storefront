@@ -1,22 +1,21 @@
 import { ChangeDetectionStrategy, Component, afterNextRender, computed, inject, input, output, signal } from '@angular/core';
-import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
+import {
+  AbstractControl,
+  FormBuilder,
+  FormControl,
+  FormGroup,
+  ReactiveFormsModule,
+  ValidationErrors,
+  ValidatorFn,
+  Validators,
+} from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ApiError } from '../core/api/api-error';
 import { StorefrontApi } from '../core/api/storefront-api';
-import type { Budget, CommissionSize, MessageType, Occasion } from '../core/api/types';
+import type { CommissionQuestion, MessageType } from '../core/api/types';
 import { I18n, TPipe, TextKey, TextParams } from '../core/i18n/i18n.service';
-import {
-  BUDGETS,
-  MessageField,
-  OCCASIONS,
-  SIZES,
-  buildMessage,
-  fieldErrors,
-  isValidDeadline,
-  maskDate,
-  parseDeadline,
-} from '../core/messages';
+import { MessageField, buildMessage, fieldErrors, isValidDeadline, maskDate, parseDeadline, parseNumber } from '../core/messages';
 import { StoreConfig } from '../core/store/store-config';
 
 /** The piece a message is about ("Ask about this piece", "Commission something similar"). */
@@ -39,6 +38,39 @@ const text =
     return null;
   };
 
+/** Empty, or at most max characters on one line (a text question). */
+const oneLine =
+  (max: number): ValidatorFn =>
+  control => {
+    const value = String(control.value ?? '');
+    if (/[\r\n]/.test(value.trim())) return { oneLine: true };
+    return value.trim().length > max ? { maxlength: { requiredLength: max } } : null;
+  };
+
+/** Empty, or a number (notNumber otherwise). */
+const numeric: ValidatorFn = control => {
+  const text = String(control.value ?? '').trim();
+  return !text || parseNumber(text) ? null : { notNumber: true };
+};
+
+/** The checks of a question's type; required when the merchant ticked it. */
+function validatorsFor(q: CommissionQuestion): ValidatorFn[] {
+  const own =
+    q.type === 'textarea'
+      ? [Validators.maxLength(2000)]
+      : q.type === 'number'
+        ? [numeric]
+        : q.type === 'date'
+          ? [deadline]
+          : q.type === 'select'
+            ? []
+            : [oneLine(200)];
+  return q.required ? [Validators.required, notBlank, ...own] : own;
+}
+
+/** Spaces only count as empty, as the API counts them. */
+const notBlank: ValidatorFn = control => (String(control.value ?? '').trim() ? null : { required: true });
+
 /** Empty, or dd.mm.yyyy (badDate otherwise) of today or later (pastDate). */
 const deadline: ValidatorFn = control => {
   const text = String(control.value ?? '').trim();
@@ -49,7 +81,8 @@ const deadline: ValidatorFn = control => {
 };
 
 /**
- * The contact form, or the commission form with its details (occasion, plants, size, budget, wanted by). Posts to
+ * The contact form, or the commission form with the merchant's questions (GET /store's forms.commissionQuestions:
+ * labels, help and options as written, in the store's language; each type its own input). Posts to
  * POST /messages from the browser with the publishable key, like checkout; nothing from anywhere else. A hidden
  * "website" field catches bots: the API answers it like any message and keeps nothing. Rendered on the server, the
  * Send button stays off until the page is live, so a form can't be submitted without JavaScript (it would put the
@@ -119,80 +152,98 @@ const deadline: ValidatorFn = control => {
             }
           </label>
 
-          @if (kind() === 'commission') {
-            <fieldset class="mform__details" data-testid="form-details">
+          @if (kind() === 'commission' && questions().length) {
+            <fieldset class="mform__details" data-testid="form-details" [formGroup]="answers">
               <legend>
-                {{ 'form.details' | t }} <span class="muted">({{ 'form.optional' | t }})</span>
+                {{ 'form.details' | t }}
+                @if (allOptional()) {
+                  <span class="muted">({{ 'form.optional' | t }})</span>
+                }
               </legend>
-              <label class="field">
-                <span>{{ 'form.occasion' | t }}</span>
-                <select formControlName="occasion" [attr.aria-invalid]="!!error('occasion')" data-testid="form-occasion">
-                  <option value="">{{ 'form.choose' | t }}</option>
-                  @for (code of occasions; track code) {
-                    <option [value]="code">{{ 'form.occasion.' + code | t }}</option>
-                  }
-                </select>
-                @if (error('occasion'); as e) {
-                  <small class="field__error">{{ e }}</small>
-                }
-              </label>
-              <label class="field">
-                <span>{{ 'form.plants' | t }}</span>
-                <input
-                  type="text"
-                  formControlName="plants"
-                  maxlength="200"
-                  [attr.placeholder]="'form.plantsHint' | t"
-                  [attr.aria-invalid]="!!error('plants')"
-                  data-testid="form-plants"
-                />
-                @if (error('plants'); as e) {
-                  <small class="field__error">{{ e }}</small>
-                }
-              </label>
-              <div class="row">
-                <label class="field">
-                  <span>{{ 'form.size' | t }}</span>
-                  <select formControlName="size" [attr.aria-invalid]="!!error('size')" data-testid="form-size">
-                    <option value="">{{ 'form.choose' | t }}</option>
-                    @for (code of sizes; track code) {
-                      <option [value]="code">{{ 'form.size.' + code | t }}</option>
+              @for (q of questions(); track q.key) {
+                @let id = 'mq-' + q.key;
+                @let err = answerError(q);
+                <label class="field" [attr.data-type]="q.type">
+                  <span>{{ q.label }}{{ q.required ? ' *' : '' }}</span>
+                  @switch (q.type) {
+                    @case ('textarea') {
+                      <textarea
+                        [id]="id"
+                        [formControlName]="q.key"
+                        rows="4"
+                        maxlength="2000"
+                        [required]="q.required"
+                        [attr.aria-invalid]="!!err"
+                        [attr.aria-describedby]="describedBy(q, err)"
+                        [attr.data-testid]="'form-q-' + q.key"
+                      ></textarea>
                     }
-                  </select>
-                  @if (error('size'); as e) {
-                    <small class="field__error">{{ e }}</small>
+                    @case ('select') {
+                      <select
+                        [id]="id"
+                        [formControlName]="q.key"
+                        [required]="q.required"
+                        [attr.aria-invalid]="!!err"
+                        [attr.aria-describedby]="describedBy(q, err)"
+                        [attr.data-testid]="'form-q-' + q.key"
+                      >
+                        <option value="">{{ 'form.choose' | t }}</option>
+                        @for (option of q.options ?? []; track option) {
+                          <option [value]="option">{{ option }}</option>
+                        }
+                      </select>
+                    }
+                    @case ('date') {
+                      <input
+                        [id]="id"
+                        type="text"
+                        inputmode="numeric"
+                        autocomplete="off"
+                        maxlength="10"
+                        [formControlName]="q.key"
+                        [placeholder]="'form.datePlaceholder' | t"
+                        (input)="maskDateInput(q.key, $event)"
+                        [required]="q.required"
+                        [attr.aria-invalid]="!!err"
+                        [attr.aria-describedby]="describedBy(q, err)"
+                        [attr.data-testid]="'form-q-' + q.key"
+                      />
+                    }
+                    @case ('number') {
+                      <input
+                        [id]="id"
+                        type="text"
+                        inputmode="decimal"
+                        autocomplete="off"
+                        maxlength="20"
+                        [formControlName]="q.key"
+                        [required]="q.required"
+                        [attr.aria-invalid]="!!err"
+                        [attr.aria-describedby]="describedBy(q, err)"
+                        [attr.data-testid]="'form-q-' + q.key"
+                      />
+                    }
+                    @default {
+                      <input
+                        [id]="id"
+                        type="text"
+                        maxlength="200"
+                        [formControlName]="q.key"
+                        [required]="q.required"
+                        [attr.aria-invalid]="!!err"
+                        [attr.aria-describedby]="describedBy(q, err)"
+                        [attr.data-testid]="'form-q-' + q.key"
+                      />
+                    }
+                  }
+                  @if (q.help) {
+                    <small class="field__help" [id]="id + '-help'">{{ q.help }}</small>
+                  }
+                  @if (err) {
+                    <small class="field__error" [id]="id + '-error'">{{ err }}</small>
                   }
                 </label>
-                <label class="field">
-                  <span>{{ 'form.budget' | t }}</span>
-                  <select formControlName="budget" [attr.aria-invalid]="!!error('budget')" data-testid="form-budget">
-                    <option value="">{{ 'form.choose' | t }}</option>
-                    @for (code of budgets; track code) {
-                      <option [value]="code">{{ 'form.budget.' + code | t }}</option>
-                    }
-                  </select>
-                  @if (error('budget'); as e) {
-                    <small class="field__error">{{ e }}</small>
-                  }
-                </label>
-              </div>
-              <label class="field">
-                <span>{{ 'form.deadline' | t }}</span>
-                <input
-                  type="text"
-                  inputmode="numeric"
-                  autocomplete="off"
-                  maxlength="10"
-                  formControlName="deadline"
-                  [placeholder]="'form.datePlaceholder' | t"
-                  (input)="maskDeadline($event)"
-                  [attr.aria-invalid]="!!error('deadline')"
-                  data-testid="form-deadline"
-                />
-                @if (error('deadline'); as e) {
-                  <small class="field__error">{{ e }}</small>
-                }
-              </label>
+              }
             </fieldset>
           }
 
@@ -269,9 +320,10 @@ export class MessageFormComponent {
   /** The shopper took the piece off the message (the page drops ?product=). */
   readonly removeProduct = output<void>();
 
-  readonly occasions = OCCASIONS;
-  readonly sizes = SIZES;
-  readonly budgets = BUDGETS;
+  /** What the commission form asks besides the name, email and message (GET /store's forms), in order. */
+  readonly questions = computed<CommissionQuestion[]>(() => this.config.store()?.forms?.commissionQuestions ?? []);
+  /** "(optional)" after the section's title only when no question is required. */
+  readonly allOptional = computed(() => this.questions().every(q => !q.required));
 
   readonly storeName = computed(() => this.config.store()?.name ?? '');
   readonly supportEmail = computed(() => this.config.store()?.supportEmail ?? null);
@@ -282,50 +334,69 @@ export class MessageFormComponent {
   readonly ready = signal(false);
   private readonly submitted = signal(false);
   /** Fields the API's 422 named. */
-  private readonly serverErrors = signal<MessageField[]>([]);
+  private readonly serverErrors = signal<string[]>([]);
 
   readonly form = inject(FormBuilder).nonNullable.group({
     name: ['', text(1, 100)],
     email: ['', [Validators.required, Validators.email, Validators.maxLength(254)]],
     message: ['', text(10, 4000)],
-    occasion: ['' as Occasion | ''],
-    plants: ['', Validators.maxLength(200)],
-    size: ['' as CommissionSize | ''],
-    budget: ['' as Budget | ''],
-    deadline: ['', deadline],
     website: [''],
     consent: [false, Validators.requiredTrue],
   });
 
+  /** One control per question, by its key, with the checks of its type (the API checks them again). */
+  readonly answers = new FormGroup<Record<string, FormControl<string>>>({});
+
   constructor() {
+    for (const q of this.questions())
+      this.answers.addControl(q.key, new FormControl('', { nonNullable: true, validators: validatorsFor(q) }));
     afterNextRender(() => this.ready.set(true));
+  }
+
+  /** The help line and the error, for the field's aria-describedby; null when it has neither. */
+  describedBy(q: CommissionQuestion, error: string | null): string | null {
+    const ids = [q.help ? `mq-${q.key}-help` : null, error ? `mq-${q.key}-error` : null].filter(Boolean);
+    return ids.length ? ids.join(' ') : null;
+  }
+
+  /** The text under a question, once it was left or the form was sent; null when it's fine. */
+  answerError(q: CommissionQuestion): string | null {
+    const control = this.answers.controls[q.key];
+    if (!control) return null;
+    if (control.invalid && (control.touched || this.submitted())) return this.describeErrors(control.errors ?? {});
+    return this.serverErrors().includes(`details.${q.key}`) ? this.i18n.t('form.invalid') : null;
+  }
+
+  private describeErrors(e: ValidationErrors): string {
+    const say = (key: TextKey, params?: TextParams) => this.i18n.t(key, params);
+    if (e['required']) return say('form.required');
+    if (e['email']) return say('form.invalidEmail');
+    if (e['minlength']) return say('form.tooShort', { n: e['minlength'].requiredLength });
+    if (e['maxlength']) return say('form.tooLong', { n: e['maxlength'].requiredLength });
+    if (e['badDate']) return say('form.badDate');
+    if (e['pastDate']) return say('form.pastDate');
+    if (e['notNumber']) return say('form.notNumber');
+    if (e['oneLine']) return say('form.oneLine');
+    return say('form.invalid');
   }
 
   /** The text under a field, once it was left or the form was sent; null when it's fine. */
   error(name: MessageField): string | null {
     const control = this.form.controls[name];
     if (control.invalid && (control.touched || this.submitted())) {
-      const e = control.errors ?? {};
-      const say = (key: TextKey, params?: TextParams) => this.i18n.t(key, params);
-      if (name === 'consent') return say('form.consentRequired');
-      if (e['required']) return say('form.required');
-      if (e['email']) return say('form.invalidEmail');
-      if (e['minlength']) return say('form.tooShort', { n: e['minlength'].requiredLength });
-      if (e['maxlength']) return say('form.tooLong', { n: e['maxlength'].requiredLength });
-      if (e['badDate']) return say('form.badDate');
-      if (e['pastDate']) return say('form.pastDate');
-      return say('form.invalid');
+      if (name === 'consent') return this.i18n.t('form.consentRequired');
+      return this.describeErrors(control.errors ?? {});
     }
     if (this.serverErrors().includes(name)) return this.i18n.t(name === 'email' ? 'form.invalidEmail' : 'form.invalid');
     return null;
   }
 
-  /** The date field's dots as the shopper types (not while deleting, so a dot can be taken back). */
-  maskDeadline(event: Event): void {
+  /** A date field's dots as the shopper types (not while deleting, so a dot can be taken back). */
+  maskDateInput(key: string, event: Event): void {
     if (!(event as InputEvent).inputType?.startsWith('insert')) return;
     const input = event.target as HTMLInputElement;
     const masked = maskDate(input.value);
-    if (masked !== input.value) this.form.controls.deadline.setValue(masked);
+    if (masked !== input.value) this.answers.controls[key]?.setValue(masked);
   }
 
   async submit(): Promise<void> {
@@ -333,11 +404,20 @@ export class MessageFormComponent {
     this.submitted.set(true);
     this.serverErrors.set([]);
     this.form.markAllAsTouched();
-    if (this.form.invalid) {
+    const commission = this.kind() === 'commission';
+    if (commission) this.answers.markAllAsTouched();
+    if (this.form.invalid || (commission && this.answers.invalid)) {
       this.state.set({ kind: 'error', text: this.i18n.t('error.validation_failed') });
       return;
     }
-    const body = buildMessage(this.kind(), this.form.getRawValue(), this.product()?.id ?? null, this.i18n.language);
+    const body = buildMessage(
+      this.kind(),
+      this.form.getRawValue(),
+      this.product()?.id ?? null,
+      this.i18n.language,
+      this.questions(),
+      this.answers.getRawValue(),
+    );
     this.state.set({ kind: 'sending' });
     try {
       await firstValueFrom(this.api.sendMessage(body));

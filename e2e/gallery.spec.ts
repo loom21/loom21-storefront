@@ -788,7 +788,7 @@ test.describe('gallery theme: title blocks, empty states and forms (design pass 
     expect(consent?.width).toBe(20);
     expect(consent?.height).toBe(20);
     // Text, not a date input: Chrome shows a date input in its own UI language's format, whatever the page's lang.
-    const date = page.getByTestId('form-deadline');
+    const date = page.getByTestId('form-q-deadline');
     await expect(date).toHaveAttribute('type', 'text');
     await expect(date).toHaveAttribute('inputmode', 'numeric');
     await expect(date).toHaveAttribute('placeholder', 'dd.mm.yyyy');

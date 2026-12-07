@@ -666,6 +666,14 @@ export interface components {
       receiptUrl?: string | null;
       hostedPaymentUrl?: string | null;
     };
+    CommissionQuestionResponse: {
+      key?: string | null;
+      label?: string | null;
+      type?: string | null;
+      required?: boolean;
+      help?: string | null;
+      options?: string[] | null;
+    };
     CustomFieldResponse: {
       name?: string | null;
       label?: string | null;
@@ -919,6 +927,7 @@ export interface components {
     StoreFormsResponse: {
       contact?: boolean;
       commission?: boolean;
+      commissionQuestions?: components['schemas']['CommissionQuestionResponse'][] | null;
     };
     StoreHeroLinkResponse: {
       href?: string | null;

@@ -43,6 +43,8 @@ export type SchemaCheck = [
   Assert<SameKeys<T.Checkout, Schemas['CheckoutResponse']>>,
   Assert<SameKeys<T.Payment, Schemas['PaymentResponse']>>,
   Assert<SameKeys<T.CheckoutStatus, Schemas['CheckoutStatusResponse']>>,
+  Assert<SameKeys<T.StoreForms, Schemas['StoreFormsResponse']>>,
+  Assert<SameKeys<T.CommissionQuestion, Schemas['CommissionQuestionResponse']>>,
   Assert<SameKeys<T.MessageRequest, Schemas['MessageRequest']>>,
   Assert<SameKeys<T.MessageReceived, Schemas['MessageReceivedResponse']>>,
 ];

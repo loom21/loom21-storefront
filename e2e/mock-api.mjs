@@ -17,6 +17,9 @@
 //                            failPayments (that many POST …/payments answer 502 payment_provider_error),
 //                            failStore (GET /store answers 500, as when the API is down; storeDisabled is a refusal),
 //                            forms: { contact, commission } (both stores; both off when not set),
+//                            commissionQuestions (both stores' commission questions; null = as not set: the artist's
+//                            five from before the questions were the merchant's, the bee shop's the default set in its
+//                            language), beeCommissionsPage (the bee shop gets a commissions page),
 //                            rateLimitMessages (POST /messages answers 429 rate_limited),
 //                            journal (the bee shop's two posts are published; the artist's journal always is),
 //                            heroLink ({ href, text } or null) and spotlights (a list) for both stores: the artist's
@@ -331,12 +334,26 @@ const galleryPages = [
   { type: 'shipping', group: 'legal', title: 'Delivery', bodyMarkdown: '# Delivery\n\nFramed and insured.', updatedAt: now },
 ];
 
+// The bee shop's commissions page, only when a test asks for it (beeCommissionsPage), so its other pages stay as they are.
+const BEE_COMMISSIONS = {
+  type: 'commissions',
+  group: 'content',
+  title: 'Gift hampers',
+  bodyMarkdown: '# Gift hampers\n\nHoney for your guests.',
+  updatedAt: now,
+};
+
 /** The current request's store: the artist's for the gallery and rosha keys, the bee shop for the others. */
 const isGallery = () => state.key === GALLERY_KEY || state.key === ROSHA_KEY;
 const catalog = () =>
   isGallery()
     ? { categories: galleryCategories, products: galleryProducts, pages: galleryPages, publicFields: GALLERY_PUBLIC_FIELDS }
-    : { categories, products: baseProducts, pages, publicFields: ['material'] };
+    : {
+        categories,
+        products: baseProducts,
+        pages: state.config.beeCommissionsPage ? [...pages, BEE_COMMISSIONS] : pages,
+        publicFields: ['material'],
+      };
 const allProducts = [...baseProducts, ...galleryProducts];
 
 /** A flat colour per seed with its name on it: enough to see which photo is which. */
@@ -424,7 +441,60 @@ function full(p) {
   };
 }
 
-const forms = () => ({ contact: false, commission: false, ...state.config.forms });
+// The commission form's questions (loom21: StorefrontCommissionQuestions): the default set in the store's language
+// while the merchant wrote none; the artist's store has the five StorefrontCommissionQuestions.sql gave live forms.
+const DEFAULT_QUESTIONS = {
+  en: [
+    { key: 'budget', label: 'Budget', type: 'number', required: false, help: null, options: [] },
+    { key: 'deadline', label: 'Wanted by', type: 'date', required: false, help: null, options: [] },
+  ],
+  bg: [
+    { key: 'budget', label: 'Бюджет', type: 'number', required: false, help: null, options: [] },
+    { key: 'deadline', label: 'Нужна до', type: 'date', required: false, help: null, options: [] },
+  ],
+};
+const ARTIST_QUESTIONS = [
+  {
+    key: 'occasion',
+    label: 'Occasion',
+    type: 'select',
+    required: false,
+    help: null,
+    options: ['Birthday', 'Wedding', 'Anniversary', 'In memory', 'Shop or corporate gifts', 'Something else'],
+  },
+  {
+    key: 'plants',
+    label: 'Plants that matter',
+    type: 'text',
+    required: false,
+    help: 'For example lavender and sage from a garden',
+    options: [],
+  },
+  {
+    key: 'size',
+    label: 'Size',
+    type: 'select',
+    required: false,
+    help: null,
+    options: ['10×15 cm', '13×18 cm', '21×30 cm', '30×40 cm', 'Larger', 'Not sure yet'],
+  },
+  {
+    key: 'budget',
+    label: 'Budget',
+    type: 'select',
+    required: false,
+    help: null,
+    options: ['Up to €30', '€30–60', '€60–120', '€120 or more', 'Not sure yet'],
+  },
+  { key: 'deadline', label: 'Wanted by', type: 'date', required: false, help: null, options: [] },
+];
+const commissionQuestions = () =>
+  state.config.commissionQuestions ??
+  (isGallery() ? ARTIST_QUESTIONS : DEFAULT_QUESTIONS[(state.language ?? state.config.language) === 'bg' ? 'bg' : 'en']);
+const forms = () => {
+  const f = { contact: false, commission: false, ...state.config.forms };
+  return { ...f, commissionQuestions: f.commission ? commissionQuestions() : [] };
+};
 
 // GET /store's heroLink and spotlights: the artist's December ones (a store path with a query, two store paths and an
 // https address; landscape photos with their sizes, like the API's), or what __test/config sets.
@@ -437,13 +507,16 @@ const GALLERY_SPOTLIGHTS = [
 const heroLinkOf = fallback => ('heroLink' in state.config ? state.config.heroLink : fallback);
 const spotlightsOf = fallback => state.config.spotlights ?? fallback;
 
-// POST /messages: the codes and limits the real API takes.
-const DETAIL_CODES = {
-  occasion: ['birthday', 'wedding', 'anniversary', 'memorial', 'corporate', 'other'],
-  size: ['10x15', '13x18', '21x30', '30x40', 'larger', 'not-sure'],
-  budget: ['up-to-30', '30-60', '60-120', '120-plus', 'not-sure'],
-};
-const DETAIL_KEYS = ['occasion', 'plants', 'size', 'budget', 'deadline'];
+// POST /messages: the answers' checks the real API makes against the questions.
+function answerProblem(q, v) {
+  if (typeof v !== 'string') return 'not text';
+  if (q.type === 'textarea') return v.length > 2000 ? 'length' : null;
+  if (q.type === 'number') return /^-?\d{1,15}(\.\d{1,4})?$/.test(v) ? null : 'not a number';
+  // A day's grace either side of midnight: the shopper's today may be the API's yesterday.
+  if (q.type === 'date') return /^\d{4}-\d{2}-\d{2}$/.test(v) && Date.parse(v) >= Date.now() - 2 * 86_400_000 ? null : 'past';
+  if (q.type === 'select') return q.options.includes(v) ? null : 'not an option';
+  return v.length > 200 || /[\r\n]/.test(v) ? 'length' : null;
+}
 
 /** The 422's errors per field, or null when the message is fine. */
 function messageErrors(b) {
@@ -454,15 +527,19 @@ function messageErrors(b) {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(text(b.email)) || text(b.email).length > 254) bad('email', 'invalid');
   if (text(b.message).length < 10 || text(b.message).length > 4000) bad('message', 'length');
   if (b.consent !== true) bad('consent', 'required');
-  if (b.details != null) {
-    if (b.type === 'contact') bad('details', 'not for a contact message');
-    for (const [k, v] of Object.entries(b.details)) {
-      if (!DETAIL_KEYS.includes(k)) bad(`details.${k}`, 'unknown');
-      else if (typeof v !== 'string' || v.length > 200) bad(`details.${k}`, 'length');
-      else if (DETAIL_CODES[k] && !DETAIL_CODES[k].includes(v)) bad(`details.${k}`, 'unknown code');
-      // A day's grace either side of midnight: the shopper's today may be the API's yesterday.
-      else if (k === 'deadline' && (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Date.parse(v) < Date.now() - 2 * 86_400_000))
-        bad('details.deadline', 'past');
+  const details = b.details ?? {};
+  if (b.type === 'contact' && Object.keys(details).length) bad('details', 'not for a contact message');
+  if (b.type === 'commission') {
+    const questions = commissionQuestions();
+    for (const k of Object.keys(details)) if (!questions.some(q => q.key === k)) bad(`details.${k}`, 'unknown');
+    for (const q of questions) {
+      const v = details[q.key];
+      if (v == null || (typeof v === 'string' && !v.trim())) {
+        if (q.required) bad(`details.${q.key}`, 'required');
+      } else {
+        const why = answerProblem(q, v);
+        if (why) bad(`details.${q.key}`, why);
+      }
     }
   }
   if (b.productId != null && !catalog().products.some(p => p.id === b.productId)) bad('productId', 'unknown');

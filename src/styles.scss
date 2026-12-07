@@ -652,6 +652,9 @@ legend {
 .field__error {
   color: var(--danger);
 }
+.field__help {
+  color: var(--muted);
+}
 .row {
   display: flex;
   flex-wrap: wrap;

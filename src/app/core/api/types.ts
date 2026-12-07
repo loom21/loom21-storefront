@@ -59,7 +59,7 @@ export interface Store {
   /** Up to 3 lines, one per line break. */
   tagline: string | null;
   /** The message forms the store takes (POST /messages); both off unless the merchant turns them on. */
-  forms: { contact: boolean; commission: boolean };
+  forms: StoreForms;
   /** The store has at least one published journal post: the header links /journal. */
   journal: boolean;
   /** Where the hero's caption leads; null when the merchant set no link. */
@@ -341,19 +341,34 @@ export interface CheckoutStatus {
 }
 
 export type MessageType = 'contact' | 'commission';
-export type Occasion = 'birthday' | 'wedding' | 'anniversary' | 'memorial' | 'corporate' | 'other';
-export type CommissionSize = '10x15' | '13x18' | '21x30' | '30x40' | 'larger' | 'not-sure';
-export type Budget = 'up-to-30' | '30-60' | '60-120' | '120-plus' | 'not-sure';
 
-/** A commission's details: only the filled ones are sent. A contact message has none. */
-export interface MessageDetails {
-  occasion?: Occasion;
-  plants?: string;
-  size?: CommissionSize;
-  budget?: Budget;
-  /** YYYY-MM-DD, not in the past. */
-  deadline?: string;
+export interface StoreForms {
+  contact: boolean;
+  commission: boolean;
+  /**
+   * What the commission form asks besides the name, email and message, in order ([] while it is off). Written by the
+   * merchant in the store's language (labels, help and options shown as they are); with none written, a default set.
+   */
+  commissionQuestions: CommissionQuestion[] | null;
 }
+
+/** text: one line (200); textarea: several (2000); number; date: YYYY-MM-DD, not in the past; select: one of options. */
+export type CommissionQuestionType = 'text' | 'textarea' | 'number' | 'date' | 'select';
+
+export interface CommissionQuestion {
+  /** What details answers it with. */
+  key: string;
+  label: string;
+  /** Another value from a newer API is shown as text. */
+  type: CommissionQuestionType | string;
+  required: boolean;
+  help: string | null;
+  /** select only (the answer is sent as the option's text); else []. */
+  options: string[] | null;
+}
+
+/** A commission's answers by question key: only the filled ones are sent. A contact message has none. */
+export type MessageDetails = Record<string, string>;
 
 export interface MessageRequest {
   type: MessageType;

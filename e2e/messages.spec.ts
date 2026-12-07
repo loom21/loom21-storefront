@@ -128,14 +128,24 @@ test.describe('message forms', () => {
     await expect(about.locator('img')).toHaveAttribute('src', `${MOCK}/img/helleborus/160/200.svg`);
     await ready(page);
 
+    // The artist's five questions (as StorefrontCommissionQuestions.sql gave live forms), all optional, with their help.
+    await expect(page.getByTestId('form-details').locator('legend')).toHaveText(/About the piece\s*\(optional\)/);
+    await expect(page.getByTestId('form-details').locator('.field > span:first-child')).toHaveText([
+      'Occasion',
+      'Plants that matter',
+      'Size',
+      'Budget',
+      'Wanted by',
+    ]);
+    await expect(page.getByTestId('form-q-plants')).toHaveAccessibleDescription('For example lavender and sage from a garden');
     const deadline = nextYear();
-    await page.getByTestId('form-occasion').selectOption('corporate');
-    await page.getByTestId('form-plants').fill('lavender, sage from her garden');
-    await page.getByTestId('form-size').selectOption('21x30');
-    await page.getByTestId('form-budget').selectOption('60-120');
+    await page.getByTestId('form-q-occasion').selectOption('Shop or corporate gifts');
+    await page.getByTestId('form-q-plants').fill('lavender, sage from her garden');
+    await page.getByTestId('form-q-size').selectOption('21×30 cm');
+    await page.getByTestId('form-q-budget').selectOption('€60–120');
     // Typed as digits on a phone's number pad: the dots come by themselves.
-    await page.getByTestId('form-deadline').pressSequentially(deadline.typed.replaceAll('.', ''));
-    await expect(page.getByTestId('form-deadline')).toHaveValue(deadline.typed);
+    await page.getByTestId('form-q-deadline').pressSequentially(deadline.typed.replaceAll('.', ''));
+    await expect(page.getByTestId('form-q-deadline')).toHaveValue(deadline.typed);
     await fill(page, 'Twelve small framed pieces for our shop, like this one.');
     await page.getByTestId('form-send').click();
     await expect(page.getByTestId('form-sent')).toContainText('Rosha will reply to maria@example.com');
@@ -143,10 +153,10 @@ test.describe('message forms', () => {
     const [message] = await stored(request);
     expect(message.body).toMatchObject({ type: 'commission', productId: 200, language: 'en', consent: true, website: '' });
     expect(message.body['details']).toEqual({
-      occasion: 'corporate',
+      occasion: 'Shop or corporate gifts',
       plants: 'lavender, sage from her garden',
-      size: '21x30',
-      budget: '60-120',
+      size: '21×30 cm',
+      budget: '€60–120',
       deadline: deadline.iso,
     });
   });
@@ -201,22 +211,92 @@ test.describe('message forms', () => {
     await page.getByTestId('form-name').fill('Maria');
     await page.getByTestId('form-email').fill('maria@');
     await page.getByTestId('form-message').fill('Short');
-    await page.getByTestId('form-deadline').fill('31.02.2027');
+    await page.getByTestId('form-q-deadline').fill('31.02.2027');
     await page.getByTestId('form-send').click();
     await expect(form).toContainText('Enter a valid email address');
     await expect(form).toContainText('Write at least 10 characters');
     await expect(form).toContainText('Enter the date as dd.mm.yyyy');
-    await page.getByTestId('form-deadline').fill('01.01.2020');
+    await page.getByTestId('form-q-deadline').fill('01.01.2020');
     await expect(form).toContainText('Choose today or a later date');
     expect(await messagePosts(request)).toBe(0);
 
     await page.getByTestId('form-email').fill('maria@example.com');
     await page.getByTestId('form-message').fill('A wreath for the door, please.');
-    await page.getByTestId('form-deadline').fill(nextYear().typed);
+    await page.getByTestId('form-q-deadline').fill(nextYear().typed);
     await page.getByTestId('form-consent').check();
     await page.getByTestId('form-send').click();
     await expect(page.getByTestId('form-sent')).toBeVisible();
     expect(await messagePosts(request)).toBe(1);
+  });
+
+  test("no questions written: the default set in the store's language (budget, wanted by)", async ({ page, request }) => {
+    await config(request, { forms: { commission: true }, beeCommissionsPage: true });
+    await page.goto(`${DEFAULT}/pages/commissions`);
+    await ready(page);
+    const details = page.getByTestId('form-details');
+    await expect(details.locator('.field > span:first-child')).toHaveText(['Budget', 'Wanted by']);
+    await expect(page.getByTestId('form-q-budget')).toHaveAttribute('inputmode', 'decimal');
+
+    await fill(page, 'A hamper of honey for our office.');
+    await page.getByTestId('form-q-budget').fill('a lot');
+    await page.getByTestId('form-send').click();
+    await expect(details).toContainText('Enter a number, like 120 or 12.5');
+    expect(await messagePosts(request)).toBe(0);
+    await page.getByTestId('form-q-budget').fill('120,50');
+    await page.getByTestId('form-send').click();
+    await expect(page.getByTestId('form-sent')).toBeVisible();
+    const [message] = await stored(request);
+    expect(message.body['details']).toEqual({ budget: '120.50' });
+  });
+
+  test("the merchant's own questions: a required select, a long answer, a required date and help", async ({ page, request }) => {
+    await config(request, {
+      forms: { commission: true },
+      commissionQuestions: [
+        { key: 'frame', label: 'Frame <b>colour</b>', type: 'select', required: true, help: 'Pick one', options: ['Oak', 'Black'] },
+        { key: 'story', label: 'Their story', type: 'textarea', required: false, help: null, options: [] },
+        { key: 'event', label: 'Date of the event', type: 'date', required: true, help: null, options: [] },
+      ],
+    });
+    await page.goto(`${GALLERY}/pages/commissions`);
+    await ready(page);
+    const details = page.getByTestId('form-details');
+    // Labels as the merchant wrote them (as text, never HTML), required ones marked, no "(optional)".
+    await expect(details.locator('.field > span:first-child')).toHaveText(['Frame <b>colour</b> *', 'Their story', 'Date of the event *']);
+    await expect(details.locator('legend')).not.toContainText('optional');
+    await expect(details.locator('b')).toHaveCount(0);
+    await expect(page.getByTestId('form-q-story')).toHaveJSProperty('tagName', 'TEXTAREA');
+    await expect(page.getByTestId('form-q-frame').locator('option')).toHaveText(['Choose…', 'Oak', 'Black']);
+
+    await fill(page, 'A frame for our wedding invitation.');
+    await page.getByTestId('form-send').click();
+    await expect(details.locator('.field__error', { hasText: 'Required' })).toHaveCount(2);
+    await expect(page.getByTestId('form-q-frame')).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByTestId('form-q-frame')).toHaveAccessibleDescription('Pick one Required');
+    expect(await messagePosts(request)).toBe(0);
+
+    const event = nextYear();
+    await page.getByTestId('form-q-frame').selectOption('Black');
+    await page.getByTestId('form-q-story').fill('We met in the garden.\nTwenty years ago.');
+    await page.getByTestId('form-q-event').fill(event.typed);
+    await page.getByTestId('form-send').click();
+    await expect(page.getByTestId('form-sent')).toBeVisible();
+    const [message] = await stored(request);
+    expect(message.body['details']).toEqual({ frame: 'Black', story: 'We met in the garden.\nTwenty years ago.', event: event.iso });
+  });
+
+  test('a Bulgarian store: the default questions and the errors in Bulgarian', async ({ page, request }) => {
+    await config(request, { forms: { commission: true }, beeCommissionsPage: true });
+    await page.goto('http://localhost:4101/pages/commissions');
+    await ready(page);
+    const details = page.getByTestId('form-details');
+    await expect(details.locator('.field > span:first-child')).toHaveText(['Бюджет', 'Нужна до']);
+    await expect(details.locator('legend')).toContainText('по желание');
+    await page.getByTestId('form-q-budget').fill('много');
+    await page.getByTestId('form-q-deadline').fill('31.02.2027');
+    await page.getByTestId('form-send').click();
+    await expect(details).toContainText('Въведете число, например 120 или 12,5');
+    await expect(details).toContainText('Въведете датата като дд.мм.гггг');
   });
 
   test('a filled honeypot still reads "sent", and the API keeps nothing', async ({ page, request }) => {

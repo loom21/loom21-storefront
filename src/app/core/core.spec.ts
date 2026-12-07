@@ -22,7 +22,8 @@ import {
 } from './gallery';
 import { clampQuantity, formatCountdown, formatDate, formatPrice, priceDisplay, withVat } from './format';
 import { I18n } from './i18n/i18n.service';
-import { buildMessage, fieldErrors, isValidDeadline, maskDate, parseDeadline, todayIso } from './messages';
+import { buildMessage, fieldErrors, isValidDeadline, maskDate, parseDeadline, parseNumber, todayIso } from './messages';
+import type { CommissionQuestion } from './api/types';
 import { SeoService, plainText } from './seo/seo.service';
 import { TENANT, Tenant } from './tenant/tenant';
 import { isSafeImageUrl, renderMarkdown } from '../shared/markdown.pipe';
@@ -467,20 +468,20 @@ describe('the gallery theme', () => {
 });
 
 describe('messages', () => {
-  const values = {
-    name: ' Maria ',
-    email: ' maria@example.com ',
-    message: ' A herbarium for my mother ',
-    occasion: 'birthday' as const,
-    plants: '  ',
-    size: '' as const,
-    budget: '60-120' as const,
-    deadline: '',
-    website: '',
-  };
+  const values = { name: ' Maria ', email: ' maria@example.com ', message: ' A herbarium for my mother ', website: '' };
+  const q = (key: string, type: CommissionQuestion['type'], options: string[] = []): CommissionQuestion => ({
+    key,
+    label: key,
+    type,
+    required: false,
+    help: null,
+    options,
+  });
+  const questions = [q('occasion', 'select', ['Birthday', 'Wedding']), q('plants', 'text'), q('budget', 'number'), q('deadline', 'date')];
+  const answers = { occasion: 'Birthday', plants: '  ', budget: ' 60,5 ', deadline: '' };
 
   it('a contact message has no details, whatever the form holds', () => {
-    const body = buildMessage('contact', values, null, 'bg');
+    const body = buildMessage('contact', values, null, 'bg', questions, answers);
     expect('details' in body).toBe(false);
     expect(body).toEqual({
       type: 'contact',
@@ -495,10 +496,23 @@ describe('messages', () => {
     });
   });
 
-  it('a commission sends only the details that are filled, or null', () => {
-    expect(buildMessage('commission', values, 200, 'en').details).toEqual({ occasion: 'birthday', budget: '60-120' });
-    const empty = { ...values, occasion: '' as const, budget: '' as const };
-    expect(buildMessage('commission', empty, null, 'en').details).toBeNull();
+  it('a commission sends only the answers that are filled (a number with a decimal point), or null', () => {
+    expect(buildMessage('commission', values, 200, 'en', questions, answers).details).toEqual({ occasion: 'Birthday', budget: '60.5' });
+    expect(buildMessage('commission', values, null, 'en', questions, { occasion: '', budget: ' ' }).details).toBeNull();
+    expect(buildMessage('commission', values, null, 'en').details).toBeNull(); // no questions
+    // Only the questions asked: anything else in the form's values isn't sent.
+    expect(buildMessage('commission', values, null, 'en', [q('budget', 'number')], { budget: '5', other: 'x' }).details).toEqual({
+      budget: '5',
+    });
+  });
+
+  it('a number is digits with one decimal point or comma', () => {
+    expect(parseNumber('120')).toBe('120');
+    expect(parseNumber(' 12,5 ')).toBe('12.5');
+    expect(parseNumber('-3')).toBe('-3');
+    expect(parseNumber('1 000')).toBeNull();
+    expect(parseNumber('a lot')).toBeNull();
+    expect(parseNumber('1.2.3')).toBeNull();
   });
 
   it('a deadline is a real day, today or later', () => {
@@ -520,18 +534,18 @@ describe('messages', () => {
     expect(maskDate('14022027')).toBe('14.02.2027');
     expect(maskDate('1.2.2027')).toBe('01.02.2027');
     expect(maskDate('14.02.20271')).toBe('14.02.2027');
-    expect(buildMessage('commission', { ...values, deadline: '14.02.2027' }, null, 'bg').details).toEqual({
-      occasion: 'birthday',
-      budget: '60-120',
+    expect(buildMessage('commission', values, null, 'bg', questions, { ...answers, deadline: '14.02.2027' }).details).toEqual({
+      occasion: 'Birthday',
+      budget: '60.5',
       deadline: '2027-02-14',
     });
   });
 
-  it("a 422's errors name the form's fields", () => {
+  it("a 422's errors name the form's fields and questions", () => {
     expect(fieldErrors({ errors: { Email: ['bad'], 'details.size': ['bad'], 'Details.Deadline': ['bad'], other: ['x'] } })).toEqual([
       'email',
-      'size',
-      'deadline',
+      'details.size',
+      'details.deadline',
     ]);
     expect(fieldErrors(null)).toEqual([]);
   });

@@ -821,6 +821,38 @@
         },
         "additionalProperties": false
       },
+      "CommissionQuestionResponse": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "nullable": true
+          },
+          "label": {
+            "type": "string",
+            "nullable": true
+          },
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "help": {
+            "type": "string",
+            "nullable": true
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "CustomFieldResponse": {
         "type": "object",
         "properties": {
@@ -1625,6 +1657,13 @@
           },
           "commission": {
             "type": "boolean"
+          },
+          "commissionQuestions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommissionQuestionResponse"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false

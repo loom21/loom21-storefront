@@ -1,27 +1,25 @@
 import type { Problem } from './api/api-error';
-import type { Budget, CommissionSize, MessageDetails, MessageRequest, MessageType, Occasion } from './api/types';
+import type { CommissionQuestion, MessageDetails, MessageRequest, MessageType } from './api/types';
 
-/** The codes POST /messages accepts for a commission's details, in the order the form lists them. */
-export const OCCASIONS: readonly Occasion[] = ['birthday', 'wedding', 'anniversary', 'memorial', 'corporate', 'other'];
-export const SIZES: readonly CommissionSize[] = ['10x15', '13x18', '21x30', '30x40', 'larger', 'not-sure'];
-export const BUDGETS: readonly Budget[] = ['up-to-30', '30-60', '60-120', '120-plus', 'not-sure'];
-
-/** What the form holds; selects are '' when nothing is chosen. */
+/** The fixed fields of both forms; a commission's questions come from GET /store (forms.commissionQuestions). */
 export interface MessageFormValues {
   name: string;
   email: string;
   message: string;
-  occasion: Occasion | '';
-  plants: string;
-  size: CommissionSize | '';
-  budget: Budget | '';
-  /** As typed: dd.mm.yyyy (parseDeadline). */
-  deadline: string;
   website: string;
 }
 
+/** A commission's answers as typed, by question key: a date as dd.mm.yyyy (parseDeadline), a number with . or ,. */
+export type AnswerValues = Record<string, string>;
+
+/** A number as the API takes it (120, 12.5, -3): a comma is taken as the decimal point. Null when it isn't one. */
+export function parseNumber(text: string): string | null {
+  const value = text.trim().replace(',', '.');
+  return /^-?\d{1,15}(\.\d{1,4})?$/.test(value) ? value : null;
+}
+
 /**
- * The "wanted by" field is text (section 6, F5: a date input shows the browser's format, not the store's): the shopper
+ * A date question is text (section 6, F5: a date input shows the browser's format, not the store's): the shopper
  * types dd.mm.yyyy, the API gets YYYY-MM-DD. Day and month may have one digit, and "/" or "-" may separate them; an ISO
  * date (pasted) is taken as it is. Null when it isn't a date written that way (a real day is checked by isValidDeadline).
  */
@@ -74,10 +72,17 @@ export function isValidDeadline(value: string, today = todayIso()): boolean {
 }
 
 /**
- * The request body: trimmed, a contact message without `details`, a commission with only the details that are filled
- * (null when none are). No phone: the forms don't ask for one.
+ * The request body: trimmed, a contact message without `details`, a commission with only the answers that are filled
+ * (null when none are), a date as YYYY-MM-DD and a number with a decimal point. No phone: the forms don't ask for one.
  */
-export function buildMessage(type: MessageType, v: MessageFormValues, productId: number | null, language: string): MessageRequest {
+export function buildMessage(
+  type: MessageType,
+  v: MessageFormValues,
+  productId: number | null,
+  language: string,
+  questions: readonly CommissionQuestion[] = [],
+  answers: AnswerValues = {},
+): MessageRequest {
   const body: MessageRequest = {
     type,
     name: v.name.trim(),
@@ -91,30 +96,31 @@ export function buildMessage(type: MessageType, v: MessageFormValues, productId:
   };
   if (type === 'commission') {
     const details: MessageDetails = {};
-    if (v.occasion) details.occasion = v.occasion;
-    if (v.plants.trim()) details.plants = v.plants.trim();
-    if (v.size) details.size = v.size;
-    if (v.budget) details.budget = v.budget;
-    const deadline = v.deadline.trim() ? parseDeadline(v.deadline) : null;
-    if (deadline) details.deadline = deadline;
+    for (const q of questions) {
+      const raw = (answers[q.key] ?? '').trim();
+      if (!raw) continue;
+      const value = q.type === 'date' ? parseDeadline(raw) : q.type === 'number' ? parseNumber(raw) : raw;
+      if (value) details[q.key] = value;
+    }
     body.details = Object.keys(details).length ? details : null;
   }
   return body;
 }
 
-const FIELDS = ['name', 'email', 'message', 'consent', 'occasion', 'plants', 'size', 'budget', 'deadline'] as const;
+const FIELDS = ['name', 'email', 'message', 'consent'] as const;
 export type MessageField = (typeof FIELDS)[number];
 
-/** The form fields a 422's `errors` names ("Email", "details.size", "Details.Deadline"…); others are left out. */
-export function fieldErrors(problem: Problem | null | undefined): MessageField[] {
-  const found = new Set<MessageField>();
+/**
+ * The form fields a 422's `errors` names: the fixed ones ("Email", "consent") by name, a question's as
+ * "details.<key>" ("details.size", "Details.Deadline"); others are left out.
+ */
+export function fieldErrors(problem: Problem | null | undefined): string[] {
+  const found = new Set<string>();
   for (const key of Object.keys(problem?.errors ?? {})) {
-    const name = key
-      .replace(/^\$?\.?/, '')
-      .replace(/^details\./i, '')
-      .toLowerCase();
-    const field = FIELDS.find(f => f === name);
-    if (field) found.add(field);
+    const name = key.replace(/^\$?\.?/, '');
+    const answer = name.match(/^details\.(.+)$/i);
+    if (answer) found.add(`details.${answer[1].toLowerCase()}`);
+    else if ((FIELDS as readonly string[]).includes(name.toLowerCase())) found.add(name.toLowerCase());
   }
   return [...found];
 }
