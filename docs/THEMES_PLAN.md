@@ -254,7 +254,7 @@ an expired token shows the saved look plus the notice.
 
 Order: T1 → T2 → T3 and T4 (either order). T1 is safe before Nadya's launch (no visual change).
 
-## 8. Pricing (recommended 2026-12-04, pending Svetlan's OK)
+## 8. Pricing (gating decided and built 2026-12-05 via T2b/T3b; euro prices are launch prices to test)
 
 Plans as on the website: Free €0, Starter €29, Growth €79, Pro €179 per month.
 
