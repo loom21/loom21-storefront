@@ -2,7 +2,8 @@ import { AngularNodeAppEngine, createNodeRequestHandler, isMainModule, writeResp
 import express from 'express';
 import { join } from 'node:path';
 import type { ServerRequestContext, ThemeStyles } from './app/core/tenant/tenant';
-import { EnvError, StorefrontEnv, readEnv } from './server/env';
+import { edgeGuard, resolveRequestHost } from './server/edge';
+import { EnvError, StorefrontEnv, envWarnings, readEnv } from './server/env';
 import { HtmlCache, isCacheable, isPreview } from './server/html-cache';
 import { createReadiness } from './server/readiness';
 import { RssBuilder } from './server/rss';
@@ -43,6 +44,7 @@ export function createStoreServer({
   fetchFn = fetch,
   themeStyles = readThemeStyles(browserDistFolder),
 }: StoreServerDeps): express.Express {
+  for (const warning of envWarnings(env)) console.warn(`Loom21 storefront: ${warning}`);
   const app = express();
   app.disable('x-powered-by');
   // Behind Caddy or another proxy: req.ip is the shopper's (X-Forwarded-For), which the API's per-IP limits count.
@@ -61,6 +63,9 @@ export function createStoreServer({
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     next();
   });
+
+  // Hosted mode: the edge's secret and the shop host's header (server/edge.ts), before anything else answers.
+  if (env.mode === 'hosted') app.use(edgeGuard(env));
 
   // Liveness: the process answers. Never calls loom21, so an API outage doesn't get the server restarted.
   app.get('/healthz', (_req, res) => {
@@ -81,7 +86,7 @@ export function createStoreServer({
   });
 
   const tenantFor = async (req: express.Request, res: express.Response): Promise<ResolvedTenant | null> => {
-    const resolved = await resolver.resolve(req.hostname);
+    const resolved = await resolver.resolve(resolveRequestHost(req, env));
     if (!resolved) {
       // No store here: a plain page, 503 in single mode (it should come back), 404 for an unknown host.
       res.status(env.mode === 'single' ? 503 : 404).setHeader('Cache-Control', 'no-store');
@@ -143,7 +148,10 @@ export function createStoreServer({
       // A theme preview link (?preview=<token>, good or expired) is never cached, here or by anyone else, nor indexed.
       const preview = isPreview(req.originalUrl);
       const cacheable = htmlCache.enabled && isCacheable(req.method, req.path) && !preview;
-      const cached = cacheable ? htmlCache.get(tenant.id, req.originalUrl) : null;
+      // Keyed by the store's address too: one storefront on two hosts (its subdomain and a custom domain) has one id,
+      // and each host's pages carry their own canonical URLs.
+      const cacheKey = tenant.baseUrl + req.originalUrl;
+      const cached = cacheable ? htmlCache.get(tenant.id, cacheKey) : null;
       if (cached) {
         res.status(cached.status);
         for (const [name, value] of cached.headers) res.setHeader(name, value);
@@ -174,7 +182,7 @@ export function createStoreServer({
         headers.push(['cache-control', 'no-store'], ['x-robots-tag', 'noindex']);
       }
       if (!headers.some(([name]) => name === 'cache-control')) headers.push(['cache-control', 'no-cache']);
-      if (cacheable) htmlCache.set(tenant.id, req.originalUrl, { status: response.status, headers, body });
+      if (cacheable) htmlCache.set(tenant.id, cacheKey, { status: response.status, headers, body });
 
       res.status(response.status);
       for (const [name, value] of headers) res.setHeader(name, value);

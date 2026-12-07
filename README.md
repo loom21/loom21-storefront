@@ -33,6 +33,9 @@ Or without Compose: `docker run --env-file .env -p 4000:4000 ghcr.io/loom21/loom
 | `HTML_CACHE_SECONDS` | `30` | How long catalog pages are cached in memory (0 = off). |
 | `TRUST_PROXY` | `false` | Behind proxies, so the shopper's IP comes from `X-Forwarded-For`: `true` behind one proxy you control (Caddy), or the number of proxies in front (`2` behind Cloudflare and Azure's ingress), so a shopper can't fake their IP. |
 | `PORT` | `4000` | |
+| `EDGE_HOST_HEADER` | empty | Hosted mode only. The header loom21's edge (Cloudflare) puts the shop's host in, e.g. `Loom21-Store-Host`. When set, the store is looked up by it only (first value, lower case, without a port), never by `Host` or `X-Forwarded-Host`. |
+| `EDGE_SECRET` | empty | Hosted mode only. The secret the edge adds to every request; any other request gets 403 before a store is looked up (`/healthz` and `/readyz` aside). Two comma-separated values while changing it. It never reaches the pages, the logs or the page cache. |
+| `EDGE_SECRET_HEADER` | `Loom21-Edge-Secret` | Hosted mode only. The header `EDGE_SECRET` comes in. |
 
 **Why the server secret.** The store renders its pages on your server, so every catalog request reaches the API from your server's IP, and the API's per-IP limit (120 reads a minute) would throttle your whole store as if it were one shopper. With the secret, the server also sends each shopper's IP (`Loom21-Client-IP`), and the API counts shoppers instead. The API refuses a wrong secret (401 `invalid_server_secret`), so a typo shows up at once. Browsers never see it: it isn't in the pages or the scripts (the tests check), and the API doesn't let a browser send it.
 

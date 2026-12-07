@@ -5,7 +5,8 @@ import { defineConfig, devices } from '@playwright/test';
  * Five store servers: English on 4100 (no page cache, so tests that change the shop see it at once), Bulgarian on
  * 4101 (with the 30-second page cache), hosted mode on 4102, which serves whichever store a *.localhost host is, the
  * artist's store in the rosha theme on 4103 (its own key, for which the API says "rosha", as for Nadya's store) and the
- * same store in the plain gallery theme on 4104.
+ * same store in the plain gallery theme on 4104. A sixth, hosted mode behind the edge on 4105 (e2e/edge.spec.ts): the
+ * store's host from Loom21-Store-Host, and only with the edge secret.
  */
 const api = 'http://localhost:5179/storefront/v1';
 const store = (port: number, key: string, cacheSeconds: number, extra: Record<string, string> = {}) => ({
@@ -50,6 +51,25 @@ export default defineConfig({
         LOOM21_INTERNAL_API_BASE: 'http://localhost:5179',
         HTML_CACHE_SECONDS: '0',
         PORT: '4102',
+      },
+    },
+    {
+      // Hosted mode behind the edge, as in production: the shop's host in Loom21-Store-Host, the edge secret (two while
+      // it is being changed), two trusted proxies, and the page cache on.
+      command: 'node dist/loom21-storefront/server/server.mjs',
+      url: 'http://localhost:4105/healthz',
+      reuseExistingServer: !process.env['CI'],
+      timeout: 60_000,
+      env: {
+        STOREFRONT_MODE: 'hosted',
+        LOOM21_API_BASE: api,
+        LOOM21_HOST_SECRET: 'host-secret-test',
+        LOOM21_INTERNAL_API_BASE: 'http://localhost:5179',
+        TRUST_PROXY: '2',
+        EDGE_HOST_HEADER: 'Loom21-Store-Host',
+        EDGE_SECRET: 'edge-secret-test-new,edge-secret-test-old',
+        HTML_CACHE_SECONDS: '30',
+        PORT: '4105',
       },
     },
   ],

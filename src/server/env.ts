@@ -24,6 +24,15 @@ export interface StorefrontEnv {
    * X-Forwarded-For header. false: the connection's address.
    */
   trustProxy: boolean | number;
+  /**
+   * Hosted mode: the header (lower case) the edge (Cloudflare) puts the shop's host in, e.g. loom21-store-host. When set,
+   * the store is looked up by it, never by Host or X-Forwarded-Host (server/edge.ts). null: the request's host.
+   */
+  edgeHostHeader: string | null;
+  /** Hosted mode: the edge's shared secret, or two while it is being changed. Empty: no check. */
+  edgeSecrets: string[];
+  /** The header (lower case) the edge sends the secret in. */
+  edgeSecretHeader: string;
   port: number;
 }
 
@@ -35,6 +44,29 @@ function trustProxy(value: string | undefined): boolean | number {
 }
 
 export class EnvError extends Error {}
+
+const HEADER_NAME = /^[A-Za-z0-9-]{1,64}$/;
+/** Headers the edge settings can't name: the ones proxies, Express and the API already give a meaning to. */
+const RESERVED_HEADERS =
+  /^(host|forwarded|x-forwarded-.*|x-real-ip|cf-connecting-ip|true-client-ip|loom21-(server|host)-secret|loom21-client-ip|loom21-publishable-key)$/;
+
+function headerName(name: string, value: string | undefined): string | null {
+  const text = value?.trim();
+  if (!text) return null;
+  if (!HEADER_NAME.test(text)) throw new EnvError(`${name} must be a header name (letters, digits and -), got "${text}".`);
+  const lower = text.toLowerCase();
+  if (RESERVED_HEADERS.test(lower)) throw new EnvError(`${name} can't be ${text}: use a header of our own, e.g. Loom21-Store-Host.`);
+  return lower;
+}
+
+function edgeSecrets(value: string | undefined): string[] {
+  if (!value?.trim()) return [];
+  const secrets = value.split(',').map(s => s.trim());
+  if (secrets.length > 2) throw new EnvError('EDGE_SECRET takes at most two values: the new one and, while changing it, the old one.');
+  if (secrets.some(s => s.length < 16 || !/^[\x21-\x7e]+$/.test(s)))
+    throw new EnvError('Each EDGE_SECRET value must be at least 16 printable characters, without spaces.');
+  return secrets;
+}
 
 const trimSlash = (url: string) => url.replace(/\/+$/, '');
 
@@ -63,6 +95,9 @@ export function readEnv(env: Record<string, string | undefined> = process.env): 
     internalApiBase: httpUrl('LOOM21_INTERNAL_API_BASE', env['LOOM21_INTERNAL_API_BASE']),
     htmlCacheSeconds: Math.max(0, Number(env['HTML_CACHE_SECONDS'] ?? 30) || 0),
     trustProxy: trustProxy(env['TRUST_PROXY']),
+    edgeHostHeader: headerName('EDGE_HOST_HEADER', env['EDGE_HOST_HEADER']),
+    edgeSecrets: edgeSecrets(env['EDGE_SECRET']),
+    edgeSecretHeader: headerName('EDGE_SECRET_HEADER', env['EDGE_SECRET_HEADER']) ?? 'loom21-edge-secret',
     port: Number(env['PORT']) || 4000,
   };
 
@@ -72,10 +107,24 @@ export function readEnv(env: Record<string, string | undefined> = process.env): 
     if (!result.publicBaseUrl) throw new EnvError('PUBLIC_BASE_URL is required in single mode, e.g. https://shop.example.com.');
     if (result.serverSecret && !result.serverSecret.startsWith('l21_ss_'))
       throw new EnvError('LOOM21_SERVER_SECRET must start with l21_ss_ (Online store → your storefront → Developer → Server secret).');
+    // A self-hosted store has no edge of ours in front: these would only give a false sense of protection.
+    if (result.edgeHostHeader || result.edgeSecrets.length)
+      throw new EnvError('EDGE_HOST_HEADER and EDGE_SECRET are for hosted mode only (STOREFRONT_MODE=hosted).');
   } else {
     if (!result.hostSecret) throw new EnvError('LOOM21_HOST_SECRET is required in hosted mode (StorefrontHosting:HostSecret in loom21).');
     if (!result.internalApiBase)
       throw new EnvError("LOOM21_INTERNAL_API_BASE is required in hosted mode: loom21's internal port, e.g. http://loom21-api:8081.");
+    if (result.edgeHostHeader && result.edgeHostHeader === result.edgeSecretHeader)
+      throw new EnvError('EDGE_HOST_HEADER and EDGE_SECRET_HEADER must be different headers.');
   }
   return result;
+}
+
+/** Settings that work but leave a door open: logged at start-up, never fatal (staging may need them). */
+export function envWarnings(env: StorefrontEnv): string[] {
+  if (env.mode === 'hosted' && env.edgeHostHeader && !env.edgeSecrets.length)
+    return [
+      `EDGE_HOST_HEADER is set but EDGE_SECRET is empty: anyone who reaches this server directly can pick a store with the ${env.edgeHostHeader} header.`,
+    ];
+  return [];
 }

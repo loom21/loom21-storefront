@@ -21,11 +21,16 @@ This guide is the setup we chose: **Azure Container Apps** for both apps, in **o
    - `stores` (the target merchants point their custom domains to).
 3. SSL/TLS → Custom Hostnames: enable Cloudflare for SaaS and set the **fallback origin** to `stores.loom21.shop`.
 4. Create an API token with **Zone → SSL and Certificates → Edit** on this zone. loom21 uses it to add a custom hostname when a merchant's domain is verified, and remove it when the domain goes.
-5. **Host header** (*check*). Azure's ingress only answers for the app's own address and its bound domains, so requests can't reach it with a merchant's host name:
-   - an Origin Rule on the zone sets the **Host header** to the storefront app's `*.azurecontainerapps.io` address;
-   - a Transform Rule (request header) sets `X-Forwarded-Host` to the original host (`http.host`).
+5. **The shop's host and the edge secret.** Azure's ingress only answers for the app's own address and its bound domains, so requests can't reach it with a merchant's host name. Cloudflare sends them to the app's address and carries the shop's host in a header of our own, with a secret that shows the request came through Cloudflare:
+   - **Origin Rule** on the zone (every request): set the **Host header** to the storefront app's address, `storefront.<env>.azurecontainerapps.io`.
+   - **Transform Rule → Modify request header** (every request):
+     - set **dynamic** `Loom21-Store-Host` = `http.host`;
+     - set **static** `Loom21-Edge-Secret` = a long random string (at least 16 characters; `openssl rand -base64 32`).
+   - On the storefront Container App (section 3): the secret as a Container Apps secret `edge-secret`, and `EDGE_HOST_HEADER=Loom21-Store-Host`, `EDGE_SECRET=secretref:edge-secret`.
 
-   The storefront reads the store's host from `X-Forwarded-Host` (with `TRUST_PROXY`, below).
+   The storefront then looks the store up by `Loom21-Store-Host` only, never by `Host` or `X-Forwarded-Host`, and answers 403 to any request without the secret (`/healthz` and `/readyz` aside, for Azure's probes). Without the secret, anyone who finds the `azurecontainerapps.io` address could name any store's host. The secret header is taken off the request at once: it never reaches the pages, the logs, the page cache or `/readyz`.
+
+   **Extra layer:** limit the Container App's ingress to [Cloudflare's IP ranges](https://www.cloudflare.com/ips/) (Ingress → IP security restrictions, allow only those). The secret is what the storefront checks; the IP restriction keeps everything else from reaching it.
 
 ## 2. The loom21 API
 
@@ -69,7 +74,9 @@ A second Container App in the **same environment**, from the image `ghcr.io/<own
 | `LOOM21_API_BASE` | `https://app.loom21.com/storefront/v1` |
 | `LOOM21_INTERNAL_API_BASE` | `http://<api-app-name>:8081` |
 | `LOOM21_HOST_SECRET` | the same secret as the API's `StorefrontHosting__HostSecret` |
-| `TRUST_PROXY` | `2` (Cloudflare, then Azure's ingress: the shopper's IP and host come from the forwarded headers they add) |
+| `TRUST_PROXY` | `2` (Cloudflare, then Azure's ingress: the shopper's IP comes from the `X-Forwarded-For` they add) |
+| `EDGE_HOST_HEADER` | `Loom21-Store-Host` (step 1.5) |
+| `EDGE_SECRET` | `secretref:edge-secret`, the Transform Rule's secret (step 1.5) |
 | `HTML_CACHE_SECONDS` | `30` |
 | `PORT` | `4000` (the ingress's target port) |
 
@@ -79,6 +86,11 @@ External ingress on port 4000. Probes: liveness `GET /healthz` (never calls loom
 1. On the API, set `StorefrontHosting__PreviousHostSecret` to the current secret and `StorefrontHosting__HostSecret` to the new one, and let the revision start. The API now accepts both.
 2. Set this app's `LOOM21_HOST_SECRET` to the new one, and let its revision start (`GET /readyz` answers 200 when it works).
 3. Empty `StorefrontHosting__PreviousHostSecret`. A previous secret alone, with no current one, opens nothing.
+
+**Changing the edge secret** without taking the stores down:
+1. Set the `edge-secret` Container Apps secret to `new,old` (both values, comma-separated) and restart the revision (changing a secret alone doesn't). The storefront now accepts both.
+2. In Cloudflare, change the Transform Rule's static `Loom21-Edge-Secret` to the new value.
+3. Set `edge-secret` to the new value alone, and restart the revision.
 
 ## What a merchant does
 
