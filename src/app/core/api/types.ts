@@ -127,6 +127,59 @@ export interface ProductSummary {
   image: ProductImage | null;
   availability: Availability;
   updatedAt: string;
+  /** The brand's slug while the store shows brands (ShowBrands), else null. */
+  brandSlug: string | null;
+  /** A price above 0 and one unit can be bought now (stock, or a service): one unit from a list is a whole order line. */
+  canQuickAdd: boolean;
+}
+
+/**
+ * GET /products/facets: what the list can be narrowed by, with the same filters as GET /products. Each count has every
+ * other filter applied (a facet's own selection doesn't zero its siblings).
+ */
+export interface ProductFacets {
+  total: number;
+  categories: FacetCategory[];
+  /** [] unless the store shows brands. */
+  brands: FacetBrand[];
+  price: FacetPrice;
+  availability: FacetAvailability;
+  /** The store's public, filterable custom fields. */
+  fields: FacetField[];
+}
+
+export interface FacetCategory {
+  slug: string;
+  name: string;
+  count: number;
+}
+
+export interface FacetBrand {
+  slug: string;
+  name: string;
+  count: number;
+}
+
+/** As shown (with VAT); null when nothing matches. */
+export interface FacetPrice {
+  min: number | null;
+  max: number | null;
+}
+
+export interface FacetAvailability {
+  inStock: number;
+  outOfStock: number;
+}
+
+export interface FacetField {
+  name: string;
+  label: string;
+  values: FacetValue[];
+}
+
+export interface FacetValue {
+  value: string;
+  count: number;
 }
 
 export interface PriceTier {
@@ -162,6 +215,8 @@ export interface Product {
   publicDescription: string | null;
   categorySlug: string | null;
   updatedAt: string;
+  /** The brand's slug while the store shows brands (ShowBrands), else null. */
+  brandSlug: string | null;
 }
 
 export interface Paged<T> {

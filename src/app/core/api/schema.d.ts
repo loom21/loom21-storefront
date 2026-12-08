@@ -300,6 +300,9 @@ export interface paths {
           field?: string;
           page?: number;
           pageSize?: number;
+          priceMin?: number;
+          priceMax?: number;
+          brand?: string[];
         };
         header?: never;
         path?: never;
@@ -314,6 +317,50 @@ export interface paths {
           };
           content: {
             'application/json': components['schemas']['ProductSummaryResponsePagedResponse'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/storefront/v1/products/facets': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          category?: string;
+          q?: string;
+          available?: boolean;
+          code?: string;
+          field?: string;
+          priceMin?: number;
+          priceMax?: number;
+          brand?: string[];
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Success */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ProductFacetsResponse'];
           };
         };
       };
@@ -679,6 +726,40 @@ export interface components {
       label?: string | null;
       value?: unknown;
     };
+    FacetAvailabilityResponse: {
+      /** Format: int32 */
+      inStock?: number;
+      /** Format: int32 */
+      outOfStock?: number;
+    };
+    FacetBrandResponse: {
+      slug?: string | null;
+      name?: string | null;
+      /** Format: int32 */
+      count?: number;
+    };
+    FacetCategoryResponse: {
+      slug?: string | null;
+      name?: string | null;
+      /** Format: int32 */
+      count?: number;
+    };
+    FacetFieldResponse: {
+      name?: string | null;
+      label?: string | null;
+      values?: components['schemas']['FacetValueResponse'][] | null;
+    };
+    FacetPriceResponse: {
+      /** Format: double */
+      min?: number | null;
+      /** Format: double */
+      max?: number | null;
+    };
+    FacetValueResponse: {
+      value?: string | null;
+      /** Format: int32 */
+      count?: number;
+    };
     MessageReceivedResponse: {
       received?: boolean;
     };
@@ -778,6 +859,15 @@ export interface components {
       /** Format: double */
       unitPrice?: number;
     };
+    ProductFacetsResponse: {
+      /** Format: int32 */
+      total?: number;
+      categories?: components['schemas']['FacetCategoryResponse'][] | null;
+      brands?: components['schemas']['FacetBrandResponse'][] | null;
+      price?: components['schemas']['FacetPriceResponse'];
+      availability?: components['schemas']['FacetAvailabilityResponse'];
+      fields?: components['schemas']['FacetFieldResponse'][] | null;
+    };
     ProductImageResponse: {
       thumb?: string | null;
       normal?: string | null;
@@ -813,6 +903,7 @@ export interface components {
       categorySlug?: string | null;
       /** Format: date-time */
       updatedAt?: string;
+      brandSlug?: string | null;
     };
     ProductSummaryResponse: {
       /** Format: int32 */
@@ -833,6 +924,8 @@ export interface components {
       availability?: components['schemas']['AvailabilityResponse'];
       /** Format: date-time */
       updatedAt?: string;
+      brandSlug?: string | null;
+      canQuickAdd?: boolean;
     };
     ProductSummaryResponsePagedResponse: {
       items?: components['schemas']['ProductSummaryResponse'][] | null;
