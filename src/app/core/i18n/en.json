@@ -233,7 +233,7 @@
   "form.details": "About the piece",
   "form.optional": "optional",
   "form.choose": "Choose…",
-  "form.photosNote": "If you have photos of the plants or a text, send them when {name} replies.",
+  "form.commissionNote": "Pictures or sketches help. You can send them when {name} replies.",
   "form.consentBefore": "I agree that my message is kept to answer it",
   "form.consentLink": "privacy",
   "form.consentAfter": ".",
