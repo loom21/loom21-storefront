@@ -85,7 +85,8 @@ type StockLevel = 'in' | 'low' | 'out';
     }
     .bcard__photo {
       display: block;
-      aspect-ratio: 1;
+      /* The theme's tileRatio setting (market), square elsewhere. */
+      aspect-ratio: var(--tile-ratio, 1);
       padding: 8px;
       background: var(--card-bg, var(--bg));
     }

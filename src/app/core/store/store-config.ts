@@ -14,18 +14,21 @@ import type { LayoutSwitches, ResolvedTheme, SlotName } from '../../../themes/ty
  * The gallery theme's colour roles, derived from the merchant's accent (a #rrggbb colour) so that any accent works. The
  * ratios give the design plan's values for the default Prussian blue (#24456e). In light mode the links (--accent-ink)
  * are the accent itself. In dark mode they are mostly white: at 30% they stay above 5:1 on the dark --bg and --surface
- * even for a black accent.
+ * even for a black accent. The market theme uses them too, its soft dark role mixed with its own dark ground.
  */
-export function galleryAccentRoles(accent: string): Record<string, string> {
+export function galleryAccentRoles(accent: string, darkGround = '#14202e'): Record<string, string> {
   return {
     '--store-accent': accent,
     '--store-accent-deep': `color-mix(in oklab, ${accent} 85%, black)`,
     '--store-accent-soft': `color-mix(in oklab, ${accent} 14%, white)`,
     '--store-accent-deep-dark': `color-mix(in oklab, ${accent} 65%, black)`,
-    '--store-accent-soft-dark': `color-mix(in oklab, ${accent} 40%, #14202e)`,
+    '--store-accent-soft-dark': `color-mix(in oklab, ${accent} 40%, ${darkGround})`,
     '--store-accent-ink-dark': `color-mix(in oklab, ${accent} 30%, white)`,
   };
 }
+
+/** The market theme's dark --surface (src/themes/market/theme.scss), which its soft dark accent is mixed with. */
+const MARKET_DARK_GROUND = '#1a1d21';
 
 /** Waits this long at most for a client-rendered page's theme stylesheet before rendering anyway. */
 const STYLESHEET_WAIT_MS = 3000;
@@ -129,9 +132,12 @@ export class StoreConfig {
     const accent = theme.settings['accent'];
     if (typeof accent === 'string') {
       html.style.setProperty('--accent', accent);
-      // The gallery theme reads them from here (its tokens are on body too, and the dark block picks the -dark ones),
-      // so they are not set as --accent-* directly.
-      if (gallery) for (const [name, value] of Object.entries(galleryAccentRoles(accent))) html.style.setProperty(name, value);
+      // The gallery and market themes read them from here (their tokens are on body too, and the dark block picks the
+      // -dark ones), so they are not set as --accent-* directly.
+      const market = theme.lineage.includes('market');
+      if (gallery || market)
+        for (const [name, value] of Object.entries(galleryAccentRoles(accent, market ? MARKET_DARK_GROUND : undefined)))
+          html.style.setProperty(name, value);
     }
     if (theme.id !== 'default') {
       // The grid's columns (the grid switch): the gallery's .ggrid and every other theme's .grid--cols read them.

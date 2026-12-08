@@ -1,22 +1,17 @@
 import { DEFAULT_THEME } from './default/manifest';
 import { GALLERY_THEME } from './gallery/manifest';
+import { MARKET_THEME } from './market/manifest';
 import { ROSHA_THEME } from './rosha/manifest';
-import { TEST_BLOCKS_THEME } from './test-blocks';
 import type { CardStyle, HomeSection, LayoutSwitches, ResolvedTheme, SettingDef, ThemeManifest } from './types';
 
 /** Every theme this storefront knows, by id. Their ids must be the API's theme enum (scripts/check-themes.mjs). */
 export const THEMES: Readonly<Record<string, ThemeManifest>> = Object.fromEntries(
-  [DEFAULT_THEME, GALLERY_THEME, ROSHA_THEME].map(t => [t.id, t]),
+  [DEFAULT_THEME, GALLERY_THEME, ROSHA_THEME, MARKET_THEME].map(t => [t.id, t]),
 );
 
 export const DEFAULT_THEME_ID = DEFAULT_THEME.id;
 
-/**
- * Themes only the e2e tests use (test-blocks.ts): not in THEMES, nor in the API's theme enum, so no merchant can pick
- * one; resolved like the others when the mock names it.
- */
-const TEST_THEMES: Readonly<Record<string, ThemeManifest>> = { [TEST_BLOCKS_THEME.id]: TEST_BLOCKS_THEME };
-const KNOWN: Readonly<Record<string, ThemeManifest>> = { ...THEMES, ...TEST_THEMES };
+const KNOWN = THEMES;
 
 /** The theme a store's id names; an unknown id, null or missing is the default theme. */
 export function themeManifest(id: string | null | undefined): ThemeManifest {
@@ -86,6 +81,10 @@ export function resolveTheme(id: string | null | undefined, settings: Record<str
     if (checked !== null) merged[key] = checked;
   }
   if (defs.has('cardStyle') && typeof merged['cardStyle'] === 'string') layout.card = merged['cardStyle'] as CardStyle;
+  // Market's: gridDensity is the grid's density (comfortable: airy), showSatsInGrid the switch of that name.
+  if (defs.has('gridDensity') && typeof merged['gridDensity'] === 'string')
+    layout.grid = { ...layout.grid, density: merged['gridDensity'] === 'comfortable' ? 'airy' : 'compact' };
+  if (defs.has('showSatsInGrid') && typeof merged['showSatsInGrid'] === 'boolean') layout.showSatsInGrid = merged['showSatsInGrid'];
   return {
     id: chain[0].id,
     lineage: chain.map(t => t.id),
@@ -109,7 +108,8 @@ export function themeAttributes(theme: ResolvedTheme): Record<string, string | n
   return {
     'data-fonts': text(s['fontPairing']),
     'data-scheme': s['colorScheme'] === 'light' ? 'light' : null,
-    'data-tile-ratio': gallery ? text(s['tileRatio']) : null,
+    // Where the theme offers tileRatio: the gallery family and market.
+    'data-tile-ratio': text(s['tileRatio']),
     'data-card': gallery ? theme.layout.card : null,
     'data-paper': gallery && s['paperTexture'] === true ? '' : null,
   };

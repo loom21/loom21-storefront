@@ -11,7 +11,7 @@ import { CollectionsBarComponent } from '../../shared/collections-bar.component'
 import { FilteredCatalogComponent } from '../../shared/filters/filtered-catalog.component';
 import { loadFiltered } from './catalog-loader';
 import { CatalogFilters, NO_FILTERS, isFiltered, readFilters } from './filters';
-import { PAGE_SIZE, ProductListComponent, readPage, readSort } from './product-list.component';
+import { PAGE_SIZE, ProductListComponent, readPage, readPageSize, readSort } from './product-list.component';
 
 interface State {
   q: string;
@@ -71,7 +71,12 @@ interface State {
             @if (s.q && products.totalCount === 0 && !filtered(s.filters)) {
               <p class="muted">{{ 'search.none' | t: { q: s.q } }}</p>
             } @else {
-              <app-product-list [paged]="products" [sort]="s.sort" [empty]="filtered(s.filters) ? 'filters.none' : 'catalog.empty'" />
+              <app-product-list
+                [paged]="products"
+                [sort]="s.sort"
+                [perPage]="true"
+                [empty]="filtered(s.filters) ? 'filters.none' : 'catalog.empty'"
+              />
             }
           </app-filtered-catalog>
         }
@@ -102,6 +107,7 @@ export class SearchPage {
         q: (query.get('q') ?? '').trim().slice(0, 100),
         sort: readSort(query.get('sort')),
         page: readPage(query.get('page')),
+        pageSize: this.sidebar() ? readPageSize(query.get('pageSize')) : PAGE_SIZE,
         filters: this.sidebar() ? readFilters(query, true) : NO_FILTERS,
       })),
       tap(({ q }) =>
@@ -110,8 +116,8 @@ export class SearchPage {
           noindex: true,
         }),
       ),
-      switchMap(({ q, sort, page, filters }) =>
-        this.list(q, sort, page, filters).pipe(
+      switchMap(({ q, sort, page, pageSize, filters }) =>
+        this.list(q, sort, page, pageSize, filters).pipe(
           map((list): State => ({ q, sort, busy: false, ...list })),
           catchError(() => of<State>({ q, sort, products: null, facets: null, filters, busy: false })),
           startWith<State>(this.waiting(q, sort, filters)),
@@ -123,8 +129,8 @@ export class SearchPage {
   );
 
   /** The products; with the sidebar, its facets too (loadFiltered). */
-  private list(q: string, sort: ProductSort, page: number, filters: CatalogFilters) {
-    if (this.sidebar()) return loadFiltered(this.api, { q, sort, page, pageSize: PAGE_SIZE }, filters);
+  private list(q: string, sort: ProductSort, page: number, pageSize: number, filters: CatalogFilters) {
+    if (this.sidebar()) return loadFiltered(this.api, { q, sort, page, pageSize }, filters);
     return this.api.products(this.query(q, sort, page)).pipe(map(products => ({ products, facets: null, filters })));
   }
 

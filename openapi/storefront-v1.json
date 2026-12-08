@@ -2020,7 +2020,8 @@
             "enum": [
               "default",
               "gallery",
-              "rosha"
+              "rosha",
+              "market"
             ],
             "type": "string",
             "description": "A theme id: public themes and the private ones granted to some accounts.",

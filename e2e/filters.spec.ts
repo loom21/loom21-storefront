@@ -1,13 +1,13 @@
 import { APIRequestContext, Page, expect, test } from '@playwright/test';
 
-// The filters sidebar and quick-add (loom21 docs/MARKET_PLAN.md, M4), shown by the test-only theme test-blocks
-// (src/themes/test-blocks.ts: collectionFilters sidebar, cardAction quick-add) on the bee shop (4100, no page cache).
+// The filters sidebar and quick-add (loom21 docs/MARKET_PLAN.md, M4), shown by the market theme (collectionFilters
+// sidebar, cardAction quick-add) on the bee shop (4100, no page cache); e2e/market.spec.ts has the market store itself.
 // With 20 extra products, Honey holds Raw Honey and the extras with an even index i (product i+1): brand Acme when
 // floor(i/2) is even, else Hive & Co; size S when i % 4 is 0, else L; stock 0, 2 and 8 by i % 3; price (5 + i) × 1.2
 // with VAT (and a second base honey product). So Acme + S in Honey is products 1, 5, 9, 13 and 17, and from €20 only 13 and 17.
 const MOCK = 'http://localhost:5179';
 const STORE = 'http://localhost:4100';
-const SETUP = { theme: 'test-blocks', extraProducts: 20, showBrands: true, filterableFields: ['size', 'color'] };
+const SETUP = { theme: 'market', extraProducts: 20, showBrands: true, filterableFields: ['size', 'color'] };
 
 const config = (request: APIRequestContext, data: object) => request.post(`${MOCK}/__test/config`, { data });
 const sidebar = (page: Page) => page.getByTestId('filters-sidebar');

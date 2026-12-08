@@ -464,7 +464,14 @@ const NO_RELATED: Related = { prints: [], original: null, more: [], shipping: nu
                       +
                     </button>
                   </div>
-                  <button type="button" class="button button--primary" (click)="add(p)" [disabled]="!canAdd()" data-testid="add-to-cart">
+                  <button
+                    #addButton
+                    type="button"
+                    class="button button--primary"
+                    (click)="add(p)"
+                    [disabled]="!canAdd()"
+                    data-testid="add-to-cart"
+                  >
                     {{ 'product.addToCart' | t }}
                   </button>
                 </div>
@@ -508,6 +515,15 @@ const NO_RELATED: Related = { prints: [], original: null, more: [], shipping: nu
                 }
               </div>
             </div>
+            @if (barPrice(); as price) {
+              <!-- The stickyBuyBar switch (market): phones only (the theme's CSS), as the gallery's G13 bar. -->
+              <div class="buybar" [class.is-shown]="barShown()" [attr.inert]="barShown() ? null : ''" data-testid="buy-bar">
+                <span class="buybar__price">{{ price }}</span>
+                <button type="button" class="button button--primary" (click)="add(p)" [disabled]="!canAdd()">
+                  {{ 'product.addToCart' | t }}
+                </button>
+              </div>
+            }
           </article>
         }
       }

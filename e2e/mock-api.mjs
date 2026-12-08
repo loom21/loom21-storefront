@@ -1,7 +1,9 @@
 // A fake Loom21 Storefront API (/storefront/v1) for local runs and the Playwright tests: a small bee shop, prices
 // before VAT, a checkout that is paid when the test says so; and an artist's store whose photos the mock serves itself
 // (/img/…), so its pages load nothing from anywhere else: in the rosha theme for key l21_pk_live_rosha (4103,
-// rosha.localhost) and in the public gallery theme for l21_pk_live_gallery (4104, gallery.localhost).
+// rosha.localhost) and in the public gallery theme for l21_pk_live_gallery (4104, gallery.localhost); and a catalogue
+// shop in the market theme for l21_pk_live_market (4106, market.localhost): the bee shop's catalogue with 120 products,
+// brands and filterable fields on, its photos the mock's own (config.market changes its setup: see MARKET).
 // Not the real thing: the real API's rules live in loom21.
 //   node e2e/mock-api.mjs            → http://localhost:5179/storefront/v1
 // Test controls (not part of the real API):
@@ -49,6 +51,9 @@ const BG_KEY = 'l21_pk_live_bg';
 const GALLERY_KEY = 'l21_pk_live_gallery';
 // The same artist's store on her private theme: the API says "rosha" for this key (as for Nadya's storefront).
 const ROSHA_KEY = 'l21_pk_live_rosha';
+// A catalogue shop in the market theme (loom21 docs/MARKET_PLAN.md, M5): the bee shop's catalogue with 116 more products
+// (120 in all), brands and three filterable fields on, its photos from this mock (MARKET below).
+const MARKET_KEY = 'l21_pk_live_market';
 const SECRET = process.env.MOCK_API_SECRET || 'l21_ss_test';
 // The platform's host secret (hosted mode): the host lookup needs it, and the API takes it as any store's server secret.
 const HOST_SECRET = 'host-secret-test';
@@ -60,6 +65,7 @@ const HOSTS = {
   // The artist's store twice: rosha.localhost on her private rosha theme, gallery.localhost on the public gallery theme.
   'rosha.localhost': { storefrontId: 4, publishableKey: ROSHA_KEY, language: 'en', isEnabled: true },
   'gallery.localhost': { storefrontId: 5, publishableKey: GALLERY_KEY, language: 'en', isEnabled: true },
+  'market.localhost': { storefrontId: 6, publishableKey: MARKET_KEY, language: 'en', isEnabled: true },
   // Looked up by one test only, so the store server hasn't cached it.
   'fresh.localhost': { storefrontId: 1, publishableKey: KEY, language: 'en', isEnabled: true },
 };
@@ -354,7 +360,7 @@ const BEE_COMMISSIONS = {
  * stock 0, 2 and 8 by turn (sold out, low, in stock): a catalogue big enough for the building blocks' tests.
  */
 const extraProducts = () =>
-  Array.from({ length: Math.min(200, state.config.extraProducts ?? 0) }, (_, i) => ({
+  Array.from({ length: Math.min(200, conf().extraProducts ?? 0) }, (_, i) => ({
     id: 200 + i,
     slug: `extra-${i + 1}`,
     name: `Extra product ${i + 1} with a name long enough to need two lines`,
@@ -380,11 +386,25 @@ const extraProducts = () =>
 
 /** The current request's store: the artist's for the gallery and rosha keys, the bee shop for the others. */
 const isGallery = () => state.key === GALLERY_KEY || state.key === ROSHA_KEY;
+/** The market store (MARKET_KEY): the bee shop's catalogue, set up as a catalogue shop. */
+const isMarket = () => state.key === MARKET_KEY;
+const MARKET = {
+  theme: 'market',
+  extraProducts: 116,
+  showBrands: true,
+  filterableFields: ['size', 'color', 'material'],
+  categoryPictures: { honey: `${MOCK_ORIGIN}/img/honey/800/600.svg`, candles: `${MOCK_ORIGIN}/img/candles/800/600.svg` },
+};
+/**
+ * The bee shop's settings for this request: the tests' (POST /__test/config); for the market store its own (MARKET),
+ * which config.market changes (the tests' other settings, as stock or themeSettings, apply to it too).
+ */
+const conf = () => (isMarket() ? { ...state.config, ...MARKET, ...(state.config.market ?? {}) } : state.config);
 const catalog = () =>
   isGallery()
     ? { categories: galleryCategories, products: galleryProducts, pages: galleryPages, publicFields: GALLERY_PUBLIC_FIELDS }
     : {
-        categories: categories.map(c => ({ ...c, pictureUrl: state.config.categoryPictures?.[c.slug] ?? c.pictureUrl })),
+        categories: categories.map(c => ({ ...c, pictureUrl: conf().categoryPictures?.[c.slug] ?? c.pictureUrl })),
         products: [...baseProducts, ...extraProducts()],
         pages: state.config.beeCommissionsPage ? [...pages, BEE_COMMISSIONS] : pages,
         publicFields: ['material', 'size', 'color'],
@@ -454,7 +474,8 @@ function summary(p) {
     price: priceOf(p),
     priceSats: state.config.hidePrices ? null : sats(priceOf(p)),
     currency: 'EUR',
-    image: p.images ? (p.art ? artPhoto(p.slug, p.ratio) : image(p.slug)) : null,
+    // The market store's photos are this mock's, square, so its pages (and Lighthouse) load nothing from elsewhere.
+    image: p.images ? (p.art ? artPhoto(p.slug, p.ratio) : isMarket() ? artPhoto(p.slug, [1, 1]) : image(p.slug)) : null,
     availability: availability(p),
     updatedAt: now,
     // ShowBrands: off unless a test turns it on for the bee shop.
@@ -470,8 +491,8 @@ const slugify = name =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
-const brandsShown = () => !isGallery() && !!state.config.showBrands;
-const filterable = () => (isGallery() ? [] : (state.config.filterableFields ?? []));
+const brandsShown = () => !isGallery() && !!conf().showBrands;
+const filterable = () => (isGallery() ? [] : (conf().filterableFields ?? []));
 /** A repeated or comma-separated parameter's values, trimmed and lower-cased. */
 const values = (params, name) =>
   params
@@ -541,7 +562,11 @@ function full(p) {
     model: p.model,
     priceTiers: p.priceTiers,
     images: Array.from({ length: p.images }, (_, i) =>
-      p.art ? artPhoto(i ? `${p.slug}-${i}` : p.slug, p.ratio) : image(`${p.slug}-${i}`),
+      p.art
+        ? artPhoto(i ? `${p.slug}-${i}` : p.slug, p.ratio)
+        : isMarket()
+          ? artPhoto(i ? `${p.slug}-${i}` : p.slug, [1, 1])
+          : image(`${p.slug}-${i}`),
     ),
     customFields: p.customFields,
     code: p.code,
@@ -669,6 +694,7 @@ const THEME_SETTINGS = {
   default: { accent: '#1f6feb', fontPairing: 'modern', colorScheme: 'auto' },
   gallery: GALLERY_SETTINGS,
   rosha: { ...GALLERY_SETTINGS, paperTexture: true },
+  market: { accent: '#0f766e', colorScheme: 'auto', tileRatio: '1/1', gridDensity: 'compact', showSatsInGrid: true },
 };
 
 /**
@@ -716,7 +742,7 @@ function store(preview = null) {
       spotlights: spotlightsOf(GALLERY_SPOTLIGHTS),
     };
   return {
-    name: 'Bee shop',
+    name: isMarket() ? 'Hive Supply' : 'Bee shop',
     logoUrl: null,
     supportEmail: 'help@bees.example',
     currency: 'EUR',
@@ -732,7 +758,8 @@ function store(preview = null) {
     seoDescription: 'Honey, candles and hive inspections.',
     socialLinks: ['https://instagram.com/bees'],
     footerText: 'Bee shop Ltd, Sofia',
-    ...look(c.theme ?? 'default', '#c47f00', preview),
+    // The market store is new: no accent colour from before theme settings, so its theme's default shows.
+    ...look(conf().theme ?? 'default', isMarket() ? null : '#c47f00', preview),
     heroImage: null,
     tagline: null,
     forms: forms(),
@@ -910,7 +937,8 @@ const server = createServer(async (req, res) => {
     return problem(res, 403, 'origin_not_allowed', { detail: `Origin ${origin} isn't allowed for this storefront.` });
 
   const key = req.headers['loom21-publishable-key'];
-  if (![KEY, BG_KEY, GALLERY_KEY, ROSHA_KEY].includes(key) || state.config.storeDisabled) return problem(res, 401, 'invalid_key');
+  if (![KEY, BG_KEY, GALLERY_KEY, ROSHA_KEY, MARKET_KEY].includes(key) || state.config.storeDisabled)
+    return problem(res, 401, 'invalid_key');
   state.key = key;
   state.language = key === BG_KEY ? 'bg' : state.config.language;
   const serverSecret = req.headers['loom21-server-secret'];

@@ -45,6 +45,11 @@
                 "input": "src/themes/rosha/theme.scss",
                 "bundleName": "theme-rosha",
                 "inject": false
+              },
+              {
+                "input": "src/themes/market/theme.scss",
+                "bundleName": "theme-market",
+                "inject": false
               }
             ],
             "server": "src/main.server.ts",

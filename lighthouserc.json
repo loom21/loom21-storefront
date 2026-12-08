@@ -5,7 +5,9 @@
         "http://localhost:4100/",
         "http://localhost:4100/p/raw-honey",
         "http://localhost:4103/",
-        "http://localhost:4103/p/pulsatilla-vulgaris"
+        "http://localhost:4103/p/pulsatilla-vulgaris",
+        "http://localhost:4106/",
+        "http://localhost:4106/c/honey?pageSize=48"
       ],
       "numberOfRuns": 1,
       "settings": { "preset": "desktop" }

@@ -1048,7 +1048,7 @@ export interface components {
        * @description A theme id: public themes and the private ones granted to some accounts.
        * @enum {string|null}
        */
-      theme?: 'default' | 'gallery' | 'rosha' | null;
+      theme?: 'default' | 'gallery' | 'rosha' | 'market' | null;
       themeSettings?: {
         [key: string]: unknown;
       } | null;

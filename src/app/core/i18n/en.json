@@ -36,6 +36,7 @@
   "home.promise.originalTitle": "One of a kind",
   "home.promise.originalText": "Each original exists only once: when it is sold, it is gone.",
   "catalog.sort": "Sort",
+  "catalog.perPage": "Per page",
   "catalog.sort.newest": "Newest",
   "catalog.sort.name": "Name",
   "catalog.sort.price_asc": "Price: low to high",

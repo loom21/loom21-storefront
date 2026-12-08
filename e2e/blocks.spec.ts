@@ -1,9 +1,9 @@
 import { APIRequestContext, Page, expect, test } from '@playwright/test';
 
-// The market theme's building blocks (loom21 docs/MARKET_PLAN.md, M3), shown by the test-only theme test-blocks
-// (src/themes/test-blocks.ts) on the bee shop (4100, no page cache): the compact-search header, the collections grid with
-// counts from GET /products/facets, the newest 8, bordered cards with stock badges and sats, and the grid switch's columns.
-// No public theme uses them yet; e2e/visual.spec.ts proves default, gallery and rosha unchanged.
+// The market theme's building blocks (loom21 docs/MARKET_PLAN.md, M3), with the bee shop (4100, no page cache) in the
+// market theme: the compact-search header, the collections grid with counts from GET /products/facets, the newest 8,
+// bordered cards with stock badges and sats, and the grid switch's columns. e2e/market.spec.ts has the market store
+// itself; e2e/visual.spec.ts proves default, gallery and rosha unchanged.
 const MOCK = 'http://localhost:5179';
 const STORE = 'http://localhost:4100';
 
@@ -17,7 +17,7 @@ const columns = (page: Page, selector: string) =>
 test.beforeEach(async ({ request }) => {
   await request.post(`${MOCK}/__test/reset`, { data: {} });
   // 4 products of the bee shop and 10 more: Honey 2 + 5, Candles 1 + 5, the hive inspection in none.
-  await config(request, { theme: 'test-blocks', extraProducts: 10 });
+  await config(request, { theme: 'market', extraProducts: 10 });
 });
 
 test.describe('compact-search header', () => {
@@ -26,7 +26,7 @@ test.describe('compact-search header', () => {
     request,
   }) => {
     const html = await (await request.get(`${STORE}/`)).text();
-    expect(html).toMatch(/<html[^>]* data-theme="test-blocks"/);
+    expect(html).toMatch(/<html[^>]* data-theme="market"/);
     expect(html).toContain('data-testid="search-header"');
     expect(html).toMatch(/<form[^>]*action="\/search"[^>]*method="get"/);
     expect(html).toMatch(/<label[^>]*for="header-q"/);
@@ -110,7 +110,8 @@ test.describe('home', () => {
 
   test('the newest 8, as bordered cards', async ({ page }) => {
     await page.goto(`${STORE}/`);
-    const cards = page.getByTestId('bordered-card');
+    const newest = page.locator('section').filter({ has: page.getByRole('heading', { name: 'New in' }) });
+    const cards = newest.getByTestId('bordered-card');
     await expect(cards).toHaveCount(8);
     await expect(cards.first()).toContainText('Extra product 10');
   });

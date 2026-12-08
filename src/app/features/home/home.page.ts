@@ -3,7 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { Observable, catchError, forkJoin, map, of, switchMap } from 'rxjs';
-import { StorefrontApi } from '../../core/api/storefront-api';
+import { ProductQuery, StorefrontApi } from '../../core/api/storefront-api';
 import type { Category, PageType, ProductImage, ProductSummary } from '../../core/api/types';
 import { artworkFields, isOriginalCategory, taglineLines } from '../../core/gallery';
 import type { TextKey } from '../../core/i18n/i18n.service';
@@ -22,6 +22,8 @@ import { PageExcerpt, pageExcerpt } from '../../shared/page-excerpt';
 interface HomeData {
   categories: Category[];
   newest: ProductSummary[];
+  /** Outside the gallery family, with an "available" section: the newest products in stock (AVAILABLE_GRID of them). */
+  available?: ProductSummary[];
   /** Gallery only: the About page's first paragraph and image; null when the store has no About page. */
   about?: PageExcerpt | null;
   /** Gallery only: the first (large) piece's size_cm, which a grid's product doesn't carry; null without one. */
@@ -44,6 +46,8 @@ interface SpotlightTile {
 
 /** How many works "Available now" shows on a gallery home: one large and four beside it (G5). */
 const AVAILABLE_NOW = 5;
+/** The "available" section's products outside the gallery family (market). */
+const AVAILABLE_GRID = 12;
 
 /**
  * The store's front page: its name and description, its categories (chips, or tiles with their product counts: the
@@ -225,7 +229,24 @@ const AVAILABLE_NOW = 5;
           }
         }
         @case ('available') {
-          @if (data(); as d) {
+          @if (!config.gallery()) {
+            <!-- Outside the gallery family: the newest products in stock, in the theme's grid. -->
+            @if (data()?.available; as available) {
+              @if (available.length) {
+                <section class="container section" data-testid="available-grid">
+                  <h2 class="section__title">{{ 'home.availableNow' | t }}</h2>
+                  <div [class]="config.gridClass()">
+                    @for (p of available; track p.id) {
+                      <app-product-card [product]="p" />
+                    }
+                  </div>
+                  <p class="more">
+                    <a routerLink="/search" [queryParams]="{ available: 1 }">{{ 'home.all' | t }} →</a>
+                  </p>
+                </section>
+              }
+            }
+          } @else if (data(); as d) {
             @if (d.newest.length) {
               <section class="container ghome__section" data-testid="available-now">
                 <app-section-heading [heading]="'home.availableNow' | t" link="/search" [linkText]="'home.allWork' | t" />
@@ -425,12 +446,18 @@ export class HomePage {
   }
 
   private default(): Observable<HomeData> {
-    return forkJoin({
-      categories: this.api.categories().pipe(catchError(() => of([] as Category[]))),
-      newest: this.api.products({ sort: 'newest', pageSize: this.config.layout().newCount }).pipe(
+    const items = (query: ProductQuery) =>
+      this.api.products(query).pipe(
         map(page => page.items),
         catchError(() => of([] as ProductSummary[])),
-      ),
+      );
+    return forkJoin({
+      categories: this.api.categories().pipe(catchError(() => of([] as Category[]))),
+      newest: items({ sort: 'newest', pageSize: this.config.layout().newCount }),
+      // Only a home with the section asks for it, so a default store makes the calls it always has.
+      ...(this.config.layout().home.includes('available')
+        ? { available: items({ sort: 'newest', available: true, pageSize: AVAILABLE_GRID }) }
+        : {}),
     });
   }
 

@@ -1,0 +1,178 @@
+/*
+ * theme-market.css: the market theme (loom21 docs/MARKET_PLAN.md, section 1) for retailers and catalogue shops. Neutral
+ * and crisp: a white page, light grey surfaces, ink text, one accent (teal by default, the merchant's choice), Inter
+ * only, 8px corners. Its building blocks (the compact-search header, the collections grid, bordered cards, the filters
+ * sidebar, quick-add) style themselves from the tokens below; here are the tokens, the type, the wide grid's fifth
+ * column and the phone buy bar.
+ *
+ * The tokens are on body too, as in the gallery theme: the build inlines only rules that match an element inside
+ * <html>, so the first paint has them. The merchant's accent comes from --store-accent (StoreConfig sets it with its
+ * derived roles, galleryAccentRoles); the fallbacks here are the default teal's. Dark tokens only without
+ * data-scheme="light" (the colorScheme setting). No images, and no font but Inter (400 and 500).
+ */
+@use 'sass:meta';
+@use '../fonts';
+
+@include fonts.modern;
+
+$root: ":root:where([data-theme='market'])";
+$dark: ":root:where([data-theme='market']:not([data-scheme='light']))";
+
+#{$root},
+#{$root} body {
+  --accent: var(--store-accent, #0f766e);
+  --accent-deep: var(--store-accent-deep, #0b5f58);
+  --accent-soft: var(--store-accent-soft, #e0eeec);
+  /* 5.5:1 on --bg for the default teal */
+  --accent-ink: var(--accent);
+  --accent-text: #ffffff;
+  --bg: #ffffff;
+  --fg: #111827;
+  /* 7.6:1 on --bg, 7.0:1 on --surface */
+  --muted: #4b5563;
+  --surface: #f4f5f7;
+  --border: #e3e5e8;
+  --radius: 8px;
+  --radius-sm: 6px;
+  --max: 1320px;
+  --font-body: #{meta.inspect(fonts.$sans)};
+  --font-display: var(--font-body);
+  --display-weight: 500;
+  --display-features: normal;
+  --space-section: 40px;
+  --space-block: 24px;
+  --gap-grid: 12px;
+  /* The tileRatio setting (below): the bordered card's photo box, as width / height. */
+  --tile-ratio: 1;
+  /* Product photos whole on white (contain), in a 1px line. */
+  --card-bg: #ffffff;
+  --card-pad: 8px;
+  --card-line: var(--border);
+  --card-shadow: none;
+  --card-shadow-hover: 0 6px 18px -8px rgba(17, 24, 39, 0.18);
+  --header-bg: var(--bg);
+  --header-fg: var(--fg);
+  --footer-bg: var(--surface);
+  --footer-fg: var(--fg);
+  --focus-ring: var(--accent-ink);
+  font-family: var(--font-body);
+}
+
+@media (prefers-color-scheme: dark) {
+  #{$dark},
+  #{$dark} body {
+    --accent-deep: var(--store-accent-deep-dark, #06443f);
+    --accent-soft: var(--store-accent-soft-dark, #164440);
+    /* At least 5:1 on --bg and --surface for any accent; 11:1 for the default teal */
+    --accent-ink: var(--store-accent-ink-dark, #b4d5d1);
+    --bg: #111316;
+    --fg: #f3f4f6;
+    /* 7.9:1 on --bg, 7.2:1 on --surface */
+    --muted: #a3a9b2;
+    --surface: #1a1d21;
+    --border: #2b2f36;
+    /* Photos keep a light ground, so a dark product on a transparent photo still shows. */
+    --card-bg: #eef0f2;
+    --card-shadow-hover: 0 6px 18px -8px rgba(0, 0, 0, 0.6);
+  }
+}
+
+/* The tileRatio setting (data-tile-ratio). */
+@each $ratio, $value in ('1/1': 1, '4/5': calc(4 / 5), '3/4': calc(3 / 4)) {
+  :root:where([data-theme='market'][data-tile-ratio='#{$ratio}']),
+  :root:where([data-theme='market'][data-tile-ratio='#{$ratio}']) body {
+    --tile-ratio: #{$value};
+  }
+}
+
+#{$root} {
+  /* Type: Inter only. Headings and the store's name in its 500, a little tight. */
+  :is(h1, h2, h3, .brand, .section__title) {
+    font-family: var(--font-display);
+    font-weight: var(--display-weight);
+    letter-spacing: -0.01em;
+  }
+  h1 {
+    letter-spacing: -0.02em;
+  }
+
+  /* Links and the focus ring in --accent-ink (the accent itself in light mode, a light tint of it in dark mode). */
+  a {
+    color: var(--accent-ink);
+  }
+  :focus-visible {
+    outline-color: var(--focus-ring);
+  }
+  .button--primary:hover:not(:disabled) {
+    background: var(--accent-deep);
+    border-color: var(--accent-deep);
+  }
+
+  .footer {
+    background: var(--footer-bg);
+    color: var(--footer-fg);
+  }
+
+  /* The grid switch's columns (4 on a desktop) and a fifth from 1440px. Comfortable density: a wider gap. */
+  @media (min-width: 1440px) {
+    .grid--cols {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+  }
+  .grid--cols:not(.grid--compact) {
+    gap: 24px;
+  }
+
+  /* The bordered card: a soft lift on hover. */
+  .bcard {
+    transition:
+      border-color 0.15s,
+      box-shadow 0.15s;
+  }
+  .bcard:hover {
+    box-shadow: var(--card-shadow-hover);
+  }
+
+  /* The stickyBuyBar switch: phones only, fixed at the bottom once the main button has scrolled away; the page ends with room for it. */
+  .buybar {
+    display: none;
+  }
+  @media (max-width: 899px) {
+    .buybar {
+      position: fixed;
+      inset: auto 0 0;
+      z-index: 15;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+      background: var(--bg);
+      border-top: 1px solid var(--border);
+      transform: translateY(100%);
+      visibility: hidden;
+      transition:
+        transform 0.25s ease,
+        visibility 0s 0.25s;
+    }
+    .buybar.is-shown {
+      transform: none;
+      visibility: visible;
+      transition: transform 0.25s ease;
+    }
+    body:has(.buybar) {
+      padding-bottom: calc(68px + env(safe-area-inset-bottom));
+    }
+  }
+  .buybar__price {
+    font-weight: 500;
+    font-size: 1.15rem;
+    white-space: nowrap;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .buybar,
+    .buybar.is-shown {
+      transition: none;
+    }
+  }
+}

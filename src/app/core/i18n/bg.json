@@ -36,6 +36,7 @@
   "home.promise.originalTitle": "Един екземпляр",
   "home.promise.originalText": "Всеки оригинал съществува само веднъж: продаден ли е, няма друг.",
   "catalog.sort": "Подреди по",
+  "catalog.perPage": "На страница",
   "catalog.sort.newest": "Най-нови",
   "catalog.sort.name": "Име",
   "catalog.sort.price_asc": "Цена: от ниска към висока",

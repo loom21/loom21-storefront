@@ -12,4 +12,8 @@ export const SETTINGS = {
   cardStyle: { key: 'cardStyle', type: 'enum', values: ['plain', 'mat', 'bordered'] },
   paperTexture: { key: 'paperTexture', type: 'boolean' },
   colorScheme: { key: 'colorScheme', type: 'enum', values: ['auto', 'light'] },
+  // The market theme's (loom21 docs/MARKET_PLAN.md, section 1): the grid's density (compact: the grid switch's compact
+  // gap; comfortable: its airy one) and the showSatsInGrid switch.
+  gridDensity: { key: 'gridDensity', type: 'enum', values: ['compact', 'comfortable'] },
+  showSatsInGrid: { key: 'showSatsInGrid', type: 'boolean' },
 } as const satisfies Record<string, SettingDef>;

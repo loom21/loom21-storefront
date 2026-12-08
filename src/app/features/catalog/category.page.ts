@@ -16,7 +16,7 @@ import { FilteredCatalogComponent } from '../../shared/filters/filtered-catalog.
 import { NotFoundPage } from '../not-found/not-found.page';
 import { loadFiltered } from './catalog-loader';
 import { CatalogFilters, NO_FILTERS, isFiltered, readFilters } from './filters';
-import { PAGE_SIZE, ProductListComponent, readPage, readSort } from './product-list.component';
+import { PAGE_SIZE, ProductListComponent, readPage, readPageSize, readSort } from './product-list.component';
 
 type State =
   | { kind: 'loading' }
@@ -93,7 +93,12 @@ type State =
                 [busy]="s.busy"
                 [total]="s.products.totalCount"
               >
-                <app-product-list [paged]="s.products" [sort]="s.sort" [empty]="filtered(s.filters) ? 'filters.none' : 'catalog.empty'" />
+                <app-product-list
+                  [paged]="s.products"
+                  [sort]="s.sort"
+                  [perPage]="true"
+                  [empty]="filtered(s.filters) ? 'filters.none' : 'catalog.empty'"
+                />
               </app-filtered-catalog>
             } @else {
               <app-product-list [paged]="s.products" [sort]="s.sort" />
@@ -132,12 +137,13 @@ export class CategoryPage {
       map(([params, query]) => ({
         slug: params.get('slug') ?? '',
         page: readPage(query.get('page')),
+        pageSize: this.sidebar() ? readPageSize(query.get('pageSize')) : PAGE_SIZE,
         sort: readSort(query.get('sort')),
         available: this.gallery() && this.toggle() && query.get('available') === '1',
         filters: this.sidebar() ? readFilters(query) : NO_FILTERS,
       })),
-      switchMap(({ slug, page, sort, available, filters }) =>
-        combineLatest([this.api.categories(), this.list(slug, sort, page, available, filters)]).pipe(
+      switchMap(({ slug, page, pageSize, sort, available, filters }) =>
+        combineLatest([this.api.categories(), this.list(slug, sort, page, pageSize, available, filters)]).pipe(
           map(([categories, list]): State => {
             const category = categories.find(c => c.slug === slug);
             return category ? { kind: 'ready', category, sort, available, busy: false, ...list } : { kind: 'missing' };
@@ -153,8 +159,8 @@ export class CategoryPage {
   );
 
   /** The products; with the sidebar, its facets too (loadFiltered). */
-  private list(slug: string, sort: ProductSort, page: number, available: boolean, filters: CatalogFilters) {
-    if (this.sidebar()) return loadFiltered(this.api, { category: slug, sort, page, pageSize: PAGE_SIZE }, filters);
+  private list(slug: string, sort: ProductSort, page: number, pageSize: number, available: boolean, filters: CatalogFilters) {
+    if (this.sidebar()) return loadFiltered(this.api, { category: slug, sort, page, pageSize }, filters);
     return this.api.products(this.query(slug, sort, page, available)).pipe(map(products => ({ products, facets: null, filters })));
   }
 
