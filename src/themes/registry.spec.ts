@@ -3,8 +3,8 @@ import { SETTINGS } from './settings';
 import type { LayoutSwitches } from './types';
 
 describe('themes', () => {
-  it('knows default, gallery and rosha; an unknown id, null or a wrong case is the default', () => {
-    expect(Object.keys(THEMES).sort()).toEqual(['default', 'gallery', 'rosha']);
+  it('knows default, gallery, rosha and market; an unknown id, null or a wrong case is the default', () => {
+    expect(Object.keys(THEMES).sort()).toEqual(['default', 'gallery', 'market', 'rosha']);
     for (const id of ['default', 'Gallery', '', 'nope', null, undefined]) expect(resolveTheme(id).id, String(id)).toBe('default');
     expect(resolveTheme('gallery').id).toBe('gallery');
   });
@@ -100,11 +100,87 @@ describe('themes', () => {
       collectionFilters: 'sidebar',
     };
     const shown = renderable(later);
-    expect(shown.header).toBe('split');
-    expect(shown.hero).toBe('full');
-    expect(shown.home).toEqual(['collections-bar', 'new', 'available']);
+    expect(shown.header).toBe('compact-search');
+    // Built in M5b.
+    expect(shown.hero).toBe('split');
+    expect(shown.home).toEqual(['collections-grid', 'new', 'collections-bar', 'available']);
     expect(shown.card).toBe('bordered');
-    expect(shown.cardAction).toBe('none');
-    expect(shown.collectionFilters).toBe('chips');
+    // Built in M4.
+    expect(shown.cardAction).toBe('quick-add');
+    expect(shown.collectionFilters).toBe('sidebar');
+  });
+
+  it('keeps the existing themes as they were (M3 adds blocks, switched on by no existing manifest)', () => {
+    const d = resolveTheme('default').layout;
+    expect([d.header, d.card, d.newCount, d.home]).toEqual(['split', 'plain', 12, ['collections-bar', 'spotlights', 'new']]);
+    expect(d.showSatsInGrid).toBe(true);
+    expect([d.cardAction, d.collectionFilters]).toEqual(['none', 'chips']);
+    for (const id of ['gallery', 'rosha']) {
+      const g = resolveTheme(id).layout;
+      expect([g.header, g.card, g.showSatsInGrid, g.home], id).toEqual([
+        'centered',
+        'mat',
+        false,
+        ['collections-bar', 'spotlights', 'available', 'about', 'promise'],
+      ]);
+      expect([g.cardAction, g.collectionFilters], id).toEqual(['none', 'toggle']);
+    }
+  });
+
+  it('resolves market, the public catalogue theme, with its switches and defaults (loom21 docs/MARKET_PLAN.md, section 1)', () => {
+    expect(THEMES['market'].visibility).toBe('public');
+    expect('test-blocks' in THEMES).toBe(false);
+    const t = resolveTheme('market');
+    expect(t.id).toBe('market');
+    expect(t.lineage).toEqual(['market']);
+    expect(t.stylesheet).toBe('theme-market');
+    expect(t.layout).toEqual({
+      header: 'compact-search',
+      nav: 'collections',
+      hero: 'split',
+      home: ['spotlights', 'collections-grid', 'new', 'available'],
+      grid: { desktop: 4, tablet: 3, phone: 2, density: 'compact' },
+      card: 'bordered',
+      cardAction: 'quick-add',
+      showSatsInGrid: true,
+      newCount: 8,
+      collectionFilters: 'sidebar',
+      productLayout: 'gallery-left',
+      stickyBuyBar: true,
+      footer: 'plain',
+    });
+    expect(t.settings).toEqual({ accent: '#0f766e', colorScheme: 'auto', tileRatio: '1/1', gridDensity: 'compact', showSatsInGrid: true });
+    expect(themeAttributes(t)).toEqual({
+      'data-fonts': null,
+      'data-scheme': null,
+      'data-tile-ratio': '1/1',
+      'data-card': null,
+      'data-paper': null,
+    });
+  });
+
+  it("applies market's settings: grid density, sats in the grid, tile ratio; ignores other themes' settings", () => {
+    const t = resolveTheme('market', {
+      gridDensity: 'comfortable',
+      showSatsInGrid: false,
+      tileRatio: '3/4',
+      cardStyle: 'mat',
+      fontPairing: 'classic',
+      colorScheme: 'light',
+    });
+    expect(t.layout.grid).toEqual({ desktop: 4, tablet: 3, phone: 2, density: 'airy' });
+    expect(t.layout.showSatsInGrid).toBe(false);
+    expect(t.layout.card).toBe('bordered');
+    expect(themeAttributes(t)).toMatchObject({ 'data-tile-ratio': '3/4', 'data-fonts': null, 'data-scheme': 'light' });
+    // A bad value keeps the default.
+    expect(resolveTheme('market', { gridDensity: 'airy', showSatsInGrid: 'no' }).layout).toMatchObject({
+      grid: { density: 'compact' },
+      showSatsInGrid: true,
+    });
+    // The other themes don't take them: default keeps its airy grid and its sats.
+    expect(resolveTheme('default', { gridDensity: 'compact', showSatsInGrid: false }).layout).toMatchObject({
+      grid: { density: 'airy' },
+      showSatsInGrid: true,
+    });
   });
 });

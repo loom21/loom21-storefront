@@ -39,6 +39,7 @@ export default defineConfig({
     store(4101, 'l21_pk_live_bg', 30),
     store(4103, 'l21_pk_live_rosha', 0),
     store(4104, 'l21_pk_live_gallery', 0),
+    store(4106, 'l21_pk_live_market', 0),
     {
       command: 'node dist/loom21-storefront/server/server.mjs',
       url: 'http://localhost:4102/healthz',

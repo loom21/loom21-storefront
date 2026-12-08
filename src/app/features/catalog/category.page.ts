@@ -4,7 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { catchError, combineLatest, map, of, startWith, switchMap, tap } from 'rxjs';
 import { loadFailure } from '../../core/api/api-error';
 import { ProductQuery, StorefrontApi } from '../../core/api/storefront-api';
-import type { Category, Paged, ProductSort, ProductSummary } from '../../core/api/types';
+import type { Category, Paged, ProductFacets, ProductSort, ProductSummary } from '../../core/api/types';
 import { responseStatus } from '../../core/http-status';
 import { TPipe } from '../../core/i18n/i18n.service';
 import { SeoService } from '../../core/seo/seo.service';
@@ -12,24 +12,48 @@ import { StoreConfig } from '../../core/store/store-config';
 import { CollectionsBarComponent } from '../../shared/collections-bar.component';
 import { LoadFailedComponent } from '../../shared/load-failed.component';
 import { SectionHeadingComponent } from '../../shared/section-heading.component';
+import { FilteredCatalogComponent } from '../../shared/filters/filtered-catalog.component';
 import { NotFoundPage } from '../not-found/not-found.page';
-import { PAGE_SIZE, ProductListComponent, readPage, readSort } from './product-list.component';
+import { loadFiltered } from './catalog-loader';
+import { CatalogFilters, NO_FILTERS, isFiltered, readFilters } from './filters';
+import { PAGE_SIZE, ProductListComponent, readPage, readPageSize, readSort } from './product-list.component';
 
 type State =
   | { kind: 'loading' }
   | { kind: 'missing' }
   | { kind: 'failed' }
-  | { kind: 'ready'; category: Category; products: Paged<ProductSummary>; sort: ProductSort; available: boolean };
+  | {
+      kind: 'ready';
+      category: Category;
+      products: Paged<ProductSummary>;
+      sort: ProductSort;
+      available: boolean;
+      /** The sidebar's (M4): its facets, the filters in the URL, and busy while a new choice loads over the old list. */
+      facets: ProductFacets | null;
+      filters: CatalogFilters;
+      busy: boolean;
+    };
 
 /**
  * /c/:slug: one category's products, 24 a page, sorted. An unknown category is a 404. Gallery theme: the title block,
  * the collections bar, a toolbar (count · Available only · sort), sold work after the rest; Available only is kept in
- * the URL (?available=1), so it's shareable and rendered on the server.
+ * the URL (?available=1), so it's shareable and rendered on the server. The collectionFilters switch's sidebar (loom21
+ * docs/MARKET_PLAN.md, M4): the filters in the URL too, the facets with the products, the old list kept (dimmed) while a
+ * new choice loads, and a filtered page noindex,follow with its canonical on the unfiltered collection.
  */
 @Component({
   selector: 'app-category-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, TPipe, ProductListComponent, CollectionsBarComponent, NotFoundPage, LoadFailedComponent, SectionHeadingComponent],
+  imports: [
+    RouterLink,
+    TPipe,
+    ProductListComponent,
+    CollectionsBarComponent,
+    NotFoundPage,
+    LoadFailedComponent,
+    SectionHeadingComponent,
+    FilteredCatalogComponent,
+  ],
   template: `
     @let s = state();
     @switch (s.kind) {
@@ -60,7 +84,25 @@ type State =
               <a routerLink="/">{{ 'nav.home' | t }}</a> / <span aria-current="page">{{ s.category.name }}</span>
             </nav>
             <h1>{{ s.category.name }}</h1>
-            <app-product-list [paged]="s.products" [sort]="s.sort" />
+            @if (sidebar()) {
+              <app-filtered-catalog
+                [facets]="s.facets"
+                [filters]="s.filters"
+                [action]="'/c/' + s.category.slug"
+                [current]="s.category.slug"
+                [busy]="s.busy"
+                [total]="s.products.totalCount"
+              >
+                <app-product-list
+                  [paged]="s.products"
+                  [sort]="s.sort"
+                  [perPage]="true"
+                  [empty]="filtered(s.filters) ? 'filters.none' : 'catalog.empty'"
+                />
+              </app-filtered-catalog>
+            } @else {
+              <app-product-list [paged]="s.products" [sort]="s.sort" />
+            }
           </div>
         }
       }
@@ -83,31 +125,50 @@ export class CategoryPage {
   private readonly config = inject(StoreConfig);
   private readonly status = responseStatus();
   readonly gallery = this.config.gallery;
-  /** The collection filters switch: toggle is "Available only"; chips (and sidebar) aren't built yet, so no filter. */
+  /** The collection filters switch: toggle is "Available only" (gallery family), sidebar the filters sidebar (M4); chips has none yet. */
   readonly toggle = computed(() => this.config.layout().collectionFilters === 'toggle');
+  readonly sidebar = computed(() => !this.gallery() && this.config.layout().collectionFilters === 'sidebar');
+  readonly filtered = isFiltered;
+  /** The page shown last, kept on screen while the sidebar's next choice loads. */
+  private last: State = { kind: 'loading' };
 
   readonly state = toSignal(
     combineLatest([this.route.paramMap, this.route.queryParamMap]).pipe(
       map(([params, query]) => ({
         slug: params.get('slug') ?? '',
         page: readPage(query.get('page')),
+        pageSize: this.sidebar() ? readPageSize(query.get('pageSize')) : PAGE_SIZE,
         sort: readSort(query.get('sort')),
         available: this.gallery() && this.toggle() && query.get('available') === '1',
+        filters: this.sidebar() ? readFilters(query) : NO_FILTERS,
       })),
-      switchMap(({ slug, page, sort, available }) =>
-        combineLatest([this.api.categories(), this.api.products(this.query(slug, sort, page, available))]).pipe(
-          map(([categories, products]): State => {
+      switchMap(({ slug, page, pageSize, sort, available, filters }) =>
+        combineLatest([this.api.categories(), this.list(slug, sort, page, pageSize, available, filters)]).pipe(
+          map(([categories, list]): State => {
             const category = categories.find(c => c.slug === slug);
-            return category ? { kind: 'ready', category, products, sort, available } : { kind: 'missing' };
+            return category ? { kind: 'ready', category, sort, available, busy: false, ...list } : { kind: 'missing' };
           }),
           catchError(e => of<State>(loadFailure(e))),
           tap(state => this.describe(state, slug, page)),
-          startWith<State>({ kind: 'loading' }),
+          startWith<State>(this.waiting(slug)),
         ),
       ),
+      tap(state => (this.last = state)),
     ),
     { initialValue: { kind: 'loading' } as State },
   );
+
+  /** The products; with the sidebar, its facets too (loadFiltered). */
+  private list(slug: string, sort: ProductSort, page: number, pageSize: number, available: boolean, filters: CatalogFilters) {
+    if (this.sidebar()) return loadFiltered(this.api, { category: slug, sort, page, pageSize }, filters);
+    return this.api.products(this.query(slug, sort, page, available)).pipe(map(products => ({ products, facets: null, filters })));
+  }
+
+  /** While loading: the sidebar keeps the same collection's page on screen (busy), so the page doesn't jump; else empty. */
+  private waiting(slug: string): State {
+    const last = this.last;
+    return this.sidebar() && last.kind === 'ready' && last.category.slug === slug ? { ...last, busy: true } : { kind: 'loading' };
+  }
 
   /** A gallery store always lists sold work last; default stores ask exactly what they always have. */
   private query(slug: string, sort: ProductSort, page: number, available: boolean): ProductQuery {
@@ -121,12 +182,15 @@ export class CategoryPage {
       return;
     }
     if (state.kind !== 'ready') return;
+    // A filtered view (sidebar): noindex,follow, its canonical the unfiltered collection.
+    const filtered = this.sidebar() && isFiltered(state.filters);
     const store = this.config.store()?.name ?? '';
     this.seo.set({
       title: `${state.category.name} | ${store}`,
       description: this.config.store()?.seoDescription,
-      path: `/c/${slug}${page > 1 ? `?page=${page}` : ''}`,
+      path: filtered ? `/c/${slug}` : `/c/${slug}${page > 1 ? `?page=${page}` : ''}`,
       image: state.category.pictureUrl,
+      filtered,
     });
     this.seo.setJsonLd({
       '@context': 'https://schema.org',

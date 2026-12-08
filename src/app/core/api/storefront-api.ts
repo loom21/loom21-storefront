@@ -19,6 +19,7 @@ import type {
   Post,
   PostSummary,
   Product,
+  ProductFacets,
   ProductSort,
   ProductSummary,
   Quote,
@@ -38,8 +39,27 @@ export interface ProductQuery {
   code?: string | null;
   /** A public custom field's value, "name:value": an original finds its prints (original_code:RH-013). */
   field?: string | null;
+  /** The price as shown (with VAT), both bounds inclusive. */
+  priceMin?: number | null;
+  priceMax?: number | null;
+  /** Brand slugs, comma-separated (only while the store shows brands). */
+  brand?: string | null;
+  /** Filterable fields: name → values, comma-separated; sent as f.<name>=. */
+  fields?: Record<string, string> | null;
   page?: number;
   pageSize?: number;
+}
+
+function productParams(query: ProductQuery): HttpParams {
+  let params = new HttpParams();
+  const set = (name: string, value: unknown) => {
+    if (value !== null && value !== undefined && value !== '' && value !== false) params = params.set(name, String(value));
+  };
+  for (const [name, value] of Object.entries(query)) {
+    if (name !== 'fields') set(name, value);
+    else for (const [field, values] of Object.entries((value ?? {}) as Record<string, string>)) set(`f.${field}`, values);
+  }
+  return params;
 }
 
 /** A status poll's answer: the status, or null when it hasn't changed since `etag` (304). */
@@ -75,11 +95,12 @@ export class StorefrontApi {
   }
 
   products(query: ProductQuery = {}): Observable<Paged<ProductSummary>> {
-    let params = new HttpParams();
-    for (const [name, value] of Object.entries(query)) {
-      if (value !== null && value !== undefined && value !== '' && value !== false) params = params.set(name, String(value));
-    }
-    return this.get<Paged<ProductSummary>>('/products', params);
+    return this.get<Paged<ProductSummary>>('/products', productParams(query));
+  }
+
+  /** What the list can be narrowed by (categories with counts, brands, price, availability, filterable fields). */
+  facets(query: Omit<ProductQuery, 'sort' | 'soldLast' | 'page' | 'pageSize'> = {}): Observable<ProductFacets> {
+    return this.get<ProductFacets>('/products/facets', productParams(query));
   }
 
   product(idOrSlug: string): Observable<Product> {

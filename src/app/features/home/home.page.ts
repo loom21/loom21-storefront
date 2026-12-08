@@ -3,7 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { Observable, catchError, forkJoin, map, of, switchMap } from 'rxjs';
-import { StorefrontApi } from '../../core/api/storefront-api';
+import { ProductQuery, StorefrontApi } from '../../core/api/storefront-api';
 import type { Category, PageType, ProductImage, ProductSummary } from '../../core/api/types';
 import { artworkFields, isOriginalCategory, taglineLines } from '../../core/gallery';
 import type { TextKey } from '../../core/i18n/i18n.service';
@@ -13,14 +13,18 @@ import { StoreConfig } from '../../core/store/store-config';
 import { StoreLink, storeLink } from '../../core/store-link';
 import { MarkdownPipe } from '../../shared/markdown.pipe';
 import { CollectionsBarComponent } from '../../shared/collections-bar.component';
+import { CollectionsGridComponent } from '../../shared/collections-grid.component';
 import { ProductCardComponent } from '../../shared/product-card.component';
 import { BitcoinHelpComponent } from '../../shared/bitcoin-help.component';
 import { SectionHeadingComponent } from '../../shared/section-heading.component';
+import { SplitHeroComponent } from '../../shared/split-hero.component';
 import { PageExcerpt, pageExcerpt } from '../../shared/page-excerpt';
 
 interface HomeData {
   categories: Category[];
   newest: ProductSummary[];
+  /** Outside the gallery family, with an "available" section: the newest products in stock (AVAILABLE_GRID of them). */
+  available?: ProductSummary[];
   /** Gallery only: the About page's first paragraph and image; null when the store has no About page. */
   about?: PageExcerpt | null;
   /** Gallery only: the first (large) piece's size_cm, which a grid's product doesn't carry; null without one. */
@@ -43,9 +47,12 @@ interface SpotlightTile {
 
 /** How many works "Available now" shows on a gallery home: one large and four beside it (G5). */
 const AVAILABLE_NOW = 5;
+/** The "available" section's products outside the gallery family (market). */
+const AVAILABLE_GRID = 12;
 
 /**
- * The store's front page: its name and description, its categories and the 12 newest products. Gallery theme
+ * The store's front page: its name and description, its categories (chips, or tiles with their product counts: the
+ * collections-grid section) and the newest products (the newCount switch: 12, or 8). Gallery theme
  * (loom21 docs/DESIGN_PASS_PLAN.md, D3; loom21 docs/SIGNATURE_PLAN.md, G3-G7): the hero photo, the tagline as the intro under a
  * sprig, the collections bar, five works available now as a wall (the first large, with its size), the About block
  * (the About page's first paragraph and image in a mat, the logo as a signature) and the promise band.
@@ -64,13 +71,18 @@ const AVAILABLE_NOW = 5;
     MarkdownPipe,
     ProductCardComponent,
     CollectionsBarComponent,
+    CollectionsGridComponent,
     SectionHeadingComponent,
     BitcoinHelpComponent,
+    SplitHeroComponent,
   ],
   template: `
     @let store = config.store();
     @let layout = config.layout();
-    <!-- The hero switch: full (the photo, its caption and the tagline under the theme's divider) or none (name, description). -->
+    <!--
+      The hero switch: full (the photo, its caption and the tagline under the theme's divider), split (the photo beside
+      the tagline and the link as a button: SplitHeroComponent) or none (name, description).
+    -->
     @if (layout.hero === 'full') {
       @let hero = store?.heroImage;
       @if (hero || heroLink()) {
@@ -100,6 +112,14 @@ const AVAILABLE_NOW = 5;
           }
         </app-section-heading>
       </section>
+    } @else if (layout.hero === 'split') {
+      <app-split-hero
+        [image]="store?.heroImage ?? null"
+        [tagline]="tagline()"
+        [storeName]="store?.name ?? ''"
+        [heroLink]="heroLink()"
+        [linkText]="heroText()"
+      />
     } @else {
       <section class="hero container">
         <h1>{{ store?.name }}</h1>
@@ -141,6 +161,11 @@ const AVAILABLE_NOW = 5;
                 </ul>
               </section>
             }
+          }
+        }
+        @case ('collections-grid') {
+          @if (data(); as d) {
+            <app-collections-grid [categories]="d.categories" [counts]="counts() ?? null" />
           }
         }
         @case ('spotlights') {
@@ -217,7 +242,24 @@ const AVAILABLE_NOW = 5;
           }
         }
         @case ('available') {
-          @if (data(); as d) {
+          @if (!config.gallery()) {
+            <!-- Outside the gallery family: the newest products in stock, in the theme's grid. -->
+            @if (data()?.available; as available) {
+              @if (available.length) {
+                <section class="container section" data-testid="available-grid">
+                  <h2 class="section__title">{{ 'home.availableNow' | t }}</h2>
+                  <div [class]="config.gridClass()">
+                    @for (p of available; track p.id) {
+                      <app-product-card [product]="p" />
+                    }
+                  </div>
+                  <p class="more">
+                    <a routerLink="/search" [queryParams]="{ available: 1 }">{{ 'home.all' | t }} →</a>
+                  </p>
+                </section>
+              }
+            }
+          } @else if (data(); as d) {
             @if (d.newest.length) {
               <section class="container ghome__section" data-testid="available-now">
                 <app-section-heading [heading]="'home.availableNow' | t" link="/search" [linkText]="'home.allWork' | t" />
@@ -246,9 +288,10 @@ const AVAILABLE_NOW = 5;
             <section class="container section">
               <h2 class="section__title">{{ 'home.newest' | t }}</h2>
               @if (d.newest.length) {
-                <div class="grid">
+                <div [class]="config.gridClass()">
                   @for (p of d.newest; track p.id; let i = $index) {
-                    <app-product-card [product]="p" [eager]="i < 4" />
+                    <!-- Under a split hero's picture, the picture is the largest paint: the cards load normally. -->
+                    <app-product-card [product]="p" [eager]="i < 4 && !splitPicture()" />
                   }
                 </div>
                 <p class="more">
@@ -387,8 +430,22 @@ export class HomePage {
     }),
   );
   readonly shipping = computed(() => this.config.pages().find(p => p.type === 'shipping') ?? null);
+  /** The split hero shows the store's hero picture. */
+  readonly splitPicture = computed(() => this.config.layout().hero === 'split' && !!this.config.store()?.heroImage);
 
   readonly data = toSignal<HomeData>(this.config.gallery() ? this.gallery() : this.default());
+  /**
+   * The collections grid's product counts by category slug (GET /products/facets), only for a home that shows the grid;
+   * null when the facets don't come (the tiles then show no count).
+   */
+  readonly counts = toSignal<Record<string, number> | null>(
+    this.config.layout().home.includes('collections-grid')
+      ? this.api.facets().pipe(
+          map(facets => Object.fromEntries(facets.categories.map(c => [c.slug, c.count]))),
+          catchError(() => of(null)),
+        )
+      : of(null),
+  );
 
   constructor() {
     const store = this.config.store();
@@ -396,7 +453,7 @@ export class HomePage {
       title: store?.seoTitle || store?.name || '',
       description: store?.seoDescription,
       path: '/',
-      image: this.config.layout().hero === 'full' ? (store?.heroImage?.large ?? store?.logoUrl) : store?.logoUrl,
+      image: this.config.layout().hero !== 'none' ? (store?.heroImage?.large ?? store?.logoUrl) : store?.logoUrl,
     });
   }
 
@@ -405,12 +462,18 @@ export class HomePage {
   }
 
   private default(): Observable<HomeData> {
-    return forkJoin({
-      categories: this.api.categories().pipe(catchError(() => of([] as Category[]))),
-      newest: this.api.products({ sort: 'newest', pageSize: 12 }).pipe(
+    const items = (query: ProductQuery) =>
+      this.api.products(query).pipe(
         map(page => page.items),
         catchError(() => of([] as ProductSummary[])),
-      ),
+      );
+    return forkJoin({
+      categories: this.api.categories().pipe(catchError(() => of([] as Category[]))),
+      newest: items({ sort: 'newest', pageSize: this.config.layout().newCount }),
+      // Only a home with the section asks for it, so a default store makes the calls it always has.
+      ...(this.config.layout().home.includes('available')
+        ? { available: items({ sort: 'newest', available: true, pageSize: AVAILABLE_GRID }) }
+        : {}),
     });
   }
 

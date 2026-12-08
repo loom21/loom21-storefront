@@ -65,6 +65,11 @@ for (const scheme of ['light', 'dark'] as const) {
         await expect(page).toHaveScreenshot(`${store.name}-${scheme}-product.png`, shot);
       });
 
+      test('search', async ({ page }) => {
+        await open(page, `${store.base}/search?q=a`);
+        await expect(page).toHaveScreenshot(`${store.name}-${scheme}-search.png`, shot);
+      });
+
       test('footer', async ({ page }) => {
         await open(page, `${store.base}/`);
         const footer = page.locator('app-footer');

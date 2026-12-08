@@ -1,7 +1,9 @@
 // A fake Loom21 Storefront API (/storefront/v1) for local runs and the Playwright tests: a small bee shop, prices
 // before VAT, a checkout that is paid when the test says so; and an artist's store whose photos the mock serves itself
 // (/img/…), so its pages load nothing from anywhere else: in the rosha theme for key l21_pk_live_rosha (4103,
-// rosha.localhost) and in the public gallery theme for l21_pk_live_gallery (4104, gallery.localhost).
+// rosha.localhost) and in the public gallery theme for l21_pk_live_gallery (4104, gallery.localhost); and a catalogue
+// shop in the market theme for l21_pk_live_market (4106, market.localhost): the bee shop's catalogue with 120 products,
+// brands and filterable fields on, its photos the mock's own (config.market changes its setup: see MARKET).
 // Not the real thing: the real API's rules live in loom21.
 //   node e2e/mock-api.mjs            → http://localhost:5179/storefront/v1
 // Test controls (not part of the real API):
@@ -23,9 +25,18 @@
 //                            rateLimitMessages (POST /messages answers 429 rate_limited),
 //                            journal (the bee shop's two posts are published; the artist's journal always is),
 //                            heroLink ({ href, text } or null) and spotlights (a list) for both stores: the artist's
-//                            has a hero link and three spotlights when not set, the bee shop none,
+//                            has a hero link and three spotlights when not set, the bee shop none (the market store
+//                            a hero link: market: { heroLink: null } takes it away),
+//                            heroImage (a ProductImage or null) and tagline (text or null) for the bee shop: none
+//                            when not set; the market store has both (market: { heroImage: null, tagline: null }),
 //                            allowedOrigins (a list: a browser call from any other Origin answers 403
-//                            origin_not_allowed, as the real API does; the store server sends no Origin) }
+//                            origin_not_allowed, as the real API does; the store server sends no Origin),
+//                            extraProducts (that many more bee-shop products, newest first, sold out / low / in
+//                            stock by turn; brands Acme and Hive & Co, a size S–XL and one of eight colours by turn),
+//                            categoryPictures ({ [slug]: url } for the bee shop's categories),
+//                            showBrands (the bee shop shows brands: brandSlug, brand=, the brands facet; ShowBrands),
+//                            filterableFields (the bee shop's public fields that are filters: 'size', 'color', 'material') }
+// GET /products/facets answers like the API's (M1): each facet counted with the other filters (its own left out).
 //   GET  /__test/messages  the messages POST /messages kept (never a filled honeypot's)
 //   POST /__test/pay       pays every open checkout
 //   POST /__test/forget    forgets every checkout (their status is then 404, as after a long time)
@@ -43,6 +54,9 @@ const BG_KEY = 'l21_pk_live_bg';
 const GALLERY_KEY = 'l21_pk_live_gallery';
 // The same artist's store on her private theme: the API says "rosha" for this key (as for Nadya's storefront).
 const ROSHA_KEY = 'l21_pk_live_rosha';
+// A catalogue shop in the market theme (loom21 docs/MARKET_PLAN.md, M5): the bee shop's catalogue with 116 more products
+// (120 in all), brands and three filterable fields on, its photos from this mock (MARKET below).
+const MARKET_KEY = 'l21_pk_live_market';
 const SECRET = process.env.MOCK_API_SECRET || 'l21_ss_test';
 // The platform's host secret (hosted mode): the host lookup needs it, and the API takes it as any store's server secret.
 const HOST_SECRET = 'host-secret-test';
@@ -54,6 +68,7 @@ const HOSTS = {
   // The artist's store twice: rosha.localhost on her private rosha theme, gallery.localhost on the public gallery theme.
   'rosha.localhost': { storefrontId: 4, publishableKey: ROSHA_KEY, language: 'en', isEnabled: true },
   'gallery.localhost': { storefrontId: 5, publishableKey: GALLERY_KEY, language: 'en', isEnabled: true },
+  'market.localhost': { storefrontId: 6, publishableKey: MARKET_KEY, language: 'en', isEnabled: true },
   // Looked up by one test only, so the store server hasn't cached it.
   'fresh.localhost': { storefrontId: 1, publishableKey: KEY, language: 'en', isEnabled: true },
 };
@@ -343,16 +358,63 @@ const BEE_COMMISSIONS = {
   updatedAt: now,
 };
 
+/**
+ * config.extraProducts: that many more bee-shop products, newer than the others, in Honey and Candles by turn, with
+ * stock 0, 2 and 8 by turn (sold out, low, in stock): a catalogue big enough for the building blocks' tests.
+ */
+const extraProducts = () =>
+  Array.from({ length: Math.min(200, conf().extraProducts ?? 0) }, (_, i) => ({
+    id: 200 + i,
+    slug: `extra-${i + 1}`,
+    name: `Extra product ${i + 1} with a name long enough to need two lines`,
+    categoryId: categories[i % 2].id,
+    category: categories[i % 2].name,
+    categorySlug: categories[i % 2].slug,
+    brand: ['Acme', 'Hive & Co'][Math.floor(i / 2) % 2],
+    model: null,
+    measure: 'pc',
+    isService: false,
+    price: 5 + i,
+    code: null,
+    publicDescription: null,
+    stock: [0, 2, 8][i % 3],
+    created: 10 + i,
+    customFields: [
+      { name: 'size', label: 'Size', value: ['S', 'M', 'L', 'XL'][i % 4] },
+      { name: 'color', label: 'Colour', value: ['Amber', 'Black', 'Blue', 'Green', 'Grey', 'Red', 'White', 'Yellow'][i % 8] },
+    ],
+    priceTiers: [],
+    images: 1,
+  }));
+
 /** The current request's store: the artist's for the gallery and rosha keys, the bee shop for the others. */
 const isGallery = () => state.key === GALLERY_KEY || state.key === ROSHA_KEY;
+/** The market store (MARKET_KEY): the bee shop's catalogue, set up as a catalogue shop. */
+const isMarket = () => state.key === MARKET_KEY;
+const MARKET = {
+  theme: 'market',
+  extraProducts: 116,
+  showBrands: true,
+  filterableFields: ['size', 'color', 'material'],
+  categoryPictures: { honey: `${MOCK_ORIGIN}/img/honey/800/600.svg`, candles: `${MOCK_ORIGIN}/img/candles/800/600.svg` },
+  // The split hero (M5b): a picture (no size, as the API's hero), a two-line tagline and a hero link.
+  heroImage: art('market-hero', 16, 9),
+  tagline: 'Everything for the beekeeper\nHives, tools, honey and candles, shipped in two days',
+  heroLink: { href: '/c/honey', text: 'Shop the honey harvest' },
+};
+/**
+ * The bee shop's settings for this request: the tests' (POST /__test/config); for the market store its own (MARKET),
+ * which config.market changes (the tests' other settings, as stock or themeSettings, apply to it too).
+ */
+const conf = () => (isMarket() ? { ...state.config, ...MARKET, ...(state.config.market ?? {}) } : state.config);
 const catalog = () =>
   isGallery()
     ? { categories: galleryCategories, products: galleryProducts, pages: galleryPages, publicFields: GALLERY_PUBLIC_FIELDS }
     : {
-        categories,
-        products: baseProducts,
+        categories: categories.map(c => ({ ...c, pictureUrl: conf().categoryPictures?.[c.slug] ?? c.pictureUrl })),
+        products: [...baseProducts, ...extraProducts()],
         pages: state.config.beeCommissionsPage ? [...pages, BEE_COMMISSIONS] : pages,
-        publicFields: ['material'],
+        publicFields: ['material', 'size', 'color'],
       };
 const allProducts = [...baseProducts, ...galleryProducts];
 
@@ -419,20 +481,99 @@ function summary(p) {
     price: priceOf(p),
     priceSats: state.config.hidePrices ? null : sats(priceOf(p)),
     currency: 'EUR',
-    image: p.images ? (p.art ? artPhoto(p.slug, p.ratio) : image(p.slug)) : null,
+    // The market store's photos are this mock's, square, so its pages (and Lighthouse) load nothing from elsewhere.
+    image: p.images ? (p.art ? artPhoto(p.slug, p.ratio) : isMarket() ? artPhoto(p.slug, [1, 1]) : image(p.slug)) : null,
     availability: availability(p),
     updatedAt: now,
+    // ShowBrands: off unless a test turns it on for the bee shop.
+    brandSlug: brandsShown() && p.brand ? slugify(p.brand) : null,
+    // A price above 0 and one unit can be bought now (no variants anywhere).
+    canQuickAdd: priceOf(p) > 0 && (p.isService || stockOf(p) > 0),
   };
 }
 
+const inStock = p => p.isService || stockOf(p) > 0;
+const slugify = name =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+const brandsShown = () => !isGallery() && !!conf().showBrands;
+const filterable = () => (isGallery() ? [] : (conf().filterableFields ?? []));
+/** A repeated or comma-separated parameter's values, trimmed and lower-cased. */
+const values = (params, name) =>
+  params
+    .getAll(name)
+    .flatMap(v => v.split(','))
+    .map(v => v.trim().toLowerCase())
+    .filter(Boolean);
+const fieldValue = (p, name) => p.customFields.find(f => f.name === name)?.value;
+/** The price as shown, with VAT (the bee shop charges 20%, the artist none). */
+const gross = p => Math.round(priceOf(p) * (isGallery() ? 1 : 1.2) * 100) / 100;
+
+/**
+ * GET /products' and /products/facets' filters: category, q, available, code, field, priceMin and priceMax (as shown,
+ * with VAT), brand and f.<field> (M1). `skip` leaves one out ('category', 'available', 'price', 'brand' or 'f.<field>'),
+ * for its facet. { list, byName } or { error }.
+ */
+function filtered(params, skip = null) {
+  const { products, categories: cats, publicFields } = catalog();
+  let list = [...products];
+  const category = params.get('category');
+  if (category && skip !== 'category') {
+    const c = cats.find(x => x.slug === category || x.id === category);
+    list = c ? list.filter(p => p.categoryId === c.id) : [];
+  }
+  // q: the name, the category's name or the public description, like the API (without its Bulgarian stemming).
+  const q = (params.get('q') ?? '').trim().toLowerCase();
+  const byName = p => !!q && p.name.toLowerCase().includes(q);
+  if (q) list = list.filter(p => byName(p) || [p.category, p.publicDescription].some(t => t?.toLowerCase().includes(q)));
+  if (params.get('available') === 'true' && skip !== 'available') list = list.filter(inStock);
+  const code = params.get('code')?.trim();
+  if (code) list = list.filter(p => p.code === code);
+  const field = params.get('field');
+  if (field) {
+    const at = field.indexOf(':');
+    const name = at > 0 ? field.slice(0, at) : '';
+    if (!publicFields.includes(name)) return { error: { field: ['not a public field'] } };
+    const value = field.slice(at + 1);
+    list = list.filter(p => p.customFields.some(f => f.name === name && String(f.value) === value));
+  }
+  if (skip !== 'price') {
+    const min = Number(params.get('priceMin') ?? NaN);
+    const max = Number(params.get('priceMax') ?? NaN);
+    if (Number.isFinite(min)) list = list.filter(p => gross(p) >= min);
+    if (Number.isFinite(max)) list = list.filter(p => gross(p) <= max);
+  }
+  if (params.has('brand')) {
+    if (!brandsShown()) return { error: { brand: ['the store does not show brands'] } };
+    const brands = values(params, 'brand');
+    if (skip !== 'brand') list = list.filter(p => p.brand && brands.includes(slugify(p.brand)));
+  }
+  for (const key of new Set(params.keys())) {
+    if (!key.startsWith('f.')) continue;
+    const name = key.slice(2);
+    const wanted = values(params, key);
+    if (!filterable().includes(name) || !wanted.length) return { error: { [key]: ['not a filterable field'] } };
+    if (skip !== key) list = list.filter(p => wanted.includes(String(fieldValue(p, name) ?? '').toLowerCase()));
+  }
+  return { list, byName };
+}
+
 function full(p) {
+  // One product has brandSlug but not canQuickAdd (a summary's only), as the API's.
+  const { canQuickAdd: _, ...rest } = summary(p);
   return {
-    ...summary(p),
+    ...rest,
     category: p.category,
     model: p.model,
     priceTiers: p.priceTiers,
     images: Array.from({ length: p.images }, (_, i) =>
-      p.art ? artPhoto(i ? `${p.slug}-${i}` : p.slug, p.ratio) : image(`${p.slug}-${i}`),
+      p.art
+        ? artPhoto(i ? `${p.slug}-${i}` : p.slug, p.ratio)
+        : isMarket()
+          ? artPhoto(i ? `${p.slug}-${i}` : p.slug, [1, 1])
+          : image(`${p.slug}-${i}`),
     ),
     customFields: p.customFields,
     code: p.code,
@@ -504,8 +645,8 @@ const GALLERY_SPOTLIGHTS = [
   { eyebrow: 'Made to order', title: 'Wreaths from the garden', href: '/pages/commissions', image: artPhoto('spot-wreath', [4, 3]) },
   { eyebrow: null, title: 'Gift cards', href: 'https://gifts.rosha.example/cards', image: artPhoto('spot-gift', [4, 3]) },
 ];
-const heroLinkOf = fallback => ('heroLink' in state.config ? state.config.heroLink : fallback);
-const spotlightsOf = fallback => state.config.spotlights ?? fallback;
+const heroLinkOf = fallback => ('heroLink' in conf() ? conf().heroLink : fallback);
+const spotlightsOf = fallback => conf().spotlights ?? fallback;
 
 // POST /messages: the answers' checks the real API makes against the questions.
 function answerProblem(q, v) {
@@ -560,6 +701,7 @@ const THEME_SETTINGS = {
   default: { accent: '#1f6feb', fontPairing: 'modern', colorScheme: 'auto' },
   gallery: GALLERY_SETTINGS,
   rosha: { ...GALLERY_SETTINGS, paperTexture: true },
+  market: { accent: '#0f766e', colorScheme: 'auto', tileRatio: '1/1', gridDensity: 'compact', showSatsInGrid: true },
 };
 
 /**
@@ -607,7 +749,7 @@ function store(preview = null) {
       spotlights: spotlightsOf(GALLERY_SPOTLIGHTS),
     };
   return {
-    name: 'Bee shop',
+    name: isMarket() ? 'Hive Supply' : 'Bee shop',
     logoUrl: null,
     supportEmail: 'help@bees.example',
     currency: 'EUR',
@@ -623,9 +765,10 @@ function store(preview = null) {
     seoDescription: 'Honey, candles and hive inspections.',
     socialLinks: ['https://instagram.com/bees'],
     footerText: 'Bee shop Ltd, Sofia',
-    ...look(c.theme ?? 'default', '#c47f00', preview),
-    heroImage: null,
-    tagline: null,
+    // The market store is new: no accent colour from before theme settings, so its theme's default shows.
+    ...look(conf().theme ?? 'default', isMarket() ? null : '#c47f00', preview),
+    heroImage: conf().heroImage ?? null,
+    tagline: conf().tagline ?? null,
     forms: forms(),
     journal: postsOf().length > 0,
     heroLink: heroLinkOf(null),
@@ -801,7 +944,8 @@ const server = createServer(async (req, res) => {
     return problem(res, 403, 'origin_not_allowed', { detail: `Origin ${origin} isn't allowed for this storefront.` });
 
   const key = req.headers['loom21-publishable-key'];
-  if (![KEY, BG_KEY, GALLERY_KEY, ROSHA_KEY].includes(key) || state.config.storeDisabled) return problem(res, 401, 'invalid_key');
+  if (![KEY, BG_KEY, GALLERY_KEY, ROSHA_KEY, MARKET_KEY].includes(key) || state.config.storeDisabled)
+    return problem(res, 401, 'invalid_key');
   state.key = key;
   state.language = key === BG_KEY ? 'bg' : state.config.language;
   const serverSecret = req.headers['loom21-server-secret'];
@@ -867,18 +1011,59 @@ const server = createServer(async (req, res) => {
     });
   }
 
+  if (req.method === 'GET' && route === '/products/facets') {
+    // Like the API's: each facet counted with every other filter (its own left out). Brands with showBrands, fields
+    // with filterableFields (the bee shop's only).
+    const all = filtered(url.searchParams);
+    if (all.error) return problem(res, 422, 'validation_failed', { errors: all.error });
+    const byCategory = filtered(url.searchParams, 'category').list;
+    const byAvailability = filtered(url.searchParams, 'available').list;
+    const prices = filtered(url.searchParams, 'price').list.map(gross);
+    return send(res, 200, {
+      total: all.list.length,
+      categories: catalog()
+        .categories.map(c => ({ slug: c.slug, name: c.name, count: byCategory.filter(p => p.categoryId === c.id).length }))
+        .filter(c => c.count > 0),
+      brands: brandsShown()
+        ? [
+            ...new Set(
+              catalog()
+                .products.filter(p => p.brand)
+                .map(p => p.brand),
+            ),
+          ]
+            .sort()
+            .map(name => ({
+              slug: slugify(name),
+              name,
+              count: filtered(url.searchParams, 'brand').list.filter(p => p.brand === name).length,
+            }))
+            .filter(b => b.count > 0)
+        : [],
+      price: { min: prices.length ? Math.min(...prices) : null, max: prices.length ? Math.max(...prices) : null },
+      availability: { inStock: byAvailability.filter(inStock).length, outOfStock: byAvailability.filter(p => !inStock(p)).length },
+      fields: filterable()
+        .map(name => {
+          const counts = new Map();
+          let label = name;
+          for (const p of filtered(url.searchParams, `f.${name}`).list) {
+            const field = p.customFields.find(f => f.name === name);
+            if (!field) continue;
+            label = field.label;
+            counts.set(String(field.value), (counts.get(String(field.value)) ?? 0) + 1);
+          }
+          const values = [...counts]
+            .map(([value, count]) => ({ value, count }))
+            .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
+          return { name, label, values: values.slice(0, 50) };
+        })
+        .filter(f => f.values.length),
+    });
+  }
   if (req.method === 'GET' && route === '/products') {
-    const { products, categories: cats, publicFields } = catalog();
-    let list = [...products];
-    const category = url.searchParams.get('category');
-    if (category) {
-      const c = cats.find(x => x.slug === category || x.id === category);
-      list = c ? list.filter(p => p.categoryId === c.id) : [];
-    }
-    // q: the name, the category's name or the public description, like the API (without its Bulgarian stemming).
-    const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
-    const byName = p => !!q && p.name.toLowerCase().includes(q);
-    if (q) list = list.filter(p => byName(p) || [p.category, p.publicDescription].some(t => t?.toLowerCase().includes(q)));
+    const { list, error, byName } = filtered(url.searchParams);
+    if (error) return problem(res, 422, 'validation_failed', { errors: error });
+    const q = (url.searchParams.get('q') ?? '').trim();
     const sort = url.searchParams.get('sort') || 'newest';
     if (!['newest', 'name', 'price_asc', 'price_desc'].includes(sort))
       return problem(res, 422, 'validation_failed', { errors: { sort: ['bad sort'] } });
@@ -888,18 +1073,6 @@ const server = createServer(async (req, res) => {
       price_asc: (a, b) => priceOf(a) - priceOf(b),
       price_desc: (a, b) => priceOf(b) - priceOf(a),
     }[sort];
-    const inStock = p => p.isService || stockOf(p) > 0;
-    if (url.searchParams.get('available') === 'true') list = list.filter(inStock);
-    const code = url.searchParams.get('code')?.trim();
-    if (code) list = list.filter(p => p.code === code);
-    const field = url.searchParams.get('field');
-    if (field) {
-      const at = field.indexOf(':');
-      const name = at > 0 ? field.slice(0, at) : '';
-      if (!publicFields.includes(name)) return problem(res, 422, 'validation_failed', { errors: { field: ['not a public field'] } });
-      const value = field.slice(at + 1);
-      list = list.filter(p => p.customFields.some(f => f.name === name && String(f.value) === value));
-    }
     // With soldLast what's in stock first, then name matches, then the sort's order (stable sorts keep each part's order).
     list.sort(by);
     if (q) list.sort((a, b) => Number(byName(b)) - Number(byName(a)));
@@ -948,7 +1121,7 @@ const server = createServer(async (req, res) => {
     if (known) return send(res, 201, known);
     const short = [];
     for (const item of b.items) {
-      const p = allProducts.find(x => x.id === item.productId);
+      const p = [...allProducts, ...extraProducts()].find(x => x.id === item.productId);
       if (p && !p.isService && stockOf(p) < item.quantity)
         short.push({ productId: p.id, requested: item.quantity, available: Math.max(0, stockOf(p)) });
     }

@@ -22,6 +22,11 @@ export interface SeoTags {
   path?: string;
   image?: string | null;
   noindex?: boolean;
+  /**
+   * A filtered view of `path` (the collection filters, loom21 docs/MARKET_PLAN.md, M4): robots noindex,follow, so its
+   * products are still found, with the canonical (and og:url) on `path`, the unfiltered page.
+   */
+  filtered?: boolean;
   type?: 'website' | 'product' | 'article';
   /** An article's dates (ISO): article:published_time and article:modified_time. */
   published?: string | null;
@@ -80,7 +85,7 @@ export class SeoService {
     this.title.setTitle(tags.title);
     const description = plainText(tags.description).slice(0, 300);
     this.tag('name', 'description', description);
-    this.tag('name', 'robots', tags.noindex ? 'noindex' : null);
+    this.tag('name', 'robots', tags.noindex ? 'noindex' : tags.filtered ? 'noindex,follow' : null);
     this.tag('property', 'og:title', tags.title);
     this.tag('property', 'og:description', description);
     this.tag('property', 'og:type', tags.type ?? 'website');

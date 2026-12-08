@@ -6,21 +6,31 @@ import type { Type } from '@angular/core';
  * and optional slot components. Values marked "later" are typed now; resolveTheme renders the nearest built one.
  */
 
-/** split: brand, then search and links (default). centered: brand, a centred nav row, icons (gallery). compact-search: later (market), as split. */
+/**
+ * split: brand, then search and links (default). centered: brand, a centred nav row, icons (gallery). compact-search: the
+ * brand, a collections menu, a search field in the bar (below 900px an icon that opens it) and the cart (market).
+ */
 export type HeaderStyle = 'centered' | 'split' | 'compact-search';
 export type NavSource = 'pages' | 'collections' | 'both';
-/** full: the hero photo with its caption and the tagline under it. none: the store's name and description. split: later, as full. */
+/**
+ * full: the hero photo with its caption and the tagline under it. none: the store's name and description. split: the
+ * photo beside the tagline and the hero link as a button; a band without the photo, nothing without any (SplitHeroComponent).
+ */
 export type HeroStyle = 'full' | 'split' | 'none';
-/** collections-grid: later, as collections-bar. journal: later, nothing yet. */
+/**
+ * collections-bar: the categories as links. collections-grid: a tile per category (its picture or a placeholder, its name
+ * and product count). new: the newest products (newCount of them). journal: later, nothing yet.
+ */
 export type HomeSection = 'spotlights' | 'collections-bar' | 'collections-grid' | 'available' | 'new' | 'about' | 'promise' | 'journal';
 /**
  * The cardStyle setting, where a theme offers it. In the gallery family: mat, each photo in a mounted mat; plain, the
- * photo on its own; bordered, the photo in a thin line. The default grid's card is the same for all three.
+ * photo on its own; bordered, the photo in a thin line. Elsewhere: plain (and mat), the default card; bordered, a card
+ * in a 1px line, the photo whole, the name on 2 lines at most, the price and a stock badge (market).
  */
 export type CardStyle = 'plain' | 'mat' | 'bordered';
-/** quick-add: later (market), as none. */
+/** quick-add: an "Add" button on bordered and plain cards whose product has canQuickAdd (market, M4). */
 export type CardAction = 'none' | 'quick-add';
-/** toggle: "Available only" (gallery). chips: later, nothing yet. sidebar: later (market), as chips. */
+/** toggle: "Available only" (gallery). chips: nothing yet. sidebar: the filters sidebar and phone sheet (market, M4). */
 export type CollectionFilters = 'toggle' | 'chips' | 'sidebar';
 export type ProductLayout = 'gallery-left' | 'stacked';
 /** band: the accent band with four columns (gallery). plain: links on the surface (default). */
@@ -39,10 +49,17 @@ export interface LayoutSwitches {
   hero: HeroStyle;
   /** The order of the home page's sections. */
   home: HomeSection[];
+  /**
+   * The product grid's columns (phone; tablet from 600px; desktop from 900px) and gap. The default theme's own grid
+   * fills columns of at least 200px instead, as it always has (StoreConfig.fixedGrid).
+   */
   grid: GridSwitch;
   card: CardStyle;
   cardAction: CardAction;
+  /** Grid prices in sats too (when the store's Bitcoin settings show sats), in every card style. */
   showSatsInGrid: boolean;
+  /** How many products the home's "new" section shows. */
+  newCount: 8 | 12;
   collectionFilters: CollectionFilters;
   productLayout: ProductLayout;
   stickyBuyBar: boolean;

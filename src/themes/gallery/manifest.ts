@@ -24,6 +24,8 @@ export const GALLERY_THEME: ThemeManifest = {
     productLayout: 'gallery-left',
     stickyBuyBar: true,
     footer: 'band',
+    // Its home has no "new" section; as the default's.
+    newCount: 12,
   },
   settings: [SETTINGS.accent, SETTINGS.fontPairing, SETTINGS.tileRatio, SETTINGS.cardStyle, SETTINGS.paperTexture, SETTINGS.colorScheme],
   // As the backend's registry: a public theme starts without the paper grain (rosha turns it on).
