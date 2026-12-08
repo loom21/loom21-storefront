@@ -263,7 +263,7 @@ const deadline: ValidatorFn = control => {
           </label>
 
           @if (kind() === 'commission') {
-            <p class="small muted mform__note">{{ 'form.photosNote' | t: { name: storeName() } }}</p>
+            <p class="small muted mform__note" data-testid="form-commission-note">{{ 'form.commissionNote' | t: { name: storeName() } }}</p>
           }
 
           <div class="hp" aria-hidden="true">

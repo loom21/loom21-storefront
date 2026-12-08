@@ -82,6 +82,7 @@ test.describe('message forms', () => {
     await expect(page).toHaveURL(`${GALLERY}/pages/contact`);
     await ready(page);
     await expect(page.getByTestId('form-details')).toHaveCount(0);
+    await expect(page.getByTestId('form-commission-note')).toHaveCount(0);
     await fill(page);
     await page.getByTestId('form-send').click();
     await expect(page.getByTestId('form-sent')).toHaveText('Thank you. Rosha will reply to maria@example.com.');
@@ -138,6 +139,8 @@ test.describe('message forms', () => {
       'Wanted by',
     ]);
     await expect(page.getByTestId('form-q-plants')).toHaveAccessibleDescription('For example lavender and sage from a garden');
+    // The generic note under the message; a store asks for its own pictures in a question's help.
+    await expect(page.getByTestId('form-commission-note')).toHaveText('Pictures or sketches help. You can send them when Rosha replies.');
     const deadline = nextYear();
     await page.getByTestId('form-q-occasion').selectOption('Shop or corporate gifts');
     await page.getByTestId('form-q-plants').fill('lavender, sage from her garden');
@@ -292,6 +295,7 @@ test.describe('message forms', () => {
     const details = page.getByTestId('form-details');
     await expect(details.locator('.field > span:first-child')).toHaveText(['Бюджет', 'Нужна до']);
     await expect(details.locator('legend')).toContainText('по желание');
+    await expect(page.getByTestId('form-commission-note')).toContainText('Снимки или скици помагат. Можете да ги изпратите, когато');
     await page.getByTestId('form-q-budget').fill('много');
     await page.getByTestId('form-q-deadline').fill('31.02.2027');
     await page.getByTestId('form-send').click();
