@@ -184,3 +184,197 @@ test.describe('market store', () => {
     expect(log.some(e => e.path.includes('available=true') && e.path.includes('pageSize=12'))).toBe(false);
   });
 });
+
+// The split hero and the spotlights on the market store's home (loom21 docs/MARKET_PLAN.md, M5b). The mock gives the
+// store a hero picture, a two-line tagline and a hero link; market: { … null } takes them away.
+test.describe('market home: split hero and spotlights', () => {
+  const SPOTLIGHTS = ['smokers', 'wax', 'gift'].map((seed, i) => ({
+    eyebrow: i === 0 ? 'New' : null,
+    title: ['Smokers and tools', 'Wax for candle makers', 'Gift cards'][i],
+    href: ['/c/honey', '/c/candles', 'https://gifts.bees.example/'][i],
+    image: {
+      thumb: `${MOCK}/img/spot-${seed}/160/120.svg`,
+      normal: `${MOCK}/img/spot-${seed}/400/300.svg`,
+      large: `${MOCK}/img/spot-${seed}/1200/900.svg`,
+      width: 1200,
+      height: 900,
+    },
+  }));
+
+  /** The page's layout shifts (entries without input), whether one moved something in the hero, and the largest paint. */
+  const vitals = (page: Page) =>
+    page.evaluate(
+      () =>
+        new Promise<{ cls: number; heroShifted: boolean; lcp: string | null }>(resolve => {
+          type Shift = PerformanceEntry & { value: number; hadRecentInput: boolean; sources: { node: Node | null }[] };
+          let cls = 0;
+          let heroShifted = false;
+          let lcp: string | null = null;
+          new PerformanceObserver(list => {
+            const hero = document.querySelector('[data-testid="split-hero"]');
+            for (const e of list.getEntries() as Shift[]) {
+              if (e.hadRecentInput) continue;
+              cls += e.value;
+              if (e.sources.some(s => s.node && hero?.contains(s.node))) heroShifted = true;
+            }
+          }).observe({ type: 'layout-shift', buffered: true });
+          new PerformanceObserver(list => {
+            const last = list.getEntries().at(-1) as (PerformanceEntry & { element: Element | null }) | undefined;
+            lcp = last?.element?.getAttribute('data-testid') ?? last?.element?.tagName ?? null;
+          }).observe({ type: 'largest-contentful-paint', buffered: true });
+          setTimeout(() => resolve({ cls, heroShifted, lcp }), 500);
+        }),
+    );
+
+  /** The home on a phone (390px) and a desktop, attached to the test's report. */
+  const shoot = async (page: Page, name: string) => {
+    for (const [device, width, height] of [
+      ['phone', 390, 844],
+      ['desktop', 1280, 900],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto(`${STORE}/`);
+      await page.waitForLoadState('networkidle');
+      await expect(page.locator('h1')).toHaveCount(1);
+      const path = test.info().outputPath(`${name}-${device}.png`);
+      await page.screenshot({ path, fullPage: true });
+      await test.info().attach(`${name}-${device}`, { path, contentType: 'image/png' });
+    }
+  };
+
+  test('a picture, a tagline and a link: the picture beside the text from 900px, on top below', async ({ page }) => {
+    await page.goto(`${STORE}/`);
+    const hero = page.getByTestId('split-hero');
+    const picture = hero.getByTestId('hero-picture');
+    await expect(page.locator('h1')).toHaveCount(1);
+    await expect(hero.getByRole('heading', { level: 1 })).toHaveText('Everything for the beekeeper');
+    await expect(hero).toContainText('Hives, tools, honey and candles, shipped in two days');
+    // The largest paint: high priority, not lazy, its size given, and the hero's two sizes.
+    await expect(picture).toHaveAttribute('fetchpriority', 'high');
+    expect(await picture.getAttribute('loading')).toBeNull();
+    await expect(picture).toHaveAttribute('width', '1600');
+    await expect(picture).toHaveAttribute('height', '900');
+    await expect(picture).toHaveAttribute(
+      'srcset',
+      /\/img\/market-hero\/1600\/900\.svg 1280w, .*\/img\/market-hero\/4800\/2700\.svg 2560w$/,
+    );
+    // No product photo competes with it.
+    await expect(page.locator('img[loading="eager"]')).toHaveCount(0);
+    // The server renders it, so it is in the first paint.
+    const html = await (await page.request.get(`${STORE}/`)).text();
+    expect(html).toContain('data-testid="hero-picture"');
+    expect(html).toMatch(/<h1[^>]*>\s*Everything for the beekeeper/);
+
+    // Desktop: picture 55%, text 45% (the gap aside), at most 420px high, cover.
+    const pic = (await picture.boundingBox())!;
+    const text = (await hero.locator('.shero__text').boundingBox())!;
+    expect(text.x).toBeGreaterThan(pic.x + pic.width);
+    expect(pic.width / (pic.width + text.width)).toBeCloseTo(0.55, 2);
+    expect(pic.height).toBeLessThanOrEqual(420);
+    await expect(picture).toHaveCSS('object-fit', 'cover');
+    // The button: the accent, to the hero link.
+    const button = hero.getByTestId('hero-link');
+    await expect(button).toHaveText('Shop the honey harvest →');
+    await expect(button).toHaveCSS('background-color', 'rgb(15, 118, 110)');
+    await expect(button).toHaveCSS('color', 'rgb(255, 255, 255)');
+
+    // Phone: the picture on top (16:9, at most 40% of the screen high), the text under it.
+    await page.setViewportSize({ width: 390, height: 844 });
+    const phonePic = (await picture.boundingBox())!;
+    const phoneText = (await hero.locator('.shero__text').boundingBox())!;
+    expect(phoneText.y).toBeGreaterThanOrEqual(phonePic.y + phonePic.height);
+    expect(phonePic.width / phonePic.height).toBeCloseTo(16 / 9, 1);
+    expect(phonePic.height).toBeLessThanOrEqual(844 * 0.4 + 1);
+
+    await button.click();
+    await expect(page).toHaveURL(/\/c\/honey$/);
+  });
+
+  for (const [device, width, height] of [
+    ['phone', 390, 844],
+    ['desktop', 1280, 900],
+  ] as const) {
+    test(`the hero moves nothing and its picture is the largest paint (${device})`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto(`${STORE}/`);
+      await page.waitForLoadState('networkidle');
+      const { cls, heroShifted, lcp } = await vitals(page);
+      expect(heroShifted).toBe(false);
+      expect(cls).toBeLessThan(0.02);
+      expect(lcp).toBe('hero-picture');
+    });
+  }
+
+  test('a tagline only: a slim band with the text, no picture, no button', async ({ page, request }) => {
+    await config(request, { market: { heroImage: null, heroLink: null } });
+    await page.goto(`${STORE}/`);
+    const hero = page.getByTestId('split-hero');
+    await expect(hero).toHaveClass(/shero--band/);
+    await expect(hero.locator('img')).toHaveCount(0);
+    await expect(hero.getByTestId('hero-link')).toHaveCount(0);
+    await expect(page.locator('h1')).toHaveCount(1);
+    await expect(hero.getByRole('heading', { level: 1 })).toHaveText('Everything for the beekeeper');
+    await expect(hero.locator('.shero__text')).toHaveCSS('background-color', 'rgb(244, 245, 247)');
+    // Slim: no room kept for a picture.
+    expect((await hero.boundingBox())!.height).toBeLessThan(200);
+    // Without a picture the first product photos load eagerly, as before.
+    await expect(page.locator('img[loading="eager"]').first()).toBeAttached();
+    await shoot(page, 'tagline-only');
+  });
+
+  test('a link only: the band with the store name as the heading and the button', async ({ page, request }) => {
+    await config(request, { market: { heroImage: null, tagline: null } });
+    await page.goto(`${STORE}/`);
+    const hero = page.getByTestId('split-hero');
+    await expect(page.locator('h1')).toHaveCount(1);
+    await expect(hero.getByRole('heading', { level: 1 })).toHaveText('Hive Supply');
+    await expect(hero.getByTestId('hero-link')).toHaveText('Shop the honey harvest →');
+  });
+
+  test('nothing set: no hero, only the store name as the page h1 for screen readers', async ({ page, request }) => {
+    await config(request, { market: { heroImage: null, tagline: null, heroLink: null } });
+    await page.goto(`${STORE}/`);
+    await expect(page.getByTestId('split-hero')).toHaveCount(0);
+    const h1 = page.locator('h1');
+    await expect(h1).toHaveCount(1);
+    await expect(h1).toHaveText('Hive Supply');
+    await expect(h1).toHaveClass(/visually-hidden/);
+    // No empty space: the collections come right under the header.
+    const header = (await page.locator('header').first().boundingBox())!;
+    const grid = (await page.getByTestId('collections-grid').boundingBox())!;
+    expect(grid.y - (header.y + header.height)).toBeLessThan(60);
+    await shoot(page, 'nothing');
+  });
+
+  test('spotlights: bordered cards before the collections when the merchant has active ones, nothing otherwise', async ({
+    page,
+    request,
+  }) => {
+    await page.goto(`${STORE}/`);
+    await expect(page.getByTestId('spotlights')).toHaveCount(0);
+    await shoot(page, 'hero');
+
+    await config(request, { spotlights: SPOTLIGHTS });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`${STORE}/`);
+    const tiles = page.getByTestId('spotlight');
+    await expect(tiles).toHaveCount(3);
+    await expect(tiles.nth(0)).toContainText('New');
+    await expect(tiles.nth(0)).toContainText('Smokers and tools →');
+    await expect(tiles.nth(2)).toHaveAttribute('href', 'https://gifts.bees.example/');
+    await expect(tiles.nth(0)).toHaveCSS('border-radius', '8px');
+    await expect(tiles.nth(0)).toHaveCSS('border-top-width', '1px');
+    await expect(tiles.first().locator('img')).toHaveAttribute('loading', 'lazy');
+    // After the hero, before the collections.
+    const spot = (await page.getByTestId('spotlights').boundingBox())!;
+    const hero = (await page.getByTestId('split-hero').boundingBox())!;
+    const grid = (await page.getByTestId('collections-grid').boundingBox())!;
+    expect(spot.y).toBeGreaterThan(hero.y + hero.height);
+    expect(spot.y).toBeLessThan(grid.y);
+    await expect(page.locator('h1')).toHaveCount(1);
+    await shoot(page, 'hero-spotlights');
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await tiles.nth(1).click();
+    await expect(page).toHaveURL(/\/c\/candles$/);
+  });
+});

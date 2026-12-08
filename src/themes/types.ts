@@ -12,7 +12,10 @@ import type { Type } from '@angular/core';
  */
 export type HeaderStyle = 'centered' | 'split' | 'compact-search';
 export type NavSource = 'pages' | 'collections' | 'both';
-/** full: the hero photo with its caption and the tagline under it. none: the store's name and description. split: later, as full. */
+/**
+ * full: the hero photo with its caption and the tagline under it. none: the store's name and description. split: the
+ * photo beside the tagline and the hero link as a button; a band without the photo, nothing without any (SplitHeroComponent).
+ */
 export type HeroStyle = 'full' | 'split' | 'none';
 /**
  * collections-bar: the categories as links. collections-grid: a tile per category (its picture or a placeholder, its name

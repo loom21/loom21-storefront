@@ -32,8 +32,8 @@ const LATER_HOME: Partial<Record<HomeSection, HomeSection | null>> = { journal: 
 
 /**
  * The switches as the templates render them (loom21 docs/THEMES_PLAN.md, 2.2): values typed for later themes become the
- * nearest built one: a split hero → full, the home journal → nothing yet. Every header, card style and home section but
- * the journal is built (loom21 docs/MARKET_PLAN.md, M3), and quick-add and the filters sidebar (M4).
+ * nearest built one: the home journal → nothing yet. Every header, card style and home section but the journal is built
+ * (loom21 docs/MARKET_PLAN.md, M3), quick-add and the filters sidebar (M4), and the split hero (M5b).
  */
 export function renderable(layout: LayoutSwitches): LayoutSwitches {
   const home: HomeSection[] = [];
@@ -41,11 +41,7 @@ export function renderable(layout: LayoutSwitches): LayoutSwitches {
     const shown = section in LATER_HOME ? LATER_HOME[section] : section;
     if (shown && !home.includes(shown)) home.push(shown);
   }
-  return {
-    ...layout,
-    hero: layout.hero === 'split' ? 'full' : layout.hero,
-    home,
-  };
+  return { ...layout, home };
 }
 
 /** A setting's value as the theme takes it: a #rrggbb colour, one of the enum's values, true or false; else null. */

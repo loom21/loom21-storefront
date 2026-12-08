@@ -101,7 +101,8 @@ describe('themes', () => {
     };
     const shown = renderable(later);
     expect(shown.header).toBe('compact-search');
-    expect(shown.hero).toBe('full');
+    // Built in M5b.
+    expect(shown.hero).toBe('split');
     expect(shown.home).toEqual(['collections-grid', 'new', 'collections-bar', 'available']);
     expect(shown.card).toBe('bordered');
     // Built in M4.
@@ -136,8 +137,8 @@ describe('themes', () => {
     expect(t.layout).toEqual({
       header: 'compact-search',
       nav: 'collections',
-      hero: 'none',
-      home: ['collections-grid', 'new', 'available'],
+      hero: 'split',
+      home: ['spotlights', 'collections-grid', 'new', 'available'],
       grid: { desktop: 4, tablet: 3, phone: 2, density: 'compact' },
       card: 'bordered',
       cardAction: 'quick-add',

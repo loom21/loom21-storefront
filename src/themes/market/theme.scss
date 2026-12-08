@@ -133,6 +133,31 @@ $dark: ":root:where([data-theme='market']:not([data-scheme='light']))";
     box-shadow: var(--card-shadow-hover);
   }
 
+  /* The home's spotlights (the default family's cards): bordered cards like the products', the photo filling the top. */
+  .spotlights .card {
+    height: 100%;
+    gap: 4px;
+    padding-bottom: 12px;
+    border: 1px solid var(--card-line);
+    border-radius: var(--radius);
+    overflow: hidden;
+    color: var(--fg);
+    transition:
+      border-color 0.15s,
+      box-shadow 0.15s;
+  }
+  .spotlights .card:hover {
+    border-color: var(--accent-ink);
+    box-shadow: var(--card-shadow-hover);
+  }
+  .spotlights .card__photo {
+    border-radius: 0;
+    margin-bottom: 6px;
+  }
+  .spotlights .card > :not(.card__photo) {
+    padding: 0 12px;
+  }
+
   /* The stickyBuyBar switch: phones only, fixed at the bottom once the main button has scrolled away; the page ends with room for it. */
   .buybar {
     display: none;

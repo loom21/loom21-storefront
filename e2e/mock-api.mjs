@@ -25,7 +25,10 @@
 //                            rateLimitMessages (POST /messages answers 429 rate_limited),
 //                            journal (the bee shop's two posts are published; the artist's journal always is),
 //                            heroLink ({ href, text } or null) and spotlights (a list) for both stores: the artist's
-//                            has a hero link and three spotlights when not set, the bee shop none,
+//                            has a hero link and three spotlights when not set, the bee shop none (the market store
+//                            a hero link: market: { heroLink: null } takes it away),
+//                            heroImage (a ProductImage or null) and tagline (text or null) for the bee shop: none
+//                            when not set; the market store has both (market: { heroImage: null, tagline: null }),
 //                            allowedOrigins (a list: a browser call from any other Origin answers 403
 //                            origin_not_allowed, as the real API does; the store server sends no Origin),
 //                            extraProducts (that many more bee-shop products, newest first, sold out / low / in
@@ -394,6 +397,10 @@ const MARKET = {
   showBrands: true,
   filterableFields: ['size', 'color', 'material'],
   categoryPictures: { honey: `${MOCK_ORIGIN}/img/honey/800/600.svg`, candles: `${MOCK_ORIGIN}/img/candles/800/600.svg` },
+  // The split hero (M5b): a picture (no size, as the API's hero), a two-line tagline and a hero link.
+  heroImage: art('market-hero', 16, 9),
+  tagline: 'Everything for the beekeeper\nHives, tools, honey and candles, shipped in two days',
+  heroLink: { href: '/c/honey', text: 'Shop the honey harvest' },
 };
 /**
  * The bee shop's settings for this request: the tests' (POST /__test/config); for the market store its own (MARKET),
@@ -638,8 +645,8 @@ const GALLERY_SPOTLIGHTS = [
   { eyebrow: 'Made to order', title: 'Wreaths from the garden', href: '/pages/commissions', image: artPhoto('spot-wreath', [4, 3]) },
   { eyebrow: null, title: 'Gift cards', href: 'https://gifts.rosha.example/cards', image: artPhoto('spot-gift', [4, 3]) },
 ];
-const heroLinkOf = fallback => ('heroLink' in state.config ? state.config.heroLink : fallback);
-const spotlightsOf = fallback => state.config.spotlights ?? fallback;
+const heroLinkOf = fallback => ('heroLink' in conf() ? conf().heroLink : fallback);
+const spotlightsOf = fallback => conf().spotlights ?? fallback;
 
 // POST /messages: the answers' checks the real API makes against the questions.
 function answerProblem(q, v) {
@@ -760,8 +767,8 @@ function store(preview = null) {
     footerText: 'Bee shop Ltd, Sofia',
     // The market store is new: no accent colour from before theme settings, so its theme's default shows.
     ...look(conf().theme ?? 'default', isMarket() ? null : '#c47f00', preview),
-    heroImage: null,
-    tagline: null,
+    heroImage: conf().heroImage ?? null,
+    tagline: conf().tagline ?? null,
     forms: forms(),
     journal: postsOf().length > 0,
     heroLink: heroLinkOf(null),

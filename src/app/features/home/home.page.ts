@@ -17,6 +17,7 @@ import { CollectionsGridComponent } from '../../shared/collections-grid.componen
 import { ProductCardComponent } from '../../shared/product-card.component';
 import { BitcoinHelpComponent } from '../../shared/bitcoin-help.component';
 import { SectionHeadingComponent } from '../../shared/section-heading.component';
+import { SplitHeroComponent } from '../../shared/split-hero.component';
 import { PageExcerpt, pageExcerpt } from '../../shared/page-excerpt';
 
 interface HomeData {
@@ -73,11 +74,15 @@ const AVAILABLE_GRID = 12;
     CollectionsGridComponent,
     SectionHeadingComponent,
     BitcoinHelpComponent,
+    SplitHeroComponent,
   ],
   template: `
     @let store = config.store();
     @let layout = config.layout();
-    <!-- The hero switch: full (the photo, its caption and the tagline under the theme's divider) or none (name, description). -->
+    <!--
+      The hero switch: full (the photo, its caption and the tagline under the theme's divider), split (the photo beside
+      the tagline and the link as a button: SplitHeroComponent) or none (name, description).
+    -->
     @if (layout.hero === 'full') {
       @let hero = store?.heroImage;
       @if (hero || heroLink()) {
@@ -107,6 +112,14 @@ const AVAILABLE_GRID = 12;
           }
         </app-section-heading>
       </section>
+    } @else if (layout.hero === 'split') {
+      <app-split-hero
+        [image]="store?.heroImage ?? null"
+        [tagline]="tagline()"
+        [storeName]="store?.name ?? ''"
+        [heroLink]="heroLink()"
+        [linkText]="heroText()"
+      />
     } @else {
       <section class="hero container">
         <h1>{{ store?.name }}</h1>
@@ -277,7 +290,8 @@ const AVAILABLE_GRID = 12;
               @if (d.newest.length) {
                 <div [class]="config.gridClass()">
                   @for (p of d.newest; track p.id; let i = $index) {
-                    <app-product-card [product]="p" [eager]="i < 4" />
+                    <!-- Under a split hero's picture, the picture is the largest paint: the cards load normally. -->
+                    <app-product-card [product]="p" [eager]="i < 4 && !splitPicture()" />
                   }
                 </div>
                 <p class="more">
@@ -416,6 +430,8 @@ export class HomePage {
     }),
   );
   readonly shipping = computed(() => this.config.pages().find(p => p.type === 'shipping') ?? null);
+  /** The split hero shows the store's hero picture. */
+  readonly splitPicture = computed(() => this.config.layout().hero === 'split' && !!this.config.store()?.heroImage);
 
   readonly data = toSignal<HomeData>(this.config.gallery() ? this.gallery() : this.default());
   /**
@@ -437,7 +453,7 @@ export class HomePage {
       title: store?.seoTitle || store?.name || '',
       description: store?.seoDescription,
       path: '/',
-      image: this.config.layout().hero === 'full' ? (store?.heroImage?.large ?? store?.logoUrl) : store?.logoUrl,
+      image: this.config.layout().hero !== 'none' ? (store?.heroImage?.large ?? store?.logoUrl) : store?.logoUrl,
     });
   }
 

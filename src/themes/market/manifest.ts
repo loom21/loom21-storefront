@@ -14,8 +14,10 @@ export const MARKET_THEME: ThemeManifest = {
   layout: {
     header: 'compact-search',
     nav: 'collections',
-    hero: 'none',
-    home: ['collections-grid', 'new', 'available'],
+    // The picture beside the tagline and the hero link (only what the merchant set; nothing without any of them).
+    hero: 'split',
+    // Spotlights only when the merchant has active ones.
+    home: ['spotlights', 'collections-grid', 'new', 'available'],
     // 5 columns from 1440px too (theme.scss).
     grid: { desktop: 4, tablet: 3, phone: 2, density: 'compact' },
     card: 'bordered',
