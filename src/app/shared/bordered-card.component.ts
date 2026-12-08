@@ -5,6 +5,7 @@ import { I18n } from '../core/i18n/i18n.service';
 import { imageSize } from '../core/image-size';
 import { StoreConfig } from '../core/store/store-config';
 import { PriceComponent } from './price.component';
+import { QuickAddComponent } from './quick-add.component';
 
 type StockLevel = 'in' | 'low' | 'out';
 
@@ -18,10 +19,10 @@ type StockLevel = 'in' | 'low' | 'out';
 @Component({
   selector: 'app-bordered-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, PriceComponent],
+  imports: [RouterLink, PriceComponent, QuickAddComponent],
   template: `
     @let p = product();
-    <a class="bcard" [routerLink]="link()" data-testid="bordered-card">
+    <a class="bcard" [class.bcard--action]="quickAdd()" [routerLink]="link()" data-testid="bordered-card">
       <span class="bcard__photo">
         @if (p.image) {
           <img
@@ -43,11 +44,25 @@ type StockLevel = 'in' | 'low' | 'out';
         }
       </span>
     </a>
+    @if (quickAdd()) {
+      <!-- Outside the card's link (a button can't be in a link), placed over the card's foot. -->
+      <app-quick-add class="bcard__add" [product]="p" />
+    }
   `,
   styles: `
     :host {
+      position: relative;
       display: block;
       min-width: 0;
+    }
+    .bcard--action {
+      padding-bottom: 52px;
+    }
+    .bcard__add {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 12px;
     }
     .bcard {
       display: flex;
@@ -129,6 +144,10 @@ export class BorderedCardComponent {
   /** Without a size from the API, square. */
   readonly size = computed(() => imageSize(this.product().image, 400, 400));
   readonly sats = computed(() => (this.config.layout().showSatsInGrid ? this.product().priceSats : null));
+  /** The cardAction switch's quick-add (M4): only on a product that can be added from the grid, while the store sells. */
+  readonly quickAdd = computed(
+    () => this.config.layout().cardAction === 'quick-add' && this.product().canQuickAdd && this.config.canOrder(),
+  );
   readonly stock = computed<{ level: StockLevel; text: string } | null>(() => {
     const p = this.product();
     if (p.isService) return null;

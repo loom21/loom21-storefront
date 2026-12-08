@@ -37,8 +37,8 @@ const LATER_HOME: Partial<Record<HomeSection, HomeSection | null>> = { journal: 
 
 /**
  * The switches as the templates render them (loom21 docs/THEMES_PLAN.md, 2.2): values typed for later themes become the
- * nearest built one: a split hero → full, the home journal → nothing yet, quick-add → none and sidebar filters → chips
- * (both M4). Every header, card style and home section but the journal is built (loom21 docs/MARKET_PLAN.md, M3).
+ * nearest built one: a split hero → full, the home journal → nothing yet. Every header, card style and home section but
+ * the journal is built (loom21 docs/MARKET_PLAN.md, M3), and quick-add and the filters sidebar (M4).
  */
 export function renderable(layout: LayoutSwitches): LayoutSwitches {
   const home: HomeSection[] = [];
@@ -50,8 +50,6 @@ export function renderable(layout: LayoutSwitches): LayoutSwitches {
     ...layout,
     hero: layout.hero === 'split' ? 'full' : layout.hero,
     home,
-    cardAction: 'none',
-    collectionFilters: layout.collectionFilters === 'sidebar' ? 'chips' : layout.collectionFilters,
   };
 }
 

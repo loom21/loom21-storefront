@@ -104,14 +104,16 @@ describe('themes', () => {
     expect(shown.hero).toBe('full');
     expect(shown.home).toEqual(['collections-grid', 'new', 'collections-bar', 'available']);
     expect(shown.card).toBe('bordered');
-    expect(shown.cardAction).toBe('none');
-    expect(shown.collectionFilters).toBe('chips');
+    // Built in M4.
+    expect(shown.cardAction).toBe('quick-add');
+    expect(shown.collectionFilters).toBe('sidebar');
   });
 
   it('keeps the existing themes as they were (M3 adds blocks, switched on by no existing manifest)', () => {
     const d = resolveTheme('default').layout;
     expect([d.header, d.card, d.newCount, d.home]).toEqual(['split', 'plain', 12, ['collections-bar', 'spotlights', 'new']]);
     expect(d.showSatsInGrid).toBe(true);
+    expect([d.cardAction, d.collectionFilters]).toEqual(['none', 'chips']);
     for (const id of ['gallery', 'rosha']) {
       const g = resolveTheme(id).layout;
       expect([g.header, g.card, g.showSatsInGrid, g.home], id).toEqual([
@@ -120,6 +122,7 @@ describe('themes', () => {
         false,
         ['collections-bar', 'spotlights', 'available', 'about', 'promise'],
       ]);
+      expect([g.cardAction, g.collectionFilters], id).toEqual(['none', 'toggle']);
     }
   });
 
@@ -133,9 +136,8 @@ describe('themes', () => {
     expect(t.layout.card).toBe('bordered');
     expect(t.layout.grid).toEqual({ desktop: 4, tablet: 3, phone: 2, density: 'compact' });
     expect(t.layout.newCount).toBe(8);
-    // Built in M4: until then none and chips.
-    expect(t.layout.cardAction).toBe('none');
-    expect(t.layout.collectionFilters).toBe('chips');
+    expect(t.layout.cardAction).toBe('quick-add');
+    expect(t.layout.collectionFilters).toBe('sidebar');
     expect(t.settings['accent']).toBe('#0F766E');
   });
 });

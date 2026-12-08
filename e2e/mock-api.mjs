@@ -27,8 +27,11 @@
 //                            allowedOrigins (a list: a browser call from any other Origin answers 403
 //                            origin_not_allowed, as the real API does; the store server sends no Origin),
 //                            extraProducts (that many more bee-shop products, newest first, sold out / low / in
-//                            stock by turn), categoryPictures ({ [slug]: url } for the bee shop's categories) }
-// GET /products/facets answers like the API's (M1): categories, availability and price counted with the other filters.
+//                            stock by turn; brands Acme and Hive & Co, a size S–XL and one of eight colours by turn),
+//                            categoryPictures ({ [slug]: url } for the bee shop's categories),
+//                            showBrands (the bee shop shows brands: brandSlug, brand=, the brands facet; ShowBrands),
+//                            filterableFields (the bee shop's public fields that are filters: 'size', 'color', 'material') }
+// GET /products/facets answers like the API's (M1): each facet counted with the other filters (its own left out).
 //   GET  /__test/messages  the messages POST /messages kept (never a filled honeypot's)
 //   POST /__test/pay       pays every open checkout
 //   POST /__test/forget    forgets every checkout (their status is then 404, as after a long time)
@@ -358,7 +361,7 @@ const extraProducts = () =>
     categoryId: categories[i % 2].id,
     category: categories[i % 2].name,
     categorySlug: categories[i % 2].slug,
-    brand: null,
+    brand: ['Acme', 'Hive & Co'][Math.floor(i / 2) % 2],
     model: null,
     measure: 'pc',
     isService: false,
@@ -367,7 +370,10 @@ const extraProducts = () =>
     publicDescription: null,
     stock: [0, 2, 8][i % 3],
     created: 10 + i,
-    customFields: [],
+    customFields: [
+      { name: 'size', label: 'Size', value: ['S', 'M', 'L', 'XL'][i % 4] },
+      { name: 'color', label: 'Colour', value: ['Amber', 'Black', 'Blue', 'Green', 'Grey', 'Red', 'White', 'Yellow'][i % 8] },
+    ],
     priceTiers: [],
     images: 1,
   }));
@@ -381,7 +387,7 @@ const catalog = () =>
         categories: categories.map(c => ({ ...c, pictureUrl: state.config.categoryPictures?.[c.slug] ?? c.pictureUrl })),
         products: [...baseProducts, ...extraProducts()],
         pages: state.config.beeCommissionsPage ? [...pages, BEE_COMMISSIONS] : pages,
-        publicFields: ['material'],
+        publicFields: ['material', 'size', 'color'],
       };
 const allProducts = [...baseProducts, ...galleryProducts];
 
@@ -451,20 +457,36 @@ function summary(p) {
     image: p.images ? (p.art ? artPhoto(p.slug, p.ratio) : image(p.slug)) : null,
     availability: availability(p),
     updatedAt: now,
-    // ShowBrands is off in both stores.
-    brandSlug: null,
+    // ShowBrands: off unless a test turns it on for the bee shop.
+    brandSlug: brandsShown() && p.brand ? slugify(p.brand) : null,
     // A price above 0 and one unit can be bought now (no variants anywhere).
     canQuickAdd: priceOf(p) > 0 && (p.isService || stockOf(p) > 0),
   };
 }
 
 const inStock = p => p.isService || stockOf(p) > 0;
+const slugify = name =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+const brandsShown = () => !isGallery() && !!state.config.showBrands;
+const filterable = () => (isGallery() ? [] : (state.config.filterableFields ?? []));
+/** A repeated or comma-separated parameter's values, trimmed and lower-cased. */
+const values = (params, name) =>
+  params
+    .getAll(name)
+    .flatMap(v => v.split(','))
+    .map(v => v.trim().toLowerCase())
+    .filter(Boolean);
+const fieldValue = (p, name) => p.customFields.find(f => f.name === name)?.value;
 /** The price as shown, with VAT (the bee shop charges 20%, the artist none). */
 const gross = p => Math.round(priceOf(p) * (isGallery() ? 1 : 1.2) * 100) / 100;
 
 /**
  * GET /products' and /products/facets' filters: category, q, available, code, field, priceMin and priceMax (as shown,
- * with VAT). `skip` leaves one out ('category', 'available' or 'price'), for its facet. { list, byName } or { error }.
+ * with VAT), brand and f.<field> (M1). `skip` leaves one out ('category', 'available', 'price', 'brand' or 'f.<field>'),
+ * for its facet. { list, byName } or { error }.
  */
 function filtered(params, skip = null) {
   const { products, categories: cats, publicFields } = catalog();
@@ -494,6 +516,18 @@ function filtered(params, skip = null) {
     const max = Number(params.get('priceMax') ?? NaN);
     if (Number.isFinite(min)) list = list.filter(p => gross(p) >= min);
     if (Number.isFinite(max)) list = list.filter(p => gross(p) <= max);
+  }
+  if (params.has('brand')) {
+    if (!brandsShown()) return { error: { brand: ['the store does not show brands'] } };
+    const brands = values(params, 'brand');
+    if (skip !== 'brand') list = list.filter(p => p.brand && brands.includes(slugify(p.brand)));
+  }
+  for (const key of new Set(params.keys())) {
+    if (!key.startsWith('f.')) continue;
+    const name = key.slice(2);
+    const wanted = values(params, key);
+    if (!filterable().includes(name) || !wanted.length) return { error: { [key]: ['not a filterable field'] } };
+    if (skip !== key) list = list.filter(p => wanted.includes(String(fieldValue(p, name) ?? '').toLowerCase()));
   }
   return { list, byName };
 }
@@ -943,8 +977,8 @@ const server = createServer(async (req, res) => {
   }
 
   if (req.method === 'GET' && route === '/products/facets') {
-    // Like the API's: each facet counted with every other filter (its own left out). No brands (ShowBrands off) and no
-    // filterable fields in these stores.
+    // Like the API's: each facet counted with every other filter (its own left out). Brands with showBrands, fields
+    // with filterableFields (the bee shop's only).
     const all = filtered(url.searchParams);
     if (all.error) return problem(res, 422, 'validation_failed', { errors: all.error });
     const byCategory = filtered(url.searchParams, 'category').list;
@@ -955,10 +989,40 @@ const server = createServer(async (req, res) => {
       categories: catalog()
         .categories.map(c => ({ slug: c.slug, name: c.name, count: byCategory.filter(p => p.categoryId === c.id).length }))
         .filter(c => c.count > 0),
-      brands: [],
+      brands: brandsShown()
+        ? [
+            ...new Set(
+              catalog()
+                .products.filter(p => p.brand)
+                .map(p => p.brand),
+            ),
+          ]
+            .sort()
+            .map(name => ({
+              slug: slugify(name),
+              name,
+              count: filtered(url.searchParams, 'brand').list.filter(p => p.brand === name).length,
+            }))
+            .filter(b => b.count > 0)
+        : [],
       price: { min: prices.length ? Math.min(...prices) : null, max: prices.length ? Math.max(...prices) : null },
       availability: { inStock: byAvailability.filter(inStock).length, outOfStock: byAvailability.filter(p => !inStock(p)).length },
-      fields: [],
+      fields: filterable()
+        .map(name => {
+          const counts = new Map();
+          let label = name;
+          for (const p of filtered(url.searchParams, `f.${name}`).list) {
+            const field = p.customFields.find(f => f.name === name);
+            if (!field) continue;
+            label = field.label;
+            counts.set(String(field.value), (counts.get(String(field.value)) ?? 0) + 1);
+          }
+          const values = [...counts]
+            .map(([value, count]) => ({ value, count }))
+            .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
+          return { name, label, values: values.slice(0, 50) };
+        })
+        .filter(f => f.values.length),
     });
   }
   if (req.method === 'GET' && route === '/products') {

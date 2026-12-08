@@ -25,9 +25,9 @@ export type HomeSection = 'spotlights' | 'collections-bar' | 'collections-grid' 
  * in a 1px line, the photo whole, the name on 2 lines at most, the price and a stock badge (market).
  */
 export type CardStyle = 'plain' | 'mat' | 'bordered';
-/** quick-add: later (market), as none. */
+/** quick-add: an "Add" button on bordered and plain cards whose product has canQuickAdd (market, M4). */
 export type CardAction = 'none' | 'quick-add';
-/** toggle: "Available only" (gallery). chips: nothing yet. sidebar: later (market, M4), as chips. */
+/** toggle: "Available only" (gallery). chips: nothing yet. sidebar: the filters sidebar and phone sheet (market, M4). */
 export type CollectionFilters = 'toggle' | 'chips' | 'sidebar';
 export type ProductLayout = 'gallery-left' | 'stacked';
 /** band: the accent band with four columns (gallery). plain: links on the surface (default). */

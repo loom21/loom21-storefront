@@ -8,17 +8,19 @@ import { StoreConfig } from '../core/store/store-config';
 import { AvailabilityBadgeComponent } from './availability-badge.component';
 import { BorderedCardComponent } from './bordered-card.component';
 import { PriceComponent } from './price.component';
+import { QuickAddComponent } from './quick-add.component';
 
 /**
  * A product in a grid: photo, name, price, availability; the whole card links to its page. Gallery theme: a tile of
  * --tile-ratio (the photo never cropped), the name in the display serif (D5), then priceLabel's line. The photo's width and
  * height come from the API, so the browser reserves its space. Elsewhere the card switch's bordered card
- * (BorderedCardComponent) or the default card; prices in sats too only with showSatsInGrid.
+ * (BorderedCardComponent) or the default card; prices in sats too only with showSatsInGrid. With the cardAction switch's
+ * quick-add (M4), bordered and default cards get an "Add" button (QuickAddComponent); gallery tiles never.
  */
 @Component({
   selector: 'app-product-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, TPipe, PriceComponent, AvailabilityBadgeComponent, BorderedCardComponent],
+  imports: [RouterLink, TPipe, PriceComponent, AvailabilityBadgeComponent, BorderedCardComponent, QuickAddComponent],
   template: `
     @let p = product();
     @if (config.gallery()) {
@@ -83,6 +85,15 @@ import { PriceComponent } from './price.component';
           <app-availability [availability]="p.availability" />
         }
       </a>
+      @if (quickAdd()) {
+        <app-quick-add class="card__add" [product]="p" />
+      }
+    }
+  `,
+  styles: `
+    .card__add {
+      display: block;
+      margin-top: 8px;
     }
   `,
 })
@@ -111,4 +122,8 @@ export class ProductCardComponent {
   readonly link = computed(() => ['/p', this.product().slug ?? String(this.product().id)]);
   /** The showSatsInGrid switch, in every card style: the price in sats too (as the store's Bitcoin settings show it). */
   readonly sats = computed(() => (this.config.layout().showSatsInGrid ? this.product().priceSats : null));
+  /** The cardAction switch's quick-add (M4) under the default card: a product that can be added from the grid, while the store sells. */
+  readonly quickAdd = computed(
+    () => this.config.layout().cardAction === 'quick-add' && this.product().canQuickAdd && this.config.canOrder(),
+  );
 }

@@ -146,12 +146,12 @@ test.describe('bordered card', () => {
     await expect(card('Extra product 3 ')).toHaveCSS('border-top-width', '1px');
   });
 
-  test('a service has no badge; quick-add is not built yet (M4), so no button', async ({ page }) => {
+  test('a service has no badge, and (with canQuickAdd) the quick-add button of M4 (e2e/filters.spec.ts)', async ({ page }) => {
     await page.goto(`${STORE}/search?q=hive`);
     const card = page.getByTestId('bordered-card').filter({ hasText: 'Hive inspection' });
     await expect(card).toBeVisible();
     await expect(card.getByTestId('stock-badge')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /add/i })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Add Hive inspection to the cart' })).toBeVisible();
   });
 
   test('in Bulgarian', async ({ page }) => {

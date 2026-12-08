@@ -46,7 +46,7 @@ export function readPage(value: string | null): number {
         }
       </div>
     } @else {
-      <p class="muted">{{ 'catalog.empty' | t }}</p>
+      <p class="muted" data-testid="list-empty">{{ empty() | t }}</p>
     }
     @if (pages() > 1) {
       <nav class="pager" aria-label="pagination">
@@ -66,6 +66,8 @@ export function readPage(value: string | null): number {
 export class ProductListComponent {
   readonly paged = input.required<Paged<ProductSummary>>();
   readonly sort = input<ProductSort>('newest');
+  /** What an empty page says: no products yet, or (filtered) none match the filters. */
+  readonly empty = input<'catalog.empty' | 'filters.none'>('catalog.empty');
   readonly gallery = inject(StoreConfig).gallery;
   readonly gridClass = inject(StoreConfig).gridClass;
   private readonly i18n = inject(I18n);

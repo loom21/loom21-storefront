@@ -7,6 +7,7 @@ import { TPipe } from './core/i18n/i18n.service';
 import { StoreConfig } from './core/store/store-config';
 import { FooterComponent } from './shared/layout/footer.component';
 import { HeaderComponent } from './shared/layout/header.component';
+import { ToastComponent } from './shared/toast';
 
 /**
  * The shell. Without a store (GET /store failed) there is no theme to know, so the two fallbacks use the neutral
@@ -17,7 +18,7 @@ import { HeaderComponent } from './shared/layout/header.component';
 @Component({
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, HeaderComponent, FooterComponent, TPipe],
+  imports: [RouterOutlet, HeaderComponent, FooterComponent, TPipe, ToastComponent],
   template: `
     @if (config.store()) {
       <app-header />
@@ -26,6 +27,9 @@ import { HeaderComponent } from './shared/layout/header.component';
       </main>
       @defer (hydrate on viewport) {
         <app-footer />
+      }
+      @if (config.layout().cardAction === 'quick-add') {
+        <app-toast />
       }
       @if (config.preview()) {
         <p class="preview-flag" role="status" data-testid="preview-label">{{ 'preview.label' | t }}</p>
