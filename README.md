@@ -94,7 +94,7 @@ For development with live reload: `npm start`, with the same variables set in yo
 
 - `npm run lint`: types, the English and Bulgarian texts have the same keys, formatting.
 - `npm test`: unit tests (Vitest).
-- `npm run build && npm run e2e`: Playwright against the mock API. It starts the mock and five store servers: English on 4100, Bulgarian on 4101, hosted mode on 4102 (stores at `bees.localhost:4102`, `pchelin.localhost:4102`, `rosha.localhost:4102`, `gallery.localhost:4102`), the artist's store in the rosha theme on 4103 and the same store in plain gallery on 4104.
+- `npm run build && npm run e2e`: Playwright against the mock API. It starts the mock and six store servers: English on 4100, Bulgarian on 4101, hosted mode on 4102 (stores at `bees.localhost:4102`, `pchelin.localhost:4102`, `rosha.localhost:4102`, `gallery.localhost:4102`), the artist's store in the rosha theme on 4103 and the same store in plain gallery on 4104, and a hosted store behind the edge on 4105 (`Loom21-Store-Host` and `Loom21-Edge-Secret`, for `e2e/edge.spec.ts`).
 - `npm run lighthouse`: performance, SEO and accessibility of the home and product pages, with the mock and a store running on port 4100.
 
 ## The API's types
