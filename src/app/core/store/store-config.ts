@@ -66,9 +66,18 @@ export class StoreConfig {
    * stylesheet styles) where no layout switch decides.
    */
   readonly gallery = computed(() => this.theme().lineage.includes('gallery'));
+  /**
+   * The default family's product grid takes its columns and gap from the grid switch (.grid--cols, .grid--compact): in
+   * every theme but default, whose grid fills columns of at least 200px as it always has. The gallery family has its own.
+   */
+  readonly fixedGrid = computed(() => !this.gallery() && this.theme().id !== 'default');
+  /** The .grid element's classes: none for the default theme. */
+  readonly gridClass = computed(() =>
+    this.fixedGrid() ? `grid grid--cols${this.theme().layout.grid.density === 'compact' ? ' grid--compact' : ''}` : 'grid',
+  );
   /** The theme's slot components, loaded before the first render (SlotOutletComponent). */
   readonly slots = signal<Partial<Record<SlotName, Type<unknown>>>>({});
-  /** Gallery stores only (the collections in the header); empty for default stores. */
+  /** Gallery stores and the compact-search header (the collections in the header); empty for default stores. */
   readonly categories = signal<Category[]>([]);
   /**
    * Why GET /store failed, when it did: 'unavailable' when the API refused the store (storefront off, key revoked: a
@@ -93,11 +102,13 @@ export class StoreConfig {
     // An API from before theme settings sends only accentColor.
     const theme = resolveTheme(store.theme, store.themeSettings ?? (store.accentColor ? { accent: store.accentColor } : null));
     const gallery = theme.lineage.includes('gallery');
+    // The gallery's header and footer list the collections, and so does the compact-search header's menu.
+    const withCategories = gallery || theme.layout.header === 'compact-search';
     const [categories, slots] = await Promise.all([
-      gallery ? firstValueFrom(this.api.categories()).catch(() => [] as Category[]) : Promise.resolve([]),
+      withCategories ? firstValueFrom(this.api.categories()).catch(() => [] as Category[]) : Promise.resolve([]),
       this.loadSlots(theme),
     ]);
-    if (gallery) this.categories.set(categories);
+    if (withCategories) this.categories.set(categories);
     this.store.set(store);
     this.pages.set(pages);
     this.theme.set(theme);
@@ -122,8 +133,8 @@ export class StoreConfig {
       // so they are not set as --accent-* directly.
       if (gallery) for (const [name, value] of Object.entries(galleryAccentRoles(accent))) html.style.setProperty(name, value);
     }
-    if (gallery) {
-      // The tiled grid's columns (the grid switch; .ggrid reads them).
+    if (theme.id !== 'default') {
+      // The grid's columns (the grid switch): the gallery's .ggrid and every other theme's .grid--cols read them.
       const { desktop, tablet, phone } = theme.layout.grid;
       html.style.setProperty('--grid-desktop', String(desktop));
       html.style.setProperty('--grid-tablet', String(tablet));

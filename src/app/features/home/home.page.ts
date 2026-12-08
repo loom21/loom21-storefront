@@ -13,6 +13,7 @@ import { StoreConfig } from '../../core/store/store-config';
 import { StoreLink, storeLink } from '../../core/store-link';
 import { MarkdownPipe } from '../../shared/markdown.pipe';
 import { CollectionsBarComponent } from '../../shared/collections-bar.component';
+import { CollectionsGridComponent } from '../../shared/collections-grid.component';
 import { ProductCardComponent } from '../../shared/product-card.component';
 import { BitcoinHelpComponent } from '../../shared/bitcoin-help.component';
 import { SectionHeadingComponent } from '../../shared/section-heading.component';
@@ -45,7 +46,8 @@ interface SpotlightTile {
 const AVAILABLE_NOW = 5;
 
 /**
- * The store's front page: its name and description, its categories and the 12 newest products. Gallery theme
+ * The store's front page: its name and description, its categories (chips, or tiles with their product counts: the
+ * collections-grid section) and the newest products (the newCount switch: 12, or 8). Gallery theme
  * (loom21 docs/DESIGN_PASS_PLAN.md, D3; loom21 docs/SIGNATURE_PLAN.md, G3-G7): the hero photo, the tagline as the intro under a
  * sprig, the collections bar, five works available now as a wall (the first large, with its size), the About block
  * (the About page's first paragraph and image in a mat, the logo as a signature) and the promise band.
@@ -64,6 +66,7 @@ const AVAILABLE_NOW = 5;
     MarkdownPipe,
     ProductCardComponent,
     CollectionsBarComponent,
+    CollectionsGridComponent,
     SectionHeadingComponent,
     BitcoinHelpComponent,
   ],
@@ -141,6 +144,11 @@ const AVAILABLE_NOW = 5;
                 </ul>
               </section>
             }
+          }
+        }
+        @case ('collections-grid') {
+          @if (data(); as d) {
+            <app-collections-grid [categories]="d.categories" [counts]="counts() ?? null" />
           }
         }
         @case ('spotlights') {
@@ -246,7 +254,7 @@ const AVAILABLE_NOW = 5;
             <section class="container section">
               <h2 class="section__title">{{ 'home.newest' | t }}</h2>
               @if (d.newest.length) {
-                <div class="grid">
+                <div [class]="config.gridClass()">
                   @for (p of d.newest; track p.id; let i = $index) {
                     <app-product-card [product]="p" [eager]="i < 4" />
                   }
@@ -389,6 +397,18 @@ export class HomePage {
   readonly shipping = computed(() => this.config.pages().find(p => p.type === 'shipping') ?? null);
 
   readonly data = toSignal<HomeData>(this.config.gallery() ? this.gallery() : this.default());
+  /**
+   * The collections grid's product counts by category slug (GET /products/facets), only for a home that shows the grid;
+   * null when the facets don't come (the tiles then show no count).
+   */
+  readonly counts = toSignal<Record<string, number> | null>(
+    this.config.layout().home.includes('collections-grid')
+      ? this.api.facets().pipe(
+          map(facets => Object.fromEntries(facets.categories.map(c => [c.slug, c.count]))),
+          catchError(() => of(null)),
+        )
+      : of(null),
+  );
 
   constructor() {
     const store = this.config.store();
@@ -407,7 +427,7 @@ export class HomePage {
   private default(): Observable<HomeData> {
     return forkJoin({
       categories: this.api.categories().pipe(catchError(() => of([] as Category[]))),
-      newest: this.api.products({ sort: 'newest', pageSize: 12 }).pipe(
+      newest: this.api.products({ sort: 'newest', pageSize: this.config.layout().newCount }).pipe(
         map(page => page.items),
         catchError(() => of([] as ProductSummary[])),
       ),

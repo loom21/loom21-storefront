@@ -90,7 +90,7 @@ export function shareLinks(url: string, title: string, image: string | null): { 
             @if (p.products.length) {
               <section class="gsection post__works" data-testid="works">
                 <h2 [class]="gallery() ? 'gsection__title' : 'section__title'">{{ 'journal.worksInPost' | t }}</h2>
-                <div [class]="gallery() ? 'ggrid' : 'grid'">
+                <div [class]="gallery() ? 'ggrid' : gridClass()">
                   @for (item of p.products; track item.id) {
                     <app-product-card [product]="item" />
                   }
@@ -137,6 +137,7 @@ export class PostPage {
   private readonly status = responseStatus();
 
   readonly gallery = this.config.gallery;
+  readonly gridClass = this.config.gridClass;
   readonly copied = signal(false);
 
   readonly state = toSignal(

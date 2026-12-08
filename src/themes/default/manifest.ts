@@ -22,6 +22,7 @@ export const DEFAULT_THEME: ThemeManifest = {
     productLayout: 'gallery-left',
     stickyBuyBar: false,
     footer: 'plain',
+    newCount: 12,
   },
   // fontPairing: modern keeps the system fonts here (no download, as before); classic is Cormorant Garamond and Inter.
   settings: [SETTINGS.accent, SETTINGS.fontPairing, SETTINGS.colorScheme],

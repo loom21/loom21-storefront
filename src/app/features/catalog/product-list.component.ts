@@ -40,7 +40,7 @@ export function readPage(value: string | null): number {
       </label>
     </div>
     @if (p.items.length) {
-      <div [class]="gallery() ? 'ggrid' : 'grid'">
+      <div [class]="gallery() ? 'ggrid' : gridClass()">
         @for (item of p.items; track item.id; let i = $index) {
           <app-product-card [product]="item" [eager]="i < 4" />
         }
@@ -67,6 +67,7 @@ export class ProductListComponent {
   readonly paged = input.required<Paged<ProductSummary>>();
   readonly sort = input<ProductSort>('newest');
   readonly gallery = inject(StoreConfig).gallery;
+  readonly gridClass = inject(StoreConfig).gridClass;
   private readonly i18n = inject(I18n);
   /** "37 products"; in the gallery theme in the plural form the count needs: "1 творба", "37 творби". */
   readonly count = computed(() => {

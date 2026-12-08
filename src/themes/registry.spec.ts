@@ -100,11 +100,42 @@ describe('themes', () => {
       collectionFilters: 'sidebar',
     };
     const shown = renderable(later);
-    expect(shown.header).toBe('split');
+    expect(shown.header).toBe('compact-search');
     expect(shown.hero).toBe('full');
-    expect(shown.home).toEqual(['collections-bar', 'new', 'available']);
+    expect(shown.home).toEqual(['collections-grid', 'new', 'collections-bar', 'available']);
     expect(shown.card).toBe('bordered');
     expect(shown.cardAction).toBe('none');
     expect(shown.collectionFilters).toBe('chips');
+  });
+
+  it('keeps the existing themes as they were (M3 adds blocks, switched on by no existing manifest)', () => {
+    const d = resolveTheme('default').layout;
+    expect([d.header, d.card, d.newCount, d.home]).toEqual(['split', 'plain', 12, ['collections-bar', 'spotlights', 'new']]);
+    expect(d.showSatsInGrid).toBe(true);
+    for (const id of ['gallery', 'rosha']) {
+      const g = resolveTheme(id).layout;
+      expect([g.header, g.card, g.showSatsInGrid, g.home], id).toEqual([
+        'centered',
+        'mat',
+        false,
+        ['collections-bar', 'spotlights', 'available', 'about', 'promise'],
+      ]);
+    }
+  });
+
+  it('resolves the test-only building-blocks theme, which merchants cannot pick', () => {
+    expect('test-blocks' in THEMES).toBe(false);
+    const t = resolveTheme('test-blocks');
+    expect(t.id).toBe('test-blocks');
+    expect(t.stylesheet).toBe('theme-default');
+    expect(t.layout.header).toBe('compact-search');
+    expect(t.layout.home).toEqual(['collections-grid', 'new']);
+    expect(t.layout.card).toBe('bordered');
+    expect(t.layout.grid).toEqual({ desktop: 4, tablet: 3, phone: 2, density: 'compact' });
+    expect(t.layout.newCount).toBe(8);
+    // Built in M4: until then none and chips.
+    expect(t.layout.cardAction).toBe('none');
+    expect(t.layout.collectionFilters).toBe('chips');
+    expect(t.settings['accent']).toBe('#0F766E');
   });
 });

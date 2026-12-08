@@ -6,17 +6,19 @@ import { TPipe } from '../core/i18n/i18n.service';
 import { imageSize } from '../core/image-size';
 import { StoreConfig } from '../core/store/store-config';
 import { AvailabilityBadgeComponent } from './availability-badge.component';
+import { BorderedCardComponent } from './bordered-card.component';
 import { PriceComponent } from './price.component';
 
 /**
  * A product in a grid: photo, name, price, availability; the whole card links to its page. Gallery theme: a tile of
  * --tile-ratio (the photo never cropped), the name in the display serif (D5), then priceLabel's line. The photo's width and
- * height come from the API, so the browser reserves its space.
+ * height come from the API, so the browser reserves its space. Elsewhere the card switch's bordered card
+ * (BorderedCardComponent) or the default card; prices in sats too only with showSatsInGrid.
  */
 @Component({
   selector: 'app-product-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, TPipe, PriceComponent, AvailabilityBadgeComponent],
+  imports: [RouterLink, TPipe, PriceComponent, AvailabilityBadgeComponent, BorderedCardComponent],
   template: `
     @let p = product();
     @if (config.gallery()) {
@@ -41,7 +43,7 @@ import { PriceComponent } from './price.component';
         @switch (l.kind) {
           @case ('price') {
             <span class="tile__price"
-              ><span data-testid="price">{{ config.price(l.amount, null) }}</span>
+              ><span data-testid="price">{{ config.price(l.amount, sats()) }}</span>
               @if (sizeCm(); as cm) {
                 <span data-testid="tile-size"> · {{ 'gallery.size' | t: { size: cm } }}</span>
               }
@@ -58,6 +60,8 @@ import { PriceComponent } from './price.component';
           }
         }
       </a>
+    } @else if (config.layout().card === 'bordered') {
+      <app-bordered-card [product]="p" [eager]="eager()" />
     } @else {
       <a class="card" [routerLink]="link()">
         <div class="card__photo">
@@ -74,7 +78,7 @@ import { PriceComponent } from './price.component';
           }
         </div>
         <span class="card__name">{{ p.name }}</span>
-        <app-price [amount]="p.price" [sats]="p.priceSats" />
+        <app-price [amount]="p.price" [sats]="sats()" />
         @if (p.availability.status === 'out_of_stock' || p.availability.status === 'low_stock') {
           <app-availability [availability]="p.availability" />
         }
@@ -105,4 +109,6 @@ export class ProductCardComponent {
     return priceLabel(p, artworkKind(p, category));
   });
   readonly link = computed(() => ['/p', this.product().slug ?? String(this.product().id)]);
+  /** The showSatsInGrid switch, in every card style: the price in sats too (as the store's Bitcoin settings show it). */
+  readonly sats = computed(() => (this.config.layout().showSatsInGrid ? this.product().priceSats : null));
 }

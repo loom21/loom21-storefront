@@ -6,17 +6,18 @@ import { CartStore } from '../../core/cart/cart.store';
 import { pagesIn } from '../../core/gallery';
 import { TPipe } from '../../core/i18n/i18n.service';
 import { StoreConfig } from '../../core/store/store-config';
+import { SearchHeaderComponent } from './search-header.component';
 
 /**
  * The store's name or logo, a search box (a plain GET form, works without JavaScript), the journal when it has posts,
  * and the cart (the theme's header switch: split). centered (the gallery theme, loom21 docs/DESIGN_PASS_PLAN.md, decisions 1-3): on paper, the logo left, one nav row centred
  * (Shop, Journal, the content pages), search and cart right. The collections are not in it (the pages show them), except
- * in the phone menu: a <details> disclosure, so it opens without JavaScript.
+ * in the phone menu: a <details> disclosure, so it opens without JavaScript. compact-search: SearchHeaderComponent.
  */
 @Component({
   selector: 'app-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, RouterLinkActive, TPipe],
+  imports: [RouterLink, RouterLinkActive, TPipe, SearchHeaderComponent],
   template: `
     <a class="skip" href="#main">{{ 'nav.skip' | t }}</a>
     @if (config.layout().header === 'centered') {
@@ -120,6 +121,8 @@ import { StoreConfig } from '../../core/store/store-config';
           </div>
         </div>
       </header>
+    } @else if (config.layout().header === 'compact-search') {
+      <app-search-header />
     } @else {
       <header class="header">
         <div class="header__inner container">

@@ -25,7 +25,10 @@
 //                            heroLink ({ href, text } or null) and spotlights (a list) for both stores: the artist's
 //                            has a hero link and three spotlights when not set, the bee shop none,
 //                            allowedOrigins (a list: a browser call from any other Origin answers 403
-//                            origin_not_allowed, as the real API does; the store server sends no Origin) }
+//                            origin_not_allowed, as the real API does; the store server sends no Origin),
+//                            extraProducts (that many more bee-shop products, newest first, sold out / low / in
+//                            stock by turn), categoryPictures ({ [slug]: url } for the bee shop's categories) }
+// GET /products/facets answers like the API's (M1): categories, availability and price counted with the other filters.
 //   GET  /__test/messages  the messages POST /messages kept (never a filled honeypot's)
 //   POST /__test/pay       pays every open checkout
 //   POST /__test/forget    forgets every checkout (their status is then 404, as after a long time)
@@ -343,14 +346,40 @@ const BEE_COMMISSIONS = {
   updatedAt: now,
 };
 
+/**
+ * config.extraProducts: that many more bee-shop products, newer than the others, in Honey and Candles by turn, with
+ * stock 0, 2 and 8 by turn (sold out, low, in stock): a catalogue big enough for the building blocks' tests.
+ */
+const extraProducts = () =>
+  Array.from({ length: Math.min(200, state.config.extraProducts ?? 0) }, (_, i) => ({
+    id: 200 + i,
+    slug: `extra-${i + 1}`,
+    name: `Extra product ${i + 1} with a name long enough to need two lines`,
+    categoryId: categories[i % 2].id,
+    category: categories[i % 2].name,
+    categorySlug: categories[i % 2].slug,
+    brand: null,
+    model: null,
+    measure: 'pc',
+    isService: false,
+    price: 5 + i,
+    code: null,
+    publicDescription: null,
+    stock: [0, 2, 8][i % 3],
+    created: 10 + i,
+    customFields: [],
+    priceTiers: [],
+    images: 1,
+  }));
+
 /** The current request's store: the artist's for the gallery and rosha keys, the bee shop for the others. */
 const isGallery = () => state.key === GALLERY_KEY || state.key === ROSHA_KEY;
 const catalog = () =>
   isGallery()
     ? { categories: galleryCategories, products: galleryProducts, pages: galleryPages, publicFields: GALLERY_PUBLIC_FIELDS }
     : {
-        categories,
-        products: baseProducts,
+        categories: categories.map(c => ({ ...c, pictureUrl: state.config.categoryPictures?.[c.slug] ?? c.pictureUrl })),
+        products: [...baseProducts, ...extraProducts()],
         pages: state.config.beeCommissionsPage ? [...pages, BEE_COMMISSIONS] : pages,
         publicFields: ['material'],
       };
@@ -422,12 +451,58 @@ function summary(p) {
     image: p.images ? (p.art ? artPhoto(p.slug, p.ratio) : image(p.slug)) : null,
     availability: availability(p),
     updatedAt: now,
+    // ShowBrands is off in both stores.
+    brandSlug: null,
+    // A price above 0 and one unit can be bought now (no variants anywhere).
+    canQuickAdd: priceOf(p) > 0 && (p.isService || stockOf(p) > 0),
   };
 }
 
+const inStock = p => p.isService || stockOf(p) > 0;
+/** The price as shown, with VAT (the bee shop charges 20%, the artist none). */
+const gross = p => Math.round(priceOf(p) * (isGallery() ? 1 : 1.2) * 100) / 100;
+
+/**
+ * GET /products' and /products/facets' filters: category, q, available, code, field, priceMin and priceMax (as shown,
+ * with VAT). `skip` leaves one out ('category', 'available' or 'price'), for its facet. { list, byName } or { error }.
+ */
+function filtered(params, skip = null) {
+  const { products, categories: cats, publicFields } = catalog();
+  let list = [...products];
+  const category = params.get('category');
+  if (category && skip !== 'category') {
+    const c = cats.find(x => x.slug === category || x.id === category);
+    list = c ? list.filter(p => p.categoryId === c.id) : [];
+  }
+  // q: the name, the category's name or the public description, like the API (without its Bulgarian stemming).
+  const q = (params.get('q') ?? '').trim().toLowerCase();
+  const byName = p => !!q && p.name.toLowerCase().includes(q);
+  if (q) list = list.filter(p => byName(p) || [p.category, p.publicDescription].some(t => t?.toLowerCase().includes(q)));
+  if (params.get('available') === 'true' && skip !== 'available') list = list.filter(inStock);
+  const code = params.get('code')?.trim();
+  if (code) list = list.filter(p => p.code === code);
+  const field = params.get('field');
+  if (field) {
+    const at = field.indexOf(':');
+    const name = at > 0 ? field.slice(0, at) : '';
+    if (!publicFields.includes(name)) return { error: { field: ['not a public field'] } };
+    const value = field.slice(at + 1);
+    list = list.filter(p => p.customFields.some(f => f.name === name && String(f.value) === value));
+  }
+  if (skip !== 'price') {
+    const min = Number(params.get('priceMin') ?? NaN);
+    const max = Number(params.get('priceMax') ?? NaN);
+    if (Number.isFinite(min)) list = list.filter(p => gross(p) >= min);
+    if (Number.isFinite(max)) list = list.filter(p => gross(p) <= max);
+  }
+  return { list, byName };
+}
+
 function full(p) {
+  // One product has brandSlug but not canQuickAdd (a summary's only), as the API's.
+  const { canQuickAdd: _, ...rest } = summary(p);
   return {
-    ...summary(p),
+    ...rest,
     category: p.category,
     model: p.model,
     priceTiers: p.priceTiers,
@@ -867,18 +942,29 @@ const server = createServer(async (req, res) => {
     });
   }
 
+  if (req.method === 'GET' && route === '/products/facets') {
+    // Like the API's: each facet counted with every other filter (its own left out). No brands (ShowBrands off) and no
+    // filterable fields in these stores.
+    const all = filtered(url.searchParams);
+    if (all.error) return problem(res, 422, 'validation_failed', { errors: all.error });
+    const byCategory = filtered(url.searchParams, 'category').list;
+    const byAvailability = filtered(url.searchParams, 'available').list;
+    const prices = filtered(url.searchParams, 'price').list.map(gross);
+    return send(res, 200, {
+      total: all.list.length,
+      categories: catalog()
+        .categories.map(c => ({ slug: c.slug, name: c.name, count: byCategory.filter(p => p.categoryId === c.id).length }))
+        .filter(c => c.count > 0),
+      brands: [],
+      price: { min: prices.length ? Math.min(...prices) : null, max: prices.length ? Math.max(...prices) : null },
+      availability: { inStock: byAvailability.filter(inStock).length, outOfStock: byAvailability.filter(p => !inStock(p)).length },
+      fields: [],
+    });
+  }
   if (req.method === 'GET' && route === '/products') {
-    const { products, categories: cats, publicFields } = catalog();
-    let list = [...products];
-    const category = url.searchParams.get('category');
-    if (category) {
-      const c = cats.find(x => x.slug === category || x.id === category);
-      list = c ? list.filter(p => p.categoryId === c.id) : [];
-    }
-    // q: the name, the category's name or the public description, like the API (without its Bulgarian stemming).
-    const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
-    const byName = p => !!q && p.name.toLowerCase().includes(q);
-    if (q) list = list.filter(p => byName(p) || [p.category, p.publicDescription].some(t => t?.toLowerCase().includes(q)));
+    const { list, error, byName } = filtered(url.searchParams);
+    if (error) return problem(res, 422, 'validation_failed', { errors: error });
+    const q = (url.searchParams.get('q') ?? '').trim();
     const sort = url.searchParams.get('sort') || 'newest';
     if (!['newest', 'name', 'price_asc', 'price_desc'].includes(sort))
       return problem(res, 422, 'validation_failed', { errors: { sort: ['bad sort'] } });
@@ -888,18 +974,6 @@ const server = createServer(async (req, res) => {
       price_asc: (a, b) => priceOf(a) - priceOf(b),
       price_desc: (a, b) => priceOf(b) - priceOf(a),
     }[sort];
-    const inStock = p => p.isService || stockOf(p) > 0;
-    if (url.searchParams.get('available') === 'true') list = list.filter(inStock);
-    const code = url.searchParams.get('code')?.trim();
-    if (code) list = list.filter(p => p.code === code);
-    const field = url.searchParams.get('field');
-    if (field) {
-      const at = field.indexOf(':');
-      const name = at > 0 ? field.slice(0, at) : '';
-      if (!publicFields.includes(name)) return problem(res, 422, 'validation_failed', { errors: { field: ['not a public field'] } });
-      const value = field.slice(at + 1);
-      list = list.filter(p => p.customFields.some(f => f.name === name && String(f.value) === value));
-    }
     // With soldLast what's in stock first, then name matches, then the sort's order (stable sorts keep each part's order).
     list.sort(by);
     if (q) list.sort((a, b) => Number(byName(b)) - Number(byName(a)));
@@ -948,7 +1022,7 @@ const server = createServer(async (req, res) => {
     if (known) return send(res, 201, known);
     const short = [];
     for (const item of b.items) {
-      const p = allProducts.find(x => x.id === item.productId);
+      const p = [...allProducts, ...extraProducts()].find(x => x.id === item.productId);
       if (p && !p.isService && stockOf(p) < item.quantity)
         short.push({ productId: p.id, requested: item.quantity, available: Math.max(0, stockOf(p)) });
     }

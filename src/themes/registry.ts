@@ -1,6 +1,7 @@
 import { DEFAULT_THEME } from './default/manifest';
 import { GALLERY_THEME } from './gallery/manifest';
 import { ROSHA_THEME } from './rosha/manifest';
+import { TEST_BLOCKS_THEME } from './test-blocks';
 import type { CardStyle, HomeSection, LayoutSwitches, ResolvedTheme, SettingDef, ThemeManifest } from './types';
 
 /** Every theme this storefront knows, by id. Their ids must be the API's theme enum (scripts/check-themes.mjs). */
@@ -10,9 +11,16 @@ export const THEMES: Readonly<Record<string, ThemeManifest>> = Object.fromEntrie
 
 export const DEFAULT_THEME_ID = DEFAULT_THEME.id;
 
+/**
+ * Themes only the e2e tests use (test-blocks.ts): not in THEMES, nor in the API's theme enum, so no merchant can pick
+ * one; resolved like the others when the mock names it.
+ */
+const TEST_THEMES: Readonly<Record<string, ThemeManifest>> = { [TEST_BLOCKS_THEME.id]: TEST_BLOCKS_THEME };
+const KNOWN: Readonly<Record<string, ThemeManifest>> = { ...THEMES, ...TEST_THEMES };
+
 /** The theme a store's id names; an unknown id, null or missing is the default theme. */
 export function themeManifest(id: string | null | undefined): ThemeManifest {
-  return (id && Object.hasOwn(THEMES, id) ? THEMES[id] : null) ?? DEFAULT_THEME;
+  return (id && Object.hasOwn(KNOWN, id) ? KNOWN[id] : null) ?? DEFAULT_THEME;
 }
 
 /** The theme, then the theme it extends, and so on (a loop or an unknown parent ends the chain). */
@@ -20,18 +28,17 @@ export function lineageOf(id: string | null | undefined): ThemeManifest[] {
   const chain: ThemeManifest[] = [];
   for (let theme: ThemeManifest | null = themeManifest(id); theme && !chain.includes(theme); ) {
     chain.push(theme);
-    theme = theme.extends && Object.hasOwn(THEMES, theme.extends) ? THEMES[theme.extends] : null;
+    theme = theme.extends && Object.hasOwn(KNOWN, theme.extends) ? KNOWN[theme.extends] : null;
   }
   return chain;
 }
 
-const LATER_HOME: Partial<Record<HomeSection, HomeSection | null>> = { 'collections-grid': 'collections-bar', journal: null };
+const LATER_HOME: Partial<Record<HomeSection, HomeSection | null>> = { journal: null };
 
 /**
  * The switches as the templates render them (loom21 docs/THEMES_PLAN.md, 2.2): values typed for later themes become the
- * nearest built one: compact-search → split, a split hero → full, collections-grid → collections-bar, the home journal
- * → nothing yet, quick-add → none, sidebar filters → chips. Every card style is built (the gallery family's tiles; the
- * default grid has one card look).
+ * nearest built one: a split hero → full, the home journal → nothing yet, quick-add → none and sidebar filters → chips
+ * (both M4). Every header, card style and home section but the journal is built (loom21 docs/MARKET_PLAN.md, M3).
  */
 export function renderable(layout: LayoutSwitches): LayoutSwitches {
   const home: HomeSection[] = [];
@@ -41,7 +48,6 @@ export function renderable(layout: LayoutSwitches): LayoutSwitches {
   }
   return {
     ...layout,
-    header: layout.header === 'compact-search' ? 'split' : layout.header,
     hero: layout.hero === 'split' ? 'full' : layout.hero,
     home,
     cardAction: 'none',
