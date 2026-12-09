@@ -157,6 +157,55 @@ $dark: ":root:where([data-theme='market']:not([data-scheme='light']))";
   .spotlights .card > :not(.card__photo) {
     padding: 0 12px;
   }
+  /*
+   * Below 600px a spotlight is a compact row, the whole row its link: the picture 96x72 on the left, the eyebrow and the
+   * title (2 lines at most) on the right. The hero stays the phone's largest paint and the collections start higher.
+   * Two rows beside the picture: the eyebrow sits at the bottom of the first and the title at the top of the second, so
+   * the pair is centred; a title without an eyebrow spans both, centred.
+   */
+  @media (max-width: 599.98px) {
+    .spotlights {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 8px;
+    }
+    .spotlights .card {
+      display: grid;
+      grid-template-columns: 96px minmax(0, 1fr);
+      grid-template-rows: auto auto;
+      column-gap: 12px;
+      row-gap: 2px;
+      padding: 8px;
+    }
+    .spotlights .card__photo {
+      grid-row: 1 / -1;
+      width: 96px;
+      height: 72px;
+      aspect-ratio: auto;
+      margin: 0;
+      border-radius: var(--radius);
+    }
+    .spotlights .card > :not(.card__photo) {
+      grid-column: 2;
+      padding: 0;
+    }
+    .spotlights .card > .muted {
+      grid-row: 1;
+      align-self: end;
+    }
+    .spotlights .card__name {
+      grid-row: 2;
+      align-self: start;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      overflow: hidden;
+    }
+    .spotlights .card__photo + .card__name {
+      grid-row: 1 / -1;
+      align-self: center;
+    }
+  }
 
   /* The stickyBuyBar switch: phones only, fixed at the bottom once the main button has scrolled away; the page ends with room for it. */
   .buybar {

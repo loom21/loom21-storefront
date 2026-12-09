@@ -293,18 +293,79 @@ test.describe('market home: split hero and spotlights', () => {
     ['phone', 390, 844],
     ['desktop', 1280, 900],
   ] as const) {
-    test(`the hero moves nothing and its picture is the largest paint (${device})`, async ({ page, request }) => {
-      // The hero alone: on a phone a full-width 4:3 spotlight picture is larger than the 16:9 hero and becomes the LCP.
-      await config(request, { market: { spotlights: [] } });
+    test(`with the 2 spotlights the hero moves nothing and its picture is the largest paint (${device})`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await page.goto(`${STORE}/`);
       await page.waitForLoadState('networkidle');
+      await expect(page.getByTestId('spotlight')).toHaveCount(2);
+      expect(await page.getByTestId('hero-picture').getAttribute('loading')).toBeNull();
       const { cls, heroShifted, lcp } = await vitals(page);
       expect(heroShifted).toBe(false);
       expect(cls).toBeLessThan(0.02);
       expect(lcp).toBe('hero-picture');
     });
   }
+
+  test('a text band with the spotlights on a phone: nothing shifts, the thumbnails load lazily', async ({ page, request }) => {
+    await config(request, { market: { heroImage: null } });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${STORE}/`);
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByTestId('split-hero')).toHaveClass(/shero--band/);
+    const pictures = page.getByTestId('spotlight').locator('img');
+    await expect(pictures).toHaveCount(2);
+    for (const img of await pictures.all()) await expect(img).toHaveAttribute('loading', 'lazy');
+    const { cls } = await vitals(page);
+    expect(cls).toBeLessThan(0.02);
+  });
+
+  test('below 600px a spotlight is a compact row, one link; from 600px the 4:3 card as before', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${STORE}/`);
+    const tiles = page.getByTestId('spotlight');
+    await expect(tiles).toHaveCount(2);
+    // The whole row is the link: the picture, the eyebrow and the title inside it.
+    await expect(tiles.nth(0).locator('img')).toHaveCount(1);
+    await expect(tiles.nth(0)).toContainText('New');
+    const photo = (await tiles.nth(0).locator('.card__photo').boundingBox())!;
+    expect(photo.width).toBe(96);
+    expect(photo.height).toBe(72);
+    await expect(tiles.nth(0).locator('.card__photo')).toHaveCSS('border-radius', '8px');
+    await expect(tiles.nth(0).locator('img')).toHaveCSS('object-fit', 'cover');
+    await expect(tiles.nth(0).locator('img')).toHaveAttribute('width', '1200');
+    await expect(tiles.nth(0).locator('img')).toHaveAttribute('height', '900');
+    await expect(tiles.nth(0)).toHaveCSS('border-top-width', '1px');
+    await expect(tiles.nth(0)).toHaveCSS('border-radius', '8px');
+    // The text to the right of the picture, the title at most 2 lines.
+    const title = (await tiles.nth(0).locator('.card__name').boundingBox())!;
+    expect(title.x).toBeGreaterThan(photo.x + photo.width);
+    const lineHeight = parseFloat(
+      await tiles
+        .nth(0)
+        .locator('.card__name')
+        .evaluate(el => getComputedStyle(el).lineHeight),
+    );
+    expect(title.height).toBeLessThanOrEqual(2 * lineHeight + 1);
+    // Rows 8px apart, the row as high as the picture and its padding.
+    const [a, b] = [(await tiles.nth(0).boundingBox())!, (await tiles.nth(1).boundingBox())!];
+    expect(b.y - (a.y + a.height)).toBe(8);
+    expect(a.height).toBe(90);
+    expect(b.height).toBe(90);
+    // A title without an eyebrow is centred beside the picture.
+    const [photo2, title2] = [
+      (await tiles.nth(1).locator('.card__photo').boundingBox())!,
+      (await tiles.nth(1).locator('.card__name').boundingBox())!,
+    ];
+    expect(Math.abs(title2.y + title2.height / 2 - (photo2.y + photo2.height / 2))).toBeLessThan(2);
+    await shoot(page, 'spotlight-rows');
+
+    await page.setViewportSize({ width: 600, height: 900 });
+    const card = (await tiles.nth(0).locator('.card__photo').boundingBox())!;
+    expect(card.width / card.height).toBeCloseTo(4 / 3, 1);
+    expect(card.width).toBeGreaterThan(200);
+    const name = (await tiles.nth(0).locator('.card__name').boundingBox())!;
+    expect(name.y).toBeGreaterThan(card.y + card.height);
+  });
 
   test('a tagline only: a slim band with the text, no picture, no button', async ({ page, request }) => {
     await config(request, { market: { heroImage: null, heroLink: null } });
