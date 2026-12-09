@@ -7,20 +7,25 @@ import { TPipe } from './core/i18n/i18n.service';
 import { StoreConfig } from './core/store/store-config';
 import { FooterComponent } from './shared/layout/footer.component';
 import { HeaderComponent } from './shared/layout/header.component';
+import { DemoBannerComponent, DemoDialogComponent } from './shared/demo.component';
 import { ToastComponent } from './shared/toast';
 
 /**
  * The shell. Without a store (GET /store failed) there is no theme to know, so the two fallbacks use the neutral
  * .store-down block: "isn't taking orders" when the API refused the store, or "couldn't load" with a retry otherwise.
  * A theme preview (loom21 docs/THEMES_PLAN.md, T4) shows a small fixed "Preview" label on every page; an expired preview token
- * shows the saved look with a notice, on the page it was opened with only.
+ * shows the saved look with a notice, on the page it was opened with only. A demo store (loom21 D2) has its banner above
+ * the header and the demo dialog that takes checkout's place.
  */
 @Component({
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, HeaderComponent, FooterComponent, TPipe, ToastComponent],
+  imports: [RouterOutlet, HeaderComponent, FooterComponent, TPipe, ToastComponent, DemoBannerComponent, DemoDialogComponent],
   template: `
-    @if (config.store()) {
+    @if (config.store(); as store) {
+      @if (store.isDemo) {
+        <app-demo-banner />
+      }
       <app-header />
       <main id="main" tabindex="-1">
         <router-outlet />
@@ -30,6 +35,9 @@ import { ToastComponent } from './shared/toast';
       }
       @if (config.layout().cardAction === 'quick-add') {
         <app-toast />
+      }
+      @if (store.isDemo) {
+        <app-demo-dialog />
       }
       @if (config.preview()) {
         <p class="preview-flag" role="status" data-testid="preview-label">{{ 'preview.label' | t }}</p>

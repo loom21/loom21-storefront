@@ -71,6 +71,11 @@ export interface Store {
    * false for an expired, altered or other store's token (the saved look) and without one.
    */
   preview: boolean;
+  /**
+   * A demo store, a theme's showcase (loom21 D1): the demo banner and noindex on every page, and checkout opens the demo
+   * dialog. POST /checkouts, /checkouts/{token}/payments and /messages answer 409 demo_store; quotes work.
+   */
+  isDemo: boolean;
 }
 
 /** GET /store's heroLink. `href` is a store path starting with "/" or an https:// address; `text` may be null. */

@@ -30,6 +30,9 @@ export function galleryAccentRoles(accent: string, darkGround = '#14202e'): Reco
 /** The market theme's dark --surface (src/themes/market/theme.scss), which its soft dark accent is mixed with. */
 const MARKET_DARK_GROUND = '#1a1d21';
 
+/** A demo store's robots meta, on every page (loom21 D2). */
+export const DEMO_ROBOTS = 'noindex,nofollow';
+
 /** Waits this long at most for a client-rendered page's theme stylesheet before rendering anyway. */
 const STYLESHEET_WAIT_MS = 3000;
 
@@ -126,8 +129,9 @@ export class StoreConfig {
     }
     // colorScheme light: light form controls and scrollbars too.
     if (theme.settings['colorScheme'] === 'light') this.meta.updateTag({ name: 'color-scheme', content: 'light' });
-    // A preview is never indexed (SeoService keeps it so on every page).
-    if (this.preview()) this.meta.updateTag({ name: 'robots', content: 'noindex' });
+    // A demo store (loom21 D2) and a preview are never indexed (SeoService keeps it so on every page).
+    if (store.isDemo) this.meta.updateTag({ name: 'robots', content: DEMO_ROBOTS });
+    else if (this.preview()) this.meta.updateTag({ name: 'robots', content: 'noindex' });
     // The theme's accent setting (resolveTheme checked it is a #rrggbb colour).
     const accent = theme.settings['accent'];
     if (typeof accent === 'string') {

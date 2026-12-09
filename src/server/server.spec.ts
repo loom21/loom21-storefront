@@ -1,6 +1,7 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DEMO_CACHE_MS, DemoStores, demoRobotsTxt, withDemo } from './demo';
 import { EnvError, readEnv } from './env';
 import { HtmlCache, isCacheable, isPreview } from './html-cache';
 import { createReadiness } from './readiness';
@@ -187,6 +188,72 @@ describe('robots.txt and sitemap.xml', () => {
         },
       )) as unknown as typeof fetch;
     expect(await new SitemapBuilder(fetchFn).build(resolved)).not.toContain('/journal');
+  });
+});
+
+describe('demo stores (loom21 D2)', () => {
+  const answering = (store: unknown, calls: string[] = []) =>
+    (async (url: string) => {
+      calls.push(url);
+      const path = url.replace('https://api', '');
+      const body =
+        path === '/store'
+          ? store
+          : path === '/sitemap'
+            ? { categories: [{ slug: 'honey', updatedAt: '2026-11-01T09:00:00Z' }], products: [], posts: [] }
+            : [];
+      return new Response(JSON.stringify(body), { status: 200 });
+    }) as unknown as typeof fetch;
+
+  it('keeps every crawler out of a demo store, with no sitemap', () => {
+    expect(demoRobotsTxt()).toBe('User-agent: *\nDisallow: /\n');
+    expect(demoRobotsTxt()).not.toContain('Sitemap');
+  });
+
+  it('gives a demo store an empty sitemap, and other stores theirs', async () => {
+    const demo = await new SitemapBuilder(answering({ language: 'en', isDemo: true })).build(resolved);
+    expect(demo).toContain('<urlset');
+    expect(demo).not.toContain('<url>');
+    const shop = await new SitemapBuilder(answering({ language: 'en', isDemo: false })).build(resolved);
+    expect(shop).toContain('<loc>https://shop/c/honey</loc>');
+  });
+
+  it('asks GET /store once a minute per store, and counts a failed lookup as no demo without keeping it', async () => {
+    let now = 0;
+    const calls: string[] = [];
+    const demos = new DemoStores(answering({ isDemo: true }, calls), () => now);
+    expect(await demos.isDemo(resolved)).toBe(true);
+    expect(await demos.isDemo(resolved)).toBe(true);
+    expect(calls).toEqual(['https://api/store']);
+    now = DEMO_CACHE_MS + 1;
+    await demos.isDemo(resolved);
+    expect(calls.length).toBe(2);
+
+    let fail = true;
+    const flaky = (async () =>
+      fail
+        ? new Response('{}', { status: 500 })
+        : new Response(JSON.stringify({ isDemo: true }), { status: 200 })) as unknown as typeof fetch;
+    const retried = new DemoStores(flaky, () => 0);
+    expect(await retried.isDemo(resolved)).toBe(false);
+    fail = false;
+    expect(await retried.isDemo(resolved)).toBe(true);
+    expect(await new DemoStores(answering({}), () => 0).isDemo(resolved)).toBe(false);
+  });
+
+  it("writes the sign-up link into a demo store's page as JSON a script can't break out of", () => {
+    const html = withDemo('<html><head><title>x</title></head></html>', { signupUrl: 'https://loom21.example/</script>' });
+    expect(html).toContain(
+      '<script id="l21-demo" type="application/json">{"signupUrl":"https://loom21.example/\\u003c/script\\u003e"}</script></head>',
+    );
+  });
+
+  it('reads DEMO_SIGNUP_URL, loom21.com when not set, and refuses one that is not http(s)', () => {
+    expect(readEnv(single).demoSignupUrl).toBe('https://loom21.com/');
+    expect(readEnv({ ...single, DEMO_SIGNUP_URL: ' https://loom21.example/start?from=demo ' }).demoSignupUrl).toBe(
+      'https://loom21.example/start?from=demo',
+    );
+    expect(() => readEnv({ ...single, DEMO_SIGNUP_URL: 'javascript:alert(1)' })).toThrow(/DEMO_SIGNUP_URL/);
   });
 });
 
