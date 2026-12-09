@@ -186,7 +186,7 @@ test.describe('market store', () => {
 });
 
 // The split hero and the spotlights on the market store's home (loom21 docs/MARKET_PLAN.md, M5b). The mock gives the
-// store a hero picture, a two-line tagline and a hero link; market: { … null } takes them away.
+// store a hero picture, a tagline, a hero link and two spotlights; market: { … null } (spotlights: []) takes them away.
 test.describe('market home: split hero and spotlights', () => {
   const SPOTLIGHTS = ['smokers', 'wax', 'gift'].map((seed, i) => ({
     eyebrow: i === 0 ? 'New' : null,
@@ -247,8 +247,7 @@ test.describe('market home: split hero and spotlights', () => {
     const hero = page.getByTestId('split-hero');
     const picture = hero.getByTestId('hero-picture');
     await expect(page.locator('h1')).toHaveCount(1);
-    await expect(hero.getByRole('heading', { level: 1 })).toHaveText('Everything for the beekeeper');
-    await expect(hero).toContainText('Hives, tools, honey and candles, shipped in two days');
+    await expect(hero.getByRole('heading', { level: 1 })).toHaveText('Everything for your workshop, in stock today');
     // The largest paint: high priority, not lazy, its size given, and the hero's two sizes.
     await expect(picture).toHaveAttribute('fetchpriority', 'high');
     expect(await picture.getAttribute('loading')).toBeNull();
@@ -263,7 +262,7 @@ test.describe('market home: split hero and spotlights', () => {
     // The server renders it, so it is in the first paint.
     const html = await (await page.request.get(`${STORE}/`)).text();
     expect(html).toContain('data-testid="hero-picture"');
-    expect(html).toMatch(/<h1[^>]*>\s*Everything for the beekeeper/);
+    expect(html).toMatch(/<h1[^>]*>\s*Everything for your workshop, in stock today/);
 
     // Desktop: picture 55%, text 45% (the gap aside), at most 420px high, cover.
     const pic = (await picture.boundingBox())!;
@@ -274,7 +273,7 @@ test.describe('market home: split hero and spotlights', () => {
     await expect(picture).toHaveCSS('object-fit', 'cover');
     // The button: the accent, to the hero link.
     const button = hero.getByTestId('hero-link');
-    await expect(button).toHaveText('Shop the honey harvest →');
+    await expect(button).toHaveText('Shop new arrivals →');
     await expect(button).toHaveCSS('background-color', 'rgb(15, 118, 110)');
     await expect(button).toHaveCSS('color', 'rgb(255, 255, 255)');
 
@@ -294,7 +293,9 @@ test.describe('market home: split hero and spotlights', () => {
     ['phone', 390, 844],
     ['desktop', 1280, 900],
   ] as const) {
-    test(`the hero moves nothing and its picture is the largest paint (${device})`, async ({ page }) => {
+    test(`the hero moves nothing and its picture is the largest paint (${device})`, async ({ page, request }) => {
+      // The hero alone: on a phone a full-width 4:3 spotlight picture is larger than the 16:9 hero and becomes the LCP.
+      await config(request, { market: { spotlights: [] } });
       await page.setViewportSize({ width, height });
       await page.goto(`${STORE}/`);
       await page.waitForLoadState('networkidle');
@@ -313,7 +314,7 @@ test.describe('market home: split hero and spotlights', () => {
     await expect(hero.locator('img')).toHaveCount(0);
     await expect(hero.getByTestId('hero-link')).toHaveCount(0);
     await expect(page.locator('h1')).toHaveCount(1);
-    await expect(hero.getByRole('heading', { level: 1 })).toHaveText('Everything for the beekeeper');
+    await expect(hero.getByRole('heading', { level: 1 })).toHaveText('Everything for your workshop, in stock today');
     await expect(hero.locator('.shero__text')).toHaveCSS('background-color', 'rgb(244, 245, 247)');
     // Slim: no room kept for a picture.
     expect((await hero.boundingBox())!.height).toBeLessThan(200);
@@ -328,11 +329,11 @@ test.describe('market home: split hero and spotlights', () => {
     const hero = page.getByTestId('split-hero');
     await expect(page.locator('h1')).toHaveCount(1);
     await expect(hero.getByRole('heading', { level: 1 })).toHaveText('Hive Supply');
-    await expect(hero.getByTestId('hero-link')).toHaveText('Shop the honey harvest →');
+    await expect(hero.getByTestId('hero-link')).toHaveText('Shop new arrivals →');
   });
 
   test('nothing set: no hero, only the store name as the page h1 for screen readers', async ({ page, request }) => {
-    await config(request, { market: { heroImage: null, tagline: null, heroLink: null } });
+    await config(request, { market: { heroImage: null, tagline: null, heroLink: null, spotlights: [] } });
     await page.goto(`${STORE}/`);
     await expect(page.getByTestId('split-hero')).toHaveCount(0);
     const h1 = page.locator('h1');
@@ -350,11 +351,17 @@ test.describe('market home: split hero and spotlights', () => {
     page,
     request,
   }) => {
+    // The store's own two.
+    await page.goto(`${STORE}/`);
+    await expect(page.getByTestId('spotlight')).toHaveCount(2);
+    await expect(page.getByTestId('spotlight').nth(0)).toContainText('Smokers and hive tools →');
+
+    await config(request, { market: { spotlights: [] } });
     await page.goto(`${STORE}/`);
     await expect(page.getByTestId('spotlights')).toHaveCount(0);
     await shoot(page, 'hero');
 
-    await config(request, { spotlights: SPOTLIGHTS });
+    await config(request, { market: { spotlights: SPOTLIGHTS } });
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`${STORE}/`);
     const tiles = page.getByTestId('spotlight');

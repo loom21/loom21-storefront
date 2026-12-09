@@ -26,7 +26,8 @@
 //                            journal (the bee shop's two posts are published; the artist's journal always is),
 //                            heroLink ({ href, text } or null) and spotlights (a list) for both stores: the artist's
 //                            has a hero link and three spotlights when not set, the bee shop none (the market store
-//                            a hero link: market: { heroLink: null } takes it away),
+//                            a hero link and two spotlights: market: { heroLink: null, spotlights: [] } takes them
+//                            away; set the market store's own with market: { spotlights }),
 //                            heroImage (a ProductImage or null) and tagline (text or null) for the bee shop: none
 //                            when not set; the market store has both (market: { heroImage: null, tagline: null }),
 //                            allowedOrigins (a list: a browser call from any other Origin answers 403
@@ -397,10 +398,16 @@ const MARKET = {
   showBrands: true,
   filterableFields: ['size', 'color', 'material'],
   categoryPictures: { honey: `${MOCK_ORIGIN}/img/honey/800/600.svg`, candles: `${MOCK_ORIGIN}/img/candles/800/600.svg` },
-  // The split hero (M5b): a picture (no size, as the API's hero), a two-line tagline and a hero link.
+  // The split hero (M5b): a picture (no size, as the API's hero), a tagline and a hero link to a collection.
   heroImage: art('market-hero', 16, 9),
-  tagline: 'Everything for the beekeeper\nHives, tools, honey and candles, shipped in two days',
-  heroLink: { href: '/c/honey', text: 'Shop the honey harvest' },
+  tagline: 'Everything for your workshop, in stock today',
+  heroLink: { href: '/c/honey', text: 'Shop new arrivals' },
+  // Two active spotlights with pictures (landscape, with their sizes, like the API's). The theme picker's preview
+  // (loom21 ClientApp/src/assets/themes/market.webp) is a screenshot of this home.
+  spotlights: [
+    { eyebrow: 'New', title: 'Smokers and hive tools', href: '/c/honey', image: artPhoto('spot-smokers', [4, 3]) },
+    { eyebrow: null, title: 'Wax for candle makers', href: '/c/candles', image: artPhoto('spot-wax', [4, 3]) },
+  ],
 };
 /**
  * The bee shop's settings for this request: the tests' (POST /__test/config); for the market store its own (MARKET),
