@@ -95,7 +95,7 @@ For development with live reload: `npm start`, with the same variables set in yo
 
 - `npm run lint`: types, the English and Bulgarian texts have the same keys, formatting.
 - `npm test`: unit tests (Vitest).
-- `npm run build && npm run e2e`: Playwright against the mock API. It starts the mock and seven store servers: English on 4100, Bulgarian on 4101, hosted mode on 4102 (stores at `bees.localhost:4102`, `pchelin.localhost:4102`, `rosha.localhost:4102`, `gallery.localhost:4102`, `market.localhost:4102`), the artist's store in the rosha theme on 4103 and the same store in plain gallery on 4104, a catalogue shop in the market theme on 4106 (120 products, brands and filters), and a hosted store behind the edge on 4105 (`Loom21-Store-Host` and `Loom21-Edge-Secret`, for `e2e/edge.spec.ts`).
+- `npm run build && npm run e2e`: Playwright against the mock API. It starts the mock and eight store servers: English on 4100, Bulgarian on 4101, hosted mode on 4102 (stores at `bees.localhost:4102`, `pchelin.localhost:4102`, `rosha.localhost:4102`, `gallery.localhost:4102`, `market.localhost:4102`), the artist's store in the rosha theme on 4103 and the same store in plain gallery on 4104, a catalogue shop in the market theme on 4106 (120 products, brands and filters), a hosted store behind the edge on 4105 (`Loom21-Store-Host` and `Loom21-Edge-Secret`, for `e2e/edge.spec.ts`), and the market store as a demo store on 4107 (`isDemo`, for `e2e/demo.spec.ts`).
 - `npm run lighthouse`: performance, SEO and accessibility of the home and product pages (4100, 4103) and the market store's home and a 48-product collection (4106), with the mock and those three stores running (as CI starts them).
 
 ## The API's types
