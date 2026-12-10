@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { demoCheckoutGuard } from './core/store/demo';
 
 /** Section 5 of the plan. How each renders (server or browser) is in app.routes.server.ts. */
 export const routes: Routes = [
@@ -13,7 +14,12 @@ export const routes: Routes = [
   { path: 'journal', loadComponent: () => import('./features/journal/journal.page').then(m => m.JournalPage) },
   { path: 'journal/:slug', loadComponent: () => import('./features/journal/post.page').then(m => m.PostPage) },
   { path: 'cart', loadComponent: () => import('./features/cart/cart.page').then(m => m.CartPage) },
-  { path: 'checkout', loadComponent: () => import('./features/checkout/checkout.page').then(m => m.CheckoutPage) },
+  // A demo store opens its demo dialog instead (core/store/demo.ts).
+  {
+    path: 'checkout',
+    canActivate: [demoCheckoutGuard],
+    loadComponent: () => import('./features/checkout/checkout.page').then(m => m.CheckoutPage),
+  },
   { path: 'checkout/pay', loadComponent: () => import('./features/checkout/pay.page').then(m => m.PayPage) },
   { path: 'checkout/complete', loadComponent: () => import('./features/checkout/complete.page').then(m => m.CompletePage) },
   { path: '**', loadComponent: () => import('./features/not-found/not-found.page').then(m => m.NotFoundPage) },

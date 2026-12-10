@@ -33,8 +33,12 @@ export interface StorefrontEnv {
   edgeSecrets: string[];
   /** The header (lower case) the edge sends the secret in. */
   edgeSecretHeader: string;
+  /** A demo store's "Create your own store" link (GET /store's isDemo): DEMO_SIGNUP_URL, https://loom21.com/ by default. */
+  demoSignupUrl: string;
   port: number;
 }
+
+export const DEFAULT_DEMO_SIGNUP_URL = 'https://loom21.com/';
 
 function trustProxy(value: string | undefined): boolean | number {
   const text = (value ?? '').trim().toLowerCase();
@@ -81,6 +85,18 @@ function httpUrl(name: string, value: string | undefined): string | null {
   }
 }
 
+/** A link for shoppers' browsers: http(s), kept as written. */
+function linkUrl(name: string, value: string | undefined, fallback: string): string {
+  if (!value?.trim()) return fallback;
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error();
+    return url.toString();
+  } catch {
+    throw new EnvError(`${name} must be an http(s) address, got "${value}".`);
+  }
+}
+
 export function readEnv(env: Record<string, string | undefined> = process.env): StorefrontEnv {
   const mode = (env['STOREFRONT_MODE'] || 'single').trim().toLowerCase();
   if (mode !== 'single' && mode !== 'hosted') throw new EnvError(`STOREFRONT_MODE must be single or hosted, got "${mode}".`);
@@ -98,6 +114,7 @@ export function readEnv(env: Record<string, string | undefined> = process.env): 
     edgeHostHeader: headerName('EDGE_HOST_HEADER', env['EDGE_HOST_HEADER']),
     edgeSecrets: edgeSecrets(env['EDGE_SECRET']),
     edgeSecretHeader: headerName('EDGE_SECRET_HEADER', env['EDGE_SECRET_HEADER']) ?? 'loom21-edge-secret',
+    demoSignupUrl: linkUrl('DEMO_SIGNUP_URL', env['DEMO_SIGNUP_URL'], DEFAULT_DEMO_SIGNUP_URL),
     port: Number(env['PORT']) || 4000,
   };
 

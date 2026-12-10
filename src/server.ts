@@ -2,6 +2,7 @@ import { AngularNodeAppEngine, createNodeRequestHandler, isMainModule, writeResp
 import express from 'express';
 import { join } from 'node:path';
 import type { ServerRequestContext, ThemeStyles } from './app/core/tenant/tenant';
+import { DemoStores, demoRobotsTxt, withDemo } from './server/demo';
 import { edgeGuard, resolveRequestHost } from './server/edge';
 import { EnvError, StorefrontEnv, envWarnings, readEnv } from './server/env';
 import { HtmlCache, isCacheable, isPreview } from './server/html-cache';
@@ -54,6 +55,7 @@ export function createStoreServer({
   const htmlCache = new HtmlCache(env.htmlCacheSeconds);
   const sitemaps = new SitemapBuilder(fetchFn);
   const feeds = new RssBuilder(fetchFn);
+  const demos = new DemoStores(fetchFn);
   const readiness = createReadiness(env, resolver, fetchFn);
 
   app.use((_req, res, next) => {
@@ -100,7 +102,9 @@ export function createStoreServer({
     try {
       const resolved = await tenantFor(req, res);
       if (!resolved) return;
-      res.type('text/plain').setHeader('Cache-Control', 'public, max-age=3600').send(robotsTxt(resolved.tenant.baseUrl));
+      // A demo store (GET /store's isDemo, loom21 D2) is crawled nowhere.
+      const text = (await demos.isDemo(resolved)) ? demoRobotsTxt() : robotsTxt(resolved.tenant.baseUrl);
+      res.type('text/plain').setHeader('Cache-Control', 'public, max-age=3600').send(text);
     } catch (e) {
       next(e);
     }
@@ -160,8 +164,17 @@ export function createStoreServer({
         return;
       }
 
-      const context: ServerRequestContext = { tenant, clientIp: req.ip ?? null, serverSecret: resolved.serverSecret, themeStyles };
+      const context: ServerRequestContext = {
+        tenant,
+        clientIp: req.ip ?? null,
+        serverSecret: resolved.serverSecret,
+        themeStyles,
+        demoSignupUrl: env.demoSignupUrl,
+      };
+      // Asked alongside the render (cached a minute per store): a demo store's pages carry its sign-up link and noindex.
+      const demoLookup = demos.isDemo(resolved);
       const response = await angularApp.handle(req, context);
+      const demo = await demoLookup;
       if (!response) return next();
 
       const type = response.headers.get('content-type') ?? '';
@@ -172,7 +185,8 @@ export function createStoreServer({
 
       // Every page, server- or client-rendered, gets the store's public tenant (never a secret) and the theme stylesheets'
       // URLs (a client-rendered page links its theme in the browser).
-      const body = withThemeStyles(withTenant(await response.text(), tenant), themeStyles);
+      const page = withThemeStyles(withTenant(await response.text(), tenant), themeStyles);
+      const body = demo ? withDemo(page, { signupUrl: env.demoSignupUrl }) : page;
       const headers: [string, string][] = [];
       response.headers.forEach((value, name) => {
         if (name !== 'content-length') headers.push([name, value]);
@@ -182,6 +196,11 @@ export function createStoreServer({
         headers.push(['cache-control', 'no-store'], ['x-robots-tag', 'noindex']);
       }
       if (!headers.some(([name]) => name === 'cache-control')) headers.push(['cache-control', 'no-cache']);
+      // A demo store's pages, the client-rendered ones too, say noindex before any script runs (loom21 D2).
+      if (demo) {
+        for (let i = headers.length - 1; i >= 0; i--) if (headers[i][0] === 'x-robots-tag') headers.splice(i, 1);
+        headers.push(['x-robots-tag', 'noindex, nofollow']);
+      }
       if (cacheable) htmlCache.set(tenant.id, cacheKey, { status: response.status, headers, body });
 
       res.status(response.status);

@@ -1,7 +1,8 @@
 import { HttpErrorResponse, HttpRequest, HttpResponse } from '@angular/common/http';
 import { REQUEST } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { Router, provideRouter } from '@angular/router';
+import { of, throwError } from 'rxjs';
 import bg from './i18n/bg.json';
 import en from './i18n/en.json';
 import { ApiError } from './api/api-error';
@@ -9,7 +10,8 @@ import { SERVER_API_HEADERS, apiInterceptor } from './api/api.interceptor';
 import { StorefrontApi } from './api/storefront-api';
 import { CartStore } from './cart/cart.store';
 import { StoreConfig, galleryAccentRoles } from './store/store-config';
-import type { PageSummary } from './api/types';
+import type { PageSummary, Store } from './api/types';
+import { DemoGate, demoCheckoutGuard } from './store/demo';
 import {
   GALLERY_ORIGINAL_CATEGORIES,
   artworkFields,
@@ -195,6 +197,49 @@ describe('the API interceptor', () => {
 
   it('adds nothing to calls that are not the Storefront API', () => {
     expect(headersOf({ 'Loom21-Server-Secret': 'l21_ss_s' }, 'https://elsewhere.test/x').has('Loom21-Publishable-Key')).toBe(false);
+  });
+
+  it('opens the demo dialog for a 409 demo_store, and still hands the error on, as the demo text (loom21 D2)', () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [{ provide: TENANT, useValue: tenant() }] });
+    const gate = TestBed.inject(DemoGate);
+    const answer = (status: number, code: string) => {
+      let failed: unknown = null;
+      TestBed.runInInjectionContext(() =>
+        apiInterceptor(new HttpRequest('POST', 'https://api.test/storefront/v1/messages', {}), () =>
+          throwError(() => new HttpErrorResponse({ status, error: { code } })),
+        ).subscribe({ error: e => (failed = e) }),
+      );
+      return failed;
+    };
+
+    expect(answer(409, 'form_unavailable')).toBeInstanceOf(HttpErrorResponse);
+    expect(gate.open()).toBe(false);
+    const error = answer(409, 'demo_store');
+    expect(gate.open()).toBe(true);
+    expect(TestBed.inject(I18n).error(error)).toBe(en['error.demo_store']);
+  });
+});
+
+describe('the demo checkout guard (loom21 D2)', () => {
+  const guard = (isDemo: boolean, navigated: boolean) => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [{ provide: TENANT, useValue: tenant() }, provideRouter([])] });
+    TestBed.inject(StoreConfig).store.set({ isDemo } as Store);
+    TestBed.inject(Router).navigated = navigated;
+    const result = TestBed.runInInjectionContext(() => demoCheckoutGuard({} as never, {} as never));
+    return { result, open: TestBed.inject(DemoGate).open() };
+  };
+
+  it('lets a store that is not a demo check out', () => {
+    expect(guard(false, true)).toEqual({ result: true, open: false });
+  });
+
+  it("opens the demo dialog instead: from the cart it stays there, opened directly it's the cart", () => {
+    expect(guard(true, true)).toEqual({ result: false, open: true });
+    const direct = guard(true, false);
+    expect(direct.open).toBe(true);
+    expect(String(direct.result)).toBe('/cart');
   });
 });
 
@@ -410,6 +455,50 @@ describe('the gallery theme', () => {
     expect([plain.preview(), plain.previewExpired()]).toEqual([false, false]);
 
     for (const name of ['style', 'data-theme', 'data-fonts', 'data-tile-ratio', 'data-card']) html.removeAttribute(name);
+    sheet.remove();
+  });
+
+  it('makes every page of a demo store noindex,nofollow, without a canonical URL (loom21 D2)', async () => {
+    const sheet = document.createElement('link');
+    sheet.setAttribute('data-theme-style', '');
+    document.head.appendChild(sheet);
+    const robots = () => document.head.querySelector('meta[name="robots"]')?.getAttribute('content') ?? null;
+    const load = async (isDemo: boolean) => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: TENANT, useValue: tenant() },
+          {
+            provide: StorefrontApi,
+            useValue: {
+              store: () => of({ theme: 'default', themeSettings: null, accentColor: null, preview: false, isDemo }),
+              pages: () => of([]),
+              categories: () => of([]),
+            },
+          },
+        ],
+      });
+      await TestBed.inject(StoreConfig).load();
+    };
+
+    await load(true);
+    expect(robots()).toBe('noindex,nofollow');
+    TestBed.inject(SeoService).set({ title: 'x', path: '/p/x' });
+    expect(robots()).toBe('noindex,nofollow');
+    expect(document.head.querySelector('link[rel="canonical"]')).toBeNull();
+    TestBed.inject(SeoService).set({ title: 'x', path: '/c/honey', filtered: true });
+    expect(robots()).toBe('noindex,nofollow');
+    document.head.querySelector('meta[name="robots"]')?.remove();
+
+    await load(false);
+    expect(robots()).toBeNull();
+    TestBed.inject(SeoService).set({ title: 'x', path: '/p/x' });
+    expect(robots()).toBeNull();
+    expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(`${tenant().baseUrl}/p/x`);
+
+    document.head.querySelector('link[rel="canonical"]')?.remove();
+    document.documentElement.removeAttribute('data-theme');
+    document.documentElement.removeAttribute('style');
     sheet.remove();
   });
 

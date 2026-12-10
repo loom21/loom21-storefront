@@ -3,7 +3,9 @@
 // (/img/…), so its pages load nothing from anywhere else: in the rosha theme for key l21_pk_live_rosha (4103,
 // rosha.localhost) and in the public gallery theme for l21_pk_live_gallery (4104, gallery.localhost); and a catalogue
 // shop in the market theme for l21_pk_live_market (4106, market.localhost): the bee shop's catalogue with 120 products,
-// brands and filterable fields on, its photos the mock's own (config.market changes its setup: see MARKET).
+// brands and filterable fields on, its photos the mock's own (config.market changes its setup: see MARKET); and the
+// same market store as a demo store for l21_pk_live_demo (4107): isDemo, and 409 demo_store on POST /checkouts,
+// POST /checkouts/{token}/payments and POST /messages.
 // Not the real thing: the real API's rules live in loom21.
 //   node e2e/mock-api.mjs            → http://localhost:5179/storefront/v1
 // Test controls (not part of the real API):
@@ -58,6 +60,9 @@ const ROSHA_KEY = 'l21_pk_live_rosha';
 // A catalogue shop in the market theme (loom21 docs/MARKET_PLAN.md, M5): the bee shop's catalogue with 116 more products
 // (120 in all), brands and three filterable fields on, its photos from this mock (MARKET below).
 const MARKET_KEY = 'l21_pk_live_market';
+// A demo store (D1/D2: a theme's showcase): the market store with isDemo, which refuses checkouts, payments and
+// messages with 409 demo_store before anything else, as the real API does; quotes work.
+const DEMO_KEY = 'l21_pk_live_demo';
 const SECRET = process.env.MOCK_API_SECRET || 'l21_ss_test';
 // The platform's host secret (hosted mode): the host lookup needs it, and the API takes it as any store's server secret.
 const HOST_SECRET = 'host-secret-test';
@@ -391,7 +396,8 @@ const extraProducts = () =>
 /** The current request's store: the artist's for the gallery and rosha keys, the bee shop for the others. */
 const isGallery = () => state.key === GALLERY_KEY || state.key === ROSHA_KEY;
 /** The market store (MARKET_KEY): the bee shop's catalogue, set up as a catalogue shop. */
-const isMarket = () => state.key === MARKET_KEY;
+const isMarket = () => state.key === MARKET_KEY || state.key === DEMO_KEY;
+const isDemo = () => state.key === DEMO_KEY;
 const MARKET = {
   theme: 'market',
   extraProducts: 116,
@@ -754,6 +760,7 @@ function store(preview = null) {
       journal: true,
       heroLink: heroLinkOf(GALLERY_HERO_LINK),
       spotlights: spotlightsOf(GALLERY_SPOTLIGHTS),
+      isDemo: false,
     };
   return {
     name: isMarket() ? 'Hive Supply' : 'Bee shop',
@@ -780,6 +787,7 @@ function store(preview = null) {
     journal: postsOf().length > 0,
     heroLink: heroLinkOf(null),
     spotlights: spotlightsOf([]),
+    isDemo: isDemo(),
   };
 }
 
@@ -951,7 +959,7 @@ const server = createServer(async (req, res) => {
     return problem(res, 403, 'origin_not_allowed', { detail: `Origin ${origin} isn't allowed for this storefront.` });
 
   const key = req.headers['loom21-publishable-key'];
-  if (![KEY, BG_KEY, GALLERY_KEY, ROSHA_KEY, MARKET_KEY].includes(key) || state.config.storeDisabled)
+  if (![KEY, BG_KEY, GALLERY_KEY, ROSHA_KEY, MARKET_KEY, DEMO_KEY].includes(key) || state.config.storeDisabled)
     return problem(res, 401, 'invalid_key');
   state.key = key;
   state.language = key === BG_KEY ? 'bg' : state.config.language;
@@ -1104,6 +1112,14 @@ const server = createServer(async (req, res) => {
     if (!b?.items?.length) return problem(res, 422, 'validation_failed', { errors: { items: ['required'] } });
     return send(res, 200, quote(b.items, b.shippingMethodId ?? null));
   }
+
+  // A demo store refuses whatever would make an order or a message, first (the real API: StorefrontApiException.DemoStore).
+  if (
+    isDemo() &&
+    req.method === 'POST' &&
+    (route === '/messages' || route === '/checkouts' || /^\/checkouts\/[^/]+\/payments$/.test(route))
+  )
+    return problem(res, 409, 'demo_store', { detail: 'This is a demo store: orders and messages are switched off.' });
 
   if (req.method === 'POST' && route === '/messages') {
     const b = await body(req);

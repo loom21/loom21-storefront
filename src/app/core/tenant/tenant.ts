@@ -26,7 +26,31 @@ export interface ServerRequestContext {
   serverSecret: string | null;
   /** The theme stylesheets' URLs, by bundle name (src/server/theme-styles.ts). */
   themeStyles?: ThemeStyles;
+  /** A demo store's "Create your own store" link (DEMO_SIGNUP_URL). */
+  demoSignupUrl?: string;
 }
+
+/** What a demo store's pages carry for the browser (src/server/demo.ts): public, like the tenant. */
+export interface DemoInfo {
+  signupUrl: string;
+}
+export const DEMO_TAG_ID = 'l21-demo';
+const DEFAULT_SIGNUP_URL = 'https://loom21.com/';
+
+/**
+ * A demo store's sign-up link (loom21 D2). On the server: the request context's. In the browser: the one the server
+ * wrote into a demo store's page, else loom21.com.
+ */
+export const DEMO_SIGNUP_URL = new InjectionToken<string>('DEMO_SIGNUP_URL', {
+  providedIn: 'root',
+  factory: () => {
+    const context = inject(REQUEST_CONTEXT, { optional: true }) as ServerRequestContext | null;
+    if (context?.demoSignupUrl) return context.demoSignupUrl;
+    const text = inject(DOCUMENT).getElementById(DEMO_TAG_ID)?.textContent;
+    const url = text ? (JSON.parse(text) as Partial<DemoInfo>).signupUrl : null;
+    return typeof url === 'string' && /^https?:\/\//.test(url) ? url : DEFAULT_SIGNUP_URL;
+  },
+});
 
 /** Each theme stylesheet's URL with its version, by bundle name: { 'theme-gallery': '/theme-gallery.css?v=1a2b3c4d' }. */
 export type ThemeStyles = Record<string, string>;

@@ -61,5 +61,6 @@ export const KNOWN_ERRORS = [
   'payment_method_unavailable',
   'payment_provider_error',
   'form_unavailable',
+  'demo_store',
   'network',
 ] as const;

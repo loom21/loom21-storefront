@@ -30,13 +30,22 @@ export interface paths {
         };
       };
       responses: {
-        /** @description Success */
-        200: {
+        /** @description Created */
+        201: {
           headers: {
             [name: string]: unknown;
           };
           content: {
             'application/json': components['schemas']['CheckoutResponse'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ProblemDetails'];
           };
         };
       };
@@ -73,13 +82,22 @@ export interface paths {
         };
       };
       responses: {
-        /** @description Success */
-        200: {
+        /** @description Created */
+        201: {
           headers: {
             [name: string]: unknown;
           };
           content: {
             'application/json': components['schemas']['PaymentResponse'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ProblemDetails'];
           };
         };
       };
@@ -193,6 +211,15 @@ export interface paths {
           };
           content: {
             'application/json': components['schemas']['MessageReceivedResponse'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ProblemDetails'];
           };
         };
       };
@@ -859,6 +886,16 @@ export interface components {
       /** Format: double */
       unitPrice?: number;
     };
+    ProblemDetails: {
+      type?: string | null;
+      title?: string | null;
+      /** Format: int32 */
+      status?: number | null;
+      detail?: string | null;
+      instance?: string | null;
+    } & {
+      [key: string]: unknown;
+    };
     ProductFacetsResponse: {
       /** Format: int32 */
       total?: number;
@@ -1059,6 +1096,8 @@ export interface components {
       heroLink?: components['schemas']['StoreHeroLinkResponse'];
       spotlights?: components['schemas']['SpotlightResponse'][] | null;
       preview?: boolean;
+      /** @description A demo store (a theme showcase): show a demo notice. POST /checkouts, POST /checkouts/{token}/payments and POST /messages answer 409 demo_store; quotes work. */
+      isDemo?: boolean;
     };
     StoreVatResponse: {
       charged?: boolean;

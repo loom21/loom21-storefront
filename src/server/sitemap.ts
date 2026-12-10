@@ -70,19 +70,23 @@ export class SitemapBuilder {
 
     const get = apiGetter(resolved, this.fetchFn);
     const [store, sitemap, pages] = await Promise.all([
-      get<Pick<Store, 'language'>>('/store'),
+      get<Pick<Store, 'language' | 'isDemo'>>('/store'),
       get<Sitemap>('/sitemap'),
       get<{ type: string; updatedAt: string }[]>('/pages'),
     ]);
     const posts = (sitemap.posts ?? []).filter(p => p.language === store.language);
-    const xml = sitemapXml(tenant.baseUrl, [
-      { path: '/' },
-      ...sitemap.categories.map(c => ({ path: `/c/${encodeURIComponent(c.slug)}`, lastmod: c.updatedAt })),
-      ...sitemap.products.map(p => ({ path: `/p/${encodeURIComponent(p.slug)}`, lastmod: p.updatedAt })),
-      ...pages.map(p => ({ path: `/pages/${encodeURIComponent(p.type)}`, lastmod: p.updatedAt })),
-      ...(posts.length ? [{ path: '/journal', lastmod: newest(posts.map(p => p.updatedAt)) }] : []),
-      ...posts.map(p => ({ path: `/journal/${encodeURIComponent(p.slug)}`, lastmod: p.updatedAt })),
-    ]);
+    // A demo store (GET /store's isDemo, loom21 D2) lists nothing: it isn't meant to be found.
+    const entries: Entry[] = store.isDemo
+      ? []
+      : [
+          { path: '/' },
+          ...sitemap.categories.map(c => ({ path: `/c/${encodeURIComponent(c.slug)}`, lastmod: c.updatedAt })),
+          ...sitemap.products.map(p => ({ path: `/p/${encodeURIComponent(p.slug)}`, lastmod: p.updatedAt })),
+          ...pages.map(p => ({ path: `/pages/${encodeURIComponent(p.type)}`, lastmod: p.updatedAt })),
+          ...(posts.length ? [{ path: '/journal', lastmod: newest(posts.map(p => p.updatedAt)) }] : []),
+          ...posts.map(p => ({ path: `/journal/${encodeURIComponent(p.slug)}`, lastmod: p.updatedAt })),
+        ];
+    const xml = sitemapXml(tenant.baseUrl, entries);
     this.cache.set(tenant.id, { xml, until: this.now() + CACHE_MS });
     return xml;
   }
