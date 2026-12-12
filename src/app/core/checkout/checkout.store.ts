@@ -36,6 +36,17 @@ export interface CompletedOrder {
 export const POLL_MS = 2000;
 
 /**
+ * The checkout kept from before is an order already (confirmed cash on delivery, or paid): kept for the confirmation
+ * page, where the buyer goes instead of making a second order.
+ */
+export class OrderAlreadyPlaced extends Error {
+  constructor() {
+    super('The order is already placed');
+    this.name = 'OrderAlreadyPlaced';
+  }
+}
+
+/**
  * The buyer's checkout: created from the cart, paid, polled every 2 seconds until it ends. Kept in sessionStorage per
  * store, so a reload or a trip to a wallet app resumes it. One Idempotency-Key per attempt: a retry after a network
  * error gets the same checkout, not a second one.
@@ -67,11 +78,12 @@ export class CheckoutStore {
 
   /**
    * Holds the stock and creates the order. Retrying the same request reuses its Idempotency-Key. A checkout still open
-   * from before (the buyer went back and changed something) is cancelled first, so its stock isn't held twice.
+   * from before (the buyer went back and changed something) is let go first, so its stock isn't held twice; when it
+   * turns out to be an order already, this throws OrderAlreadyPlaced instead of making a second one.
    */
   async start(request: CheckoutRequest): Promise<SavedCheckout> {
     const body = JSON.stringify(request);
-    if (this.checkout()) await this.cancel().catch(() => {});
+    if (this.checkout()) await this.release();
     if (this.attempt?.body !== body) this.attempt = { key: newIdempotencyKey(), body };
     const created: Checkout = await firstValueFrom(this.api.createCheckout(request, this.attempt.key));
     this.attempt = null;
@@ -154,6 +166,40 @@ export class CheckoutStore {
     try {
       this.status.set(await firstValueFrom(this.api.cancel(current.token)));
     } finally {
+      this.forget();
+    }
+  }
+
+  /**
+   * Lets go of the checkout kept from before. A cancel the API refuses, or doesn't answer, may mean it is an order
+   * already: a cash-on-delivery confirmation whose answer was lost (a confirmed order can't be cancelled), or a payment
+   * that just landed. Its status says: confirmed or paid is kept as the finished order (OrderAlreadyPlaced), so the
+   * buyer never gets a second one; still awaiting payment (or no answer at all) keeps it and throws, so its stock isn't
+   * held twice; expired, cancelled or unknown to the API lets it go.
+   */
+  async release(): Promise<void> {
+    const current = this.checkout();
+    if (!current) return;
+    this.stopPolling();
+    try {
+      this.status.set(await firstValueFrom(this.api.cancel(current.token)));
+      this.forget();
+      return;
+    } catch (e) {
+      const refused = ApiError.from(e);
+      let status: CheckoutStatus | null;
+      try {
+        status = (await firstValueFrom(this.api.status(current.token))).status;
+      } catch (s) {
+        if (ApiError.from(s).code !== 'not_found') throw refused;
+        this.forget();
+        return;
+      }
+      if (status?.status === 'paid' || status?.status === 'confirmed') {
+        this.complete(status, current.token);
+        throw new OrderAlreadyPlaced();
+      }
+      if (!status || status.status === 'awaiting_payment') throw refused;
       this.forget();
     }
   }

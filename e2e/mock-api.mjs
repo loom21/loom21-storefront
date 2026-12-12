@@ -454,7 +454,7 @@ const SHIPPING = [
 /** The store's shipping methods; with cash on delivery on, the ones in cod.shipping allow it (the courier when not set). */
 const shippingMethodsOf = () => {
   const c = cod();
-  return SHIPPING.map(m => ({ ...m, allowsCashOnDelivery: !!c && (c.shipping ?? [2]).includes(m.id) }));
+  return SHIPPING.map(m => ({ ...m, allowsCashOnDelivery: !!c && !state.config.bitcoinOnly && (c.shipping ?? [2]).includes(m.id) }));
 };
 
 /**
@@ -463,7 +463,8 @@ const shippingMethodsOf = () => {
  * methods) }; null or unset = off.
  */
 const cod = () => state.config.cod ?? null;
-const codOfStore = () => {
+/** The settings as the API holds them (on even for a Bitcoin-only store, whose quotes then say why it can't be used). */
+const codSettings = () => {
   const c = cod();
   if (!c) return null;
   return {
@@ -474,17 +475,23 @@ const codOfStore = () => {
     instructions: c.instructions ?? null,
   };
 };
+/** GET /store's cashOnDelivery: never for a Bitcoin-only store (StorefrontShop.OffersCashOnDelivery). */
+const codOfStore = () => (state.config.bitcoinOnly ? null : codSettings());
 const onlineMethods = () => (cod()?.alone ? [] : state.config.bitcoinOnly ? ['lightning', 'onchain'] : ['lightning', 'onchain', 'card']);
 
-/** Why this order can't be paid on delivery (null = it can), as CodEligibility: limits on the total with VAT, before the fee. */
+/**
+ * Why this order can't be paid on delivery (null = it can), in CodEligibility.Check's order: disabled, a Bitcoin-only
+ * store, the delivery method (none chosen doesn't allow it either), the phone (only when confirming: `phone` given),
+ * then the limits on the total with VAT, before the fee.
+ */
 function codReason(total, shippingMethodId, phone) {
-  const c = codOfStore();
+  const c = codSettings();
   if (!c) return 'disabled';
-  const method = shippingMethodsOf().find(m => m.id === shippingMethodId);
-  if (method && !method.allowsCashOnDelivery) return 'shipping_method_not_allowed';
+  if (state.config.bitcoinOnly) return 'bitcoin_only_store';
+  if (!shippingMethodsOf().find(m => m.id === shippingMethodId)?.allowsCashOnDelivery) return 'shipping_method_not_allowed';
+  if (phone !== undefined && c.requiresPhone && !phone?.trim()) return 'phone_required';
   if (c.minOrderTotal != null && total < c.minOrderTotal) return 'below_minimum';
   if (c.maxOrderTotal != null && total > c.maxOrderTotal) return 'above_maximum';
-  if (phone !== undefined && c.requiresPhone && !phone?.trim()) return 'phone_required';
   return null;
 }
 
@@ -871,7 +878,7 @@ function quote(items, shippingMethodId, paymentMethod = null) {
   const before = +(subtotal + shipping + vat).toFixed(2);
   // Cash on delivery: whether this order may use it, and with paymentMethod cash_on_delivery its fee (and the fee's VAT).
   const reason = cod() ? codReason(before, shippingMethodId) : null;
-  const codFee = paymentMethod === 'cash_on_delivery' && cod() && !reason ? codOfStore().fee || null : null;
+  const codFee = paymentMethod === 'cash_on_delivery' && cod() && !reason ? codSettings().fee || null : null;
   const total = codFee ? +(before + codFee * 1.2).toFixed(2) : before;
   return {
     currency: 'EUR',
@@ -1252,7 +1259,7 @@ const server = createServer(async (req, res) => {
         if (c.status === 'expired') return problem(res, 409, 'checkout_expired');
         if (c.status !== 'awaiting_payment') return problem(res, 409, 'checkout_not_awaiting');
         const q = quote(c.items, c.shippingMethodId);
-        const reason = codOfStore() ? codReason(q.total, c.shippingMethodId, c.phone) : 'disabled';
+        const reason = codReason(q.total, c.shippingMethodId, c.phone);
         if (reason) return problem(res, 422, 'cod_not_available', { reason });
         const priced = quote(c.items, c.shippingMethodId, 'cash_on_delivery');
         const response = {
@@ -1270,7 +1277,7 @@ const server = createServer(async (req, res) => {
           codFee: priced.codFee,
           amountDueOnDelivery: priced.total,
           currency: 'EUR',
-          instructions: codOfStore().instructions,
+          instructions: codSettings().instructions,
         };
         c.status = 'confirmed';
         c.total = priced.total;

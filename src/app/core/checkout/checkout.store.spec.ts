@@ -1,9 +1,10 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { StorefrontApi } from '../api/storefront-api';
 import type { Checkout, CheckoutStatus, Payment } from '../api/types';
 import { TENANT, Tenant } from '../tenant/tenant';
-import { CheckoutStore } from './checkout.store';
+import { CheckoutStore, OrderAlreadyPlaced } from './checkout.store';
 
 const tenant: Tenant = {
   id: 'cod-shop',
@@ -134,5 +135,51 @@ describe('cash on delivery in the checkout store', () => {
     expect(api.status).toHaveBeenCalledWith('chk_1');
     expect(fresh).toMatchObject({ paymentStatus: 'paid', instructions: 'Pay the courier.', codFee: 1.5, amountDueOnDelivery: 39.3 });
     expect(store.completed()?.paymentStatus).toBe('paid');
+  });
+});
+
+describe('a new checkout while one is kept from before', () => {
+  const refused = () => throwError(() => new HttpErrorResponse({ status: 409, error: { code: 'checkout_not_awaiting' } }));
+
+  it('that one is an order already (its confirmation was lost): kept as the finished order, and no second one is made', async () => {
+    const { store, api } = setup();
+    await store.start(request);
+    api.cancel.mockReturnValue(refused() as never);
+
+    await expect(store.start({ ...request, note: 'changed' } as never)).rejects.toBeInstanceOf(OrderAlreadyPlaced);
+    expect(api.createCheckout).toHaveBeenCalledTimes(1);
+    expect(store.checkout()).toBeNull();
+    expect(store.completed()).toMatchObject({ orderNumber: '0000000318', method: 'cash_on_delivery', token: 'chk_1' });
+  });
+
+  it('still awaiting payment but not cancelled (no answer): kept, so its stock is not held twice', async () => {
+    const { store, api } = setup(status({ status: 'awaiting_payment', method: null, paymentStatus: null }));
+    await store.start(request);
+    api.cancel.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 0 })) as never);
+
+    await expect(store.start(request)).rejects.toMatchObject({ code: 'network' });
+    expect(api.createCheckout).toHaveBeenCalledTimes(1);
+    expect(store.checkout()?.token).toBe('chk_1');
+  });
+
+  it('expired, or unknown to the API: let go, and the new checkout is made', async () => {
+    const { store, api } = setup(status({ status: 'expired', method: null, paymentStatus: null }));
+    await store.start(request);
+    api.cancel.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { code: 'checkout_expired' } })) as never);
+    await store.start(request);
+    expect(api.createCheckout).toHaveBeenCalledTimes(2);
+
+    api.cancel.mockReturnValue(refused() as never);
+    api.status.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404, error: { code: 'not_found' } })) as never);
+    await store.start(request);
+    expect(api.createCheckout).toHaveBeenCalledTimes(3);
+  });
+
+  it('cancelled as before when it is still open', async () => {
+    const { store, api } = setup();
+    await store.start(request);
+    await store.start(request);
+    expect(api.cancel).toHaveBeenCalledWith('chk_1');
+    expect(api.createCheckout).toHaveBeenCalledTimes(2);
   });
 });

@@ -43,11 +43,14 @@ function storeWith(cashOnDelivery: StoreCashOnDelivery | null, paymentMethods: S
   } as Store;
 }
 
-/** Quotes as the API: 36 € before the fee; over the maximum when `total` says so. */
+/**
+ * Quotes as the API: 36 € before the fee; over the maximum when `total` says so. Like CodEligibility, the delivery
+ * method comes before the limits, and none chosen doesn't allow it either.
+ */
 function quoteFor(total: number) {
   return (request: QuoteRequest): ReturnType<StorefrontApi['quote']> => {
-    const pickup = request.shippingMethodId === 1;
-    const reason = pickup ? 'shipping_method_not_allowed' : total > 300 ? 'above_maximum' : null;
+    const courier = request.shippingMethodId === 2;
+    const reason = !courier ? 'shipping_method_not_allowed' : total > 300 ? 'above_maximum' : null;
     const codFee = request.paymentMethod === 'cash_on_delivery' && !reason ? 1.5 : null;
     return of({
       currency: 'EUR',
@@ -227,5 +230,71 @@ describe('cash on delivery on the checkout page', () => {
     await page.submit();
     expect(api.createCheckout).toHaveBeenCalledTimes(1);
     expect(api.pay).toHaveBeenCalledTimes(2);
+  });
+
+  it('no answer, but the order was confirmed: changing a field and trying again goes to that order, never a second one', async () => {
+    const { page, api } = setup();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    api.pay.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })) as never);
+    fill(page, '0888');
+    await page.submit();
+
+    // The server confirmed it: a confirmed order can't be cancelled, and its status says so.
+    api.cancel.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { code: 'checkout_not_awaiting' } })) as never);
+    api.status.mockReturnValue(
+      of({
+        status: {
+          status: 'confirmed',
+          orderNumber: '0000000318',
+          method: 'cash_on_delivery',
+          paymentStatus: 'awaiting_cash_on_delivery',
+          amountDueOnDelivery: 37.5,
+        },
+        etag: null,
+      }) as never,
+    );
+    page.form.patchValue({ phone: '0888 999 999' });
+    await page.submit();
+
+    expect(api.createCheckout).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledWith(['/checkout/complete'], { replaceUrl: true });
+    expect(TestBed.inject(CheckoutStore).completed()?.orderNumber).toBe('0000000318');
+  });
+
+  it('a phone of spaces alone is no phone: nothing is sent', async () => {
+    const { page, api } = setup();
+    fill(page, '   ');
+    await page.submit();
+    expect(page.form.controls.phone.invalid).toBe(true);
+    expect(api.createCheckout).not.toHaveBeenCalled();
+  });
+
+  it('paying online again drops the phone\'s "Required" at once', async () => {
+    const { page, q, render } = setup();
+    fill(page);
+    await page.submit();
+    await render();
+    expect(q('phone-error')).not.toBeNull();
+
+    page.form.patchValue({ method: 'card' });
+    await render();
+    expect(page.form.controls.phone.valid).toBe(true);
+    expect(q('phone-error')).toBeNull();
+  });
+
+  it('over the maximum with any delivery: greyed out with that reason, though the API names the delivery method first', async () => {
+    const { page, q, render } = setup({ total: 320 });
+    page.form.patchValue({ shippingMethodId: 1 });
+    await render();
+    expect(q('method-cash_on_delivery')?.disabled).toBe(true);
+    expect(q('cod-note')?.textContent).toContain('Not available for orders over');
+    expect(page.form.controls.shippingMethodId.value).toBe(1);
+  });
+
+  it('nothing about the delivery method before one is chosen', async () => {
+    const { q, render } = setup();
+    await render();
+    expect(q('method-cash_on_delivery')?.disabled).toBe(false);
+    expect(q('cod-note')?.textContent).toContain(en['checkout.cod.optionHint']);
   });
 });

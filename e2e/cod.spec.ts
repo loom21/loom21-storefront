@@ -146,6 +146,57 @@ test.describe('cash on delivery, after the order', () => {
     await expect(page).toHaveURL(/\/checkout\/complete$/);
   });
 
+  test('the answer to the confirmation is lost: changing a field and trying again finds that order, never a second', async ({
+    page,
+    request,
+  }) => {
+    await mock(request, '/__test/config', { cod: COD });
+    await addToCart(page, BASE, 'raw-honey');
+    await page.goto(`${BASE}/checkout`);
+    await details(page);
+    await page.getByTestId('method-cash_on_delivery').check();
+    await page.getByTestId('phone').fill('0888 123 456');
+    // The confirmation reaches the API (the order is confirmed there), and its answer never reaches the browser.
+    await page.route(/\/checkouts\/[^/]+\/payments$/, async route => {
+      await route.fetch();
+      await route.abort('failed');
+    });
+    await page.getByTestId('pay').click();
+    await expect(page.getByTestId('checkout-error')).toBeVisible();
+    await page.unroute(/\/checkouts\/[^/]+\/payments$/);
+
+    await page.getByTestId('phone').fill('0888 999 999');
+    await page.getByTestId('pay').click();
+    await expect(page).toHaveURL(/\/checkout\/complete$/);
+    await expect(page.getByTestId('order-number')).toContainText('0000000042');
+    expect((await log(request)).filter(c => c.method === 'POST' && c.path === '/checkouts').length).toBe(1);
+  });
+
+  test('a phone of spaces alone is no phone, and paying by card again drops its "Required"', async ({ page, request }) => {
+    await mock(request, '/__test/config', { cod: COD });
+    await addToCart(page, BASE, 'raw-honey');
+    await page.goto(`${BASE}/checkout`);
+    await details(page);
+    await page.getByTestId('method-cash_on_delivery').check();
+    await page.getByTestId('phone').fill('   ');
+    await page.getByTestId('pay').click();
+    await expect(page.getByTestId('phone-error')).toBeVisible();
+    expect((await log(request)).filter(c => c.method === 'POST' && c.path === '/checkouts').length).toBe(0);
+
+    await page.getByTestId('method-card').check();
+    await expect(page.getByTestId('phone-error')).toHaveCount(0);
+  });
+
+  test('over the maximum with pickup chosen: greyed out with the maximum, and the delivery stays pickup', async ({ page, request }) => {
+    await mock(request, '/__test/config', { cod: { ...COD, maxOrderTotal: 10 } });
+    await addToCart(page, BASE, 'raw-honey');
+    await page.goto(`${BASE}/checkout`);
+    await page.getByTestId('shipping-1').check();
+    await expect(page.getByTestId('method-cash_on_delivery')).toBeDisabled();
+    await expect(page.getByTestId('cod-note')).toHaveText('Not available for orders over €10.00.');
+    await expect(page.getByTestId('shipping-1')).toBeChecked();
+  });
+
   test('a store without it shows nothing new', async ({ page }) => {
     await addToCart(page, BASE, 'raw-honey');
     await page.goto(`${BASE}/checkout`);

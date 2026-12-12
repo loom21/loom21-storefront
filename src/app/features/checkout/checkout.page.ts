@@ -7,7 +7,7 @@ import { ApiError } from '../../core/api/api-error';
 import { StorefrontApi } from '../../core/api/storefront-api';
 import type { CheckoutMethod, CheckoutRequest, PaymentMethodName, Quote } from '../../core/api/types';
 import { CartStore } from '../../core/cart/cart.store';
-import { CheckoutStore } from '../../core/checkout/checkout.store';
+import { CheckoutStore, OrderAlreadyPlaced } from '../../core/checkout/checkout.store';
 import { webUrl } from '../../core/format';
 import { I18n, TPipe } from '../../core/i18n/i18n.service';
 import { SeoService } from '../../core/seo/seo.service';
@@ -125,14 +125,24 @@ export class CheckoutPage {
    * delivery method that doesn't allow it doesn't grey it out: choosing it steers the delivery choice instead.
    */
   readonly codUnavailable = computed(() => {
-    const availability = this.quote()?.cashOnDelivery;
-    if (!availability || availability.available) return null;
-    if (availability.reason === 'shipping_method_not_allowed' && this.shippingMethods().some(m => m.allowsCashOnDelivery)) return null;
+    const q = this.quote();
+    const availability = q?.cashOnDelivery;
+    if (!q || !availability || availability.available) return null;
+    if (availability.reason === 'shipping_method_not_allowed' && this.shippingMethods().some(m => m.allowsCashOnDelivery)) {
+      // The API names the delivery method before the limits, so it may hide that the order is over the maximum with any
+      // delivery. The order without its delivery is the least it can cost: over the maximum, no delivery method helps.
+      const max = this.cod()?.maxOrderTotal;
+      const shippingGross = q.shipping * (1 + (q.vat.amount > 0 ? q.vat.rate : 0) / 100);
+      return max != null && q.total - shippingGross > max ? this.codReason('above_maximum') : null;
+    }
     return this.codReason(availability.reason);
   });
-  /** The chosen delivery method doesn't allow cash on delivery (shown under the choice while it isn't chosen). */
+  /**
+   * The chosen delivery method doesn't allow cash on delivery (shown under the choice while it isn't chosen). The API
+   * says the same before any is chosen: that isn't shown.
+   */
   readonly codShippingHint = computed(
-    () => this.quote()?.cashOnDelivery?.reason === 'shipping_method_not_allowed' && !this.codUnavailable(),
+    () => this.quote()?.cashOnDelivery?.reason === 'shipping_method_not_allowed' && this.shippingId() != null && !this.codUnavailable(),
   );
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
@@ -143,6 +153,12 @@ export class CheckoutPage {
    * open, and the next try confirms that one again (safe: a repeat answers the same) instead of making a second order.
    */
   private codRetry: string | null = null;
+  /**
+   * The delivery method the buyer had when choosing cash on delivery changed it (steered), put back if cash on delivery
+   * then turns out not to be possible; forgotten when the buyer picks a delivery method themself.
+   */
+  private steeredFrom: { id: number | null } | null = null;
+  private steering = false;
 
   constructor() {
     inject(SeoService).set({ title: `${this.i18n.t('checkout.title')} | ${this.config.store()?.name ?? ''}`, noindex: true });
@@ -153,10 +169,17 @@ export class CheckoutPage {
     if (shipping.length === 1) this.form.controls.shippingMethodId.setValue(shipping[0].id);
 
     effect(() => this.price(this.cart.items(), this.shippingId(), this.isCod()));
+    // The phone's rule follows the payment choice at once: paying online again drops a "Required" shown for cash on
+    // delivery, instead of keeping it until the next submit.
+    effect(() => this.phoneRules(this.phoneRequired()));
     // The order stopped qualifying while cash on delivery was chosen (the cart grew past the maximum): back to paying
     // online, where the store has a way; the reason shows under the choice.
     effect(() => {
-      if (this.isCod() && this.codUnavailable() && this.methods().length) this.form.controls.method.setValue(this.methods()[0]);
+      if (!this.isCod() || !this.codUnavailable() || !this.methods().length) return;
+      this.form.controls.method.setValue(this.methods()[0]);
+      // The delivery method changed for it goes back to the buyer's.
+      if (this.steeredFrom) this.steer(this.steeredFrom.id);
+      this.steeredFrom = null;
     });
     // Choosing cash on delivery with a delivery method that doesn't allow it: the only one that does is picked instead,
     // or, with several, the buyer picks one of them (the others are disabled).
@@ -165,9 +188,21 @@ export class CheckoutPage {
       const allowed = this.shippingMethods().filter(m => m.allowsCashOnDelivery);
       const current = this.shippingMethods().find(m => m.id === this.shippingId());
       if (current?.allowsCashOnDelivery) return;
-      if (allowed.length === 1) this.form.controls.shippingMethodId.setValue(allowed[0].id);
-      else if (current) this.form.controls.shippingMethodId.setValue(null);
+      if (allowed.length === 1 || current) {
+        this.steeredFrom ??= { id: this.shippingId() };
+        this.steer(allowed.length === 1 ? allowed[0].id : null);
+      }
     });
+    this.form.controls.shippingMethodId.valueChanges.subscribe(() => {
+      if (!this.steering) this.steeredFrom = null;
+    });
+  }
+
+  /** Changes the delivery method for the buyer (not their own pick). */
+  private steer(id: number | null): void {
+    this.steering = true;
+    this.form.controls.shippingMethodId.setValue(id);
+    this.steering = false;
   }
 
   /** Why cash on delivery can't be used, with the store's limits ("Not available for orders over 300,00 €"). */
@@ -195,6 +230,13 @@ export class CheckoutPage {
     return control.invalid && (control.touched || this.submitted());
   }
 
+  /** The phone, required for cash on delivery when the store says so: spaces alone are no phone (the request trims them). */
+  private phoneRules(required: boolean): void {
+    const phone = this.form.controls.phone;
+    phone.setValidators(required ? [Validators.required, Validators.pattern(/\S/), Validators.maxLength(50)] : [Validators.maxLength(50)]);
+    phone.updateValueAndValidity();
+  }
+
   /** Address fields required only for a delivery that needs one; a delivery choice only when the store offers any. */
   private validate(): boolean {
     const c = this.form.controls;
@@ -210,8 +252,7 @@ export class CheckoutPage {
     c.shippingMethodId.updateValueAndValidity();
     c.method.setValidators([Validators.required]);
     c.method.updateValueAndValidity();
-    c.phone.setValidators(this.phoneRequired() ? [Validators.required, Validators.maxLength(50)] : [Validators.maxLength(50)]);
-    c.phone.updateValueAndValidity();
+    this.phoneRules(this.phoneRequired());
     this.form.markAllAsTouched();
     return this.form.valid;
   }
@@ -253,10 +294,17 @@ export class CheckoutPage {
       await this.router.navigate(['/checkout/pay'], { state: { popupBlocked: method === 'card' && !popup && !payError, payError } });
     } catch (e) {
       popup?.close();
-      this.failed(e);
+      if (!(await this.alreadyPlaced(e))) this.failed(e);
     } finally {
       this.busy.set(false);
     }
+  }
+
+  /** The checkout kept from before turned out to be an order already: its confirmation page, never a second order. */
+  private async alreadyPlaced(e: unknown): Promise<boolean> {
+    if (!(e instanceof OrderAlreadyPlaced)) return false;
+    await this.router.navigate(['/checkout/complete'], { replaceUrl: true });
+    return true;
   }
 
   /**
@@ -276,9 +324,18 @@ export class CheckoutPage {
       await this.checkoutStore.confirmCashOnDelivery();
       await this.router.navigate(['/checkout/complete'], { replaceUrl: true });
     } catch (e) {
+      if (await this.alreadyPlaced(e)) return;
       const error = ApiError.from(e);
       if (opened && (error.status === 0 || error.status >= 500)) this.codRetry = body;
-      else if (opened) await this.checkoutStore.cancel().catch(() => this.checkoutStore.forget());
+      else if (opened) {
+        // Refused: let the checkout go, so its stock isn't held. When the refusal says it is an order already
+        // (checkout_not_awaiting: confirmed from another tab, or paid), release keeps it and says so.
+        try {
+          await this.checkoutStore.release();
+        } catch (r) {
+          if (await this.alreadyPlaced(r)) return;
+        }
+      }
       this.failed(error);
     } finally {
       this.busy.set(false);
