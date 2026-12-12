@@ -45,7 +45,18 @@ export class I18n {
   error(error: unknown): string {
     const e = ApiError.from(error);
     if (e.code === 'insufficient_stock') return this.t('error.insufficient_stock', { n: e.problem?.lines?.[0]?.available ?? 0 });
+    if (e.code === 'cod_not_available') return this.codReason(e.problem?.reason ?? null);
     return (KNOWN_ERRORS as readonly string[]).includes(e.code) ? this.t(`error.${e.code}` as TextKey) : this.t('error.unknown');
+  }
+
+  /**
+   * Why an order can't be paid on delivery (Quote.cashOnDelivery.reason, or a 422 cod_not_available's), with the
+   * store's limits as {min} and {max} (formatted); without them, the limits' texts that need none.
+   */
+  codReason(reason: string | null, limits?: { min: string; max: string }): string {
+    if (!limits && (reason === 'below_minimum' || reason === 'above_maximum')) return this.t(`error.cod.${reason}`);
+    const key = `checkout.cod.reason.${reason}`;
+    return key in TEXTS[this.language] ? this.t(key as TextKey, limits) : this.t('error.cod_not_available');
   }
 }
 

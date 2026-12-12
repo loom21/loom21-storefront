@@ -117,6 +117,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -815,6 +825,19 @@
         },
         "additionalProperties": false
       },
+      "CashOnDeliveryAvailabilityResponse": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "CategoryResponse": {
         "type": "object",
         "properties": {
@@ -906,8 +929,14 @@
           "paymentMethods": {
             "type": "array",
             "items": {
+              "enum": [
+                "lightning",
+                "onchain",
+                "card"
+              ],
               "type": "string"
             },
+            "description": "The online payment methods. Cash on delivery is never listed (see the store's cashOnDelivery).",
             "nullable": true
           }
         },
@@ -955,6 +984,15 @@
           },
           "hostedPaymentUrl": {
             "type": "string",
+            "nullable": true
+          },
+          "paymentStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "amountDueOnDelivery": {
+            "type": "number",
+            "format": "double",
             "nullable": true
           }
         },
@@ -1268,6 +1306,32 @@
             "nullable": true
           },
           "hostedPaymentUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "orderNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "codFee": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "amountDueOnDelivery": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "currency": {
+            "type": "string",
+            "nullable": true
+          },
+          "instructions": {
             "type": "string",
             "nullable": true
           }
@@ -1767,6 +1831,11 @@
             "type": "integer",
             "format": "int32",
             "nullable": true
+          },
+          "paymentMethod": {
+            "maxLength": 40,
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -1814,6 +1883,14 @@
               "$ref": "#/components/schemas/QuoteWarningResponse"
             },
             "nullable": true
+          },
+          "codFee": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "cashOnDelivery": {
+            "$ref": "#/components/schemas/CashOnDeliveryAvailabilityResponse"
           }
         },
         "additionalProperties": false
@@ -1867,6 +1944,9 @@
             "format": "double"
           },
           "requiresAddress": {
+            "type": "boolean"
+          },
+          "allowsCashOnDelivery": {
             "type": "boolean"
           }
         },
@@ -1964,6 +2044,33 @@
         },
         "additionalProperties": false
       },
+      "StoreCashOnDeliveryResponse": {
+        "type": "object",
+        "properties": {
+          "fee": {
+            "type": "number",
+            "format": "double"
+          },
+          "minOrderTotal": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "maxOrderTotal": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "requiresPhone": {
+            "type": "boolean"
+          },
+          "instructions": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "StoreFormsResponse": {
         "type": "object",
         "properties": {
@@ -2019,8 +2126,14 @@
           "paymentMethods": {
             "type": "array",
             "items": {
+              "enum": [
+                "lightning",
+                "onchain",
+                "card"
+              ],
               "type": "string"
             },
+            "description": "The online payment methods. Cash on delivery is never listed: it is offered when cashOnDelivery is set, and checkoutAvailable is true with cash on delivery alone.",
             "nullable": true
           },
           "shippingMethods": {
@@ -2118,6 +2231,9 @@
           "isDemo": {
             "type": "boolean",
             "description": "A demo store (a theme showcase): show a demo notice. POST /checkouts, POST /checkouts/{token}/payments and POST /messages answer 409 demo_store; quotes work."
+          },
+          "cashOnDelivery": {
+            "$ref": "#/components/schemas/StoreCashOnDeliveryResponse"
           }
         },
         "additionalProperties": false

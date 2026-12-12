@@ -5,7 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import { Subscription, startWith } from 'rxjs';
 import { ApiError } from '../../core/api/api-error';
 import { StorefrontApi } from '../../core/api/storefront-api';
-import type { CheckoutRequest, PaymentMethodName, Quote } from '../../core/api/types';
+import type { CheckoutMethod, CheckoutRequest, PaymentMethodName, Quote } from '../../core/api/types';
 import { CartStore } from '../../core/cart/cart.store';
 import { CheckoutStore } from '../../core/checkout/checkout.store';
 import { webUrl } from '../../core/format';
@@ -59,6 +59,11 @@ const COUNTRIES = [
  * /checkout (rendered in the browser): the buyer's details, delivery and payment method, then POST /checkouts (which
  * holds the stock) and the payment. A card payment opens its tab inside the click, before any await, so popup
  * blockers allow it; the hosted page is loaded into it once the API answers.
+ *
+ * Cash on delivery (loom21 docs/loom21-cash-on-delivery-plan.md §7), when the store's cashOnDelivery is set: one more
+ * choice next to the online methods. Chosen, the quote asks for it (its fee in the total), the phone is required when the
+ * store says so, and delivery methods that don't allow it can't be picked; the quote says when the order can't use it,
+ * and why. Placing the order confirms it at once (POST …/payments with cash_on_delivery): no pay page, no polling.
  */
 @Component({
   selector: 'app-checkout-page',
@@ -76,6 +81,8 @@ export class CheckoutPage {
   private readonly fb = inject(FormBuilder);
 
   readonly methods = computed(() => (this.config.store()?.paymentMethods ?? []) as PaymentMethodName[]);
+  /** The store's cash on delivery, null when it isn't offered. */
+  readonly cod = computed(() => this.config.store()?.cashOnDelivery ?? null);
   readonly shippingMethods = computed(() => this.config.store()?.shippingMethods ?? []);
   readonly termsPage = computed(() => this.config.pages().some(p => p.type === 'terms'));
   readonly countries = (() => {
@@ -100,34 +107,84 @@ export class CheckoutPage {
     postcode: ['', [Validators.maxLength(20)]],
     country: [this.i18n.language === 'bg' ? 'BG' : ''],
     note: ['', [Validators.maxLength(1000)]],
-    method: ['' as PaymentMethodName | ''],
+    method: ['' as CheckoutMethod | ''],
   });
 
   private readonly shippingId = toSignal(this.form.controls.shippingMethodId.valueChanges.pipe(startWith(null as number | null)), {
     initialValue: null,
   });
+  private readonly method = toSignal(this.form.controls.method.valueChanges, { initialValue: this.form.controls.method.value });
   readonly needsAddress = computed(() => this.shippingMethods().find(m => m.id === this.shippingId())?.requiresAddress ?? false);
+  /** Cash on delivery is the buyer's choice. */
+  readonly isCod = computed(() => this.method() === 'cash_on_delivery');
+  readonly phoneRequired = computed(() => this.isCod() && !!this.cod()?.requiresPhone);
 
   readonly quote = signal<Quote | null>(null);
+  /**
+   * Why this order can't be paid on delivery, as the buyer reads it; null when it can (or before the first quote). A
+   * delivery method that doesn't allow it doesn't grey it out: choosing it steers the delivery choice instead.
+   */
+  readonly codUnavailable = computed(() => {
+    const availability = this.quote()?.cashOnDelivery;
+    if (!availability || availability.available) return null;
+    if (availability.reason === 'shipping_method_not_allowed' && this.shippingMethods().some(m => m.allowsCashOnDelivery)) return null;
+    return this.codReason(availability.reason);
+  });
+  /** The chosen delivery method doesn't allow cash on delivery (shown under the choice while it isn't chosen). */
+  readonly codShippingHint = computed(
+    () => this.quote()?.cashOnDelivery?.reason === 'shipping_method_not_allowed' && !this.codUnavailable(),
+  );
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
   readonly submitted = signal(false);
   private quoting: Subscription | null = null;
+  /**
+   * The request whose cash-on-delivery confirmation failed without an answer (a network error): its checkout is still
+   * open, and the next try confirms that one again (safe: a repeat answers the same) instead of making a second order.
+   */
+  private codRetry: string | null = null;
 
   constructor() {
     inject(SeoService).set({ title: `${this.i18n.t('checkout.title')} | ${this.config.store()?.name ?? ''}`, noindex: true });
     const methods = this.methods();
     if (methods.length) this.form.controls.method.setValue(methods[0]);
+    else if (this.cod()) this.form.controls.method.setValue('cash_on_delivery');
     const shipping = this.shippingMethods();
     if (shipping.length === 1) this.form.controls.shippingMethodId.setValue(shipping[0].id);
 
-    effect(() => this.price(this.cart.items(), this.shippingId()));
+    effect(() => this.price(this.cart.items(), this.shippingId(), this.isCod()));
+    // The order stopped qualifying while cash on delivery was chosen (the cart grew past the maximum): back to paying
+    // online, where the store has a way; the reason shows under the choice.
+    effect(() => {
+      if (this.isCod() && this.codUnavailable() && this.methods().length) this.form.controls.method.setValue(this.methods()[0]);
+    });
+    // Choosing cash on delivery with a delivery method that doesn't allow it: the only one that does is picked instead,
+    // or, with several, the buyer picks one of them (the others are disabled).
+    effect(() => {
+      if (!this.isCod()) return;
+      const allowed = this.shippingMethods().filter(m => m.allowsCashOnDelivery);
+      const current = this.shippingMethods().find(m => m.id === this.shippingId());
+      if (current?.allowsCashOnDelivery) return;
+      if (allowed.length === 1) this.form.controls.shippingMethodId.setValue(allowed[0].id);
+      else if (current) this.form.controls.shippingMethodId.setValue(null);
+    });
   }
 
-  private price(items: { productId: number; quantity: number }[], shippingMethodId: number | null): void {
+  /** Why cash on delivery can't be used, with the store's limits ("Not available for orders over 300,00 €"). */
+  private codReason(reason: string | null): string {
+    const c = this.cod();
+    return this.i18n.codReason(reason, { min: this.config.amount(c?.minOrderTotal ?? 0), max: this.config.amount(c?.maxOrderTotal ?? 0) });
+  }
+
+  /** A delivery method can't be picked while cash on delivery is chosen and it doesn't allow it. */
+  shippingBlocked(allowsCashOnDelivery: boolean): boolean {
+    return this.isCod() && !allowsCashOnDelivery;
+  }
+
+  private price(items: { productId: number; quantity: number }[], shippingMethodId: number | null, cod: boolean): void {
     this.quoting?.unsubscribe();
     if (!items.length) return this.quote.set(null);
-    this.quoting = this.api.quote({ items, shippingMethodId }).subscribe({
+    this.quoting = this.api.quote({ items, shippingMethodId, ...(cod ? { paymentMethod: 'cash_on_delivery' as const } : {}) }).subscribe({
       next: quote => this.quote.set(quote),
       error: e => this.error.set(this.i18n.error(e)),
     });
@@ -153,6 +210,8 @@ export class CheckoutPage {
     c.shippingMethodId.updateValueAndValidity();
     c.method.setValidators([Validators.required]);
     c.method.updateValueAndValidity();
+    c.phone.setValidators(this.phoneRequired() ? [Validators.required, Validators.maxLength(50)] : [Validators.maxLength(50)]);
+    c.phone.updateValueAndValidity();
     this.form.markAllAsTouched();
     return this.form.valid;
   }
@@ -164,13 +223,80 @@ export class CheckoutPage {
       if (this.form.invalid) this.error.set(this.i18n.t('error.validation_failed'));
       return;
     }
+    if (this.isCod() && this.codUnavailable()) {
+      this.error.set(this.codUnavailable());
+      return;
+    }
     const v = this.form.getRawValue();
+    if (v.method === 'cash_on_delivery') return this.placeCashOnDelivery(this.request(v));
     const method = v.method as PaymentMethodName;
     // Opened inside the click, before any await: a popup opened later is blocked.
     const popup = method === 'card' ? window.open('about:blank', '_blank') : null;
     if (popup) popup.opener = null;
 
-    const request: CheckoutRequest = {
+    const request = this.request(v);
+
+    this.busy.set(true);
+    try {
+      await this.checkoutStore.start(request);
+      // The order exists from here on. When its payment can't be opened, the pay page says why and offers the methods
+      // again: staying here would make a second order, and hold the stock twice, on the next try.
+      let payError: string | null = null;
+      let url: string | null = null;
+      try {
+        url = webUrl((await this.checkoutStore.pay(method)).hostedPaymentUrl);
+      } catch (e) {
+        payError = this.i18n.error(e);
+      }
+      if (popup && url) popup.location.href = url;
+      else popup?.close();
+      await this.router.navigate(['/checkout/pay'], { state: { popupBlocked: method === 'card' && !popup && !payError, payError } });
+    } catch (e) {
+      popup?.close();
+      this.failed(e);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /**
+   * Cash on delivery: the order (holding the stock), then its confirmation, then the confirmation page. When the API
+   * refuses it (no phone, over the maximum, too late), the order is cancelled, so its stock isn't held, and the buyer
+   * stays here to fix it. With no answer at all (the connection dropped), it stays open and the next try confirms it.
+   */
+  private async placeCashOnDelivery(request: CheckoutRequest): Promise<void> {
+    const body = JSON.stringify(request);
+    const retry = this.codRetry === body && !!this.checkoutStore.checkout();
+    this.codRetry = null;
+    let opened = retry;
+    this.busy.set(true);
+    try {
+      if (!retry) await this.checkoutStore.start(request);
+      opened = true;
+      await this.checkoutStore.confirmCashOnDelivery();
+      await this.router.navigate(['/checkout/complete'], { replaceUrl: true });
+    } catch (e) {
+      const error = ApiError.from(e);
+      if (opened && (error.status === 0 || error.status >= 500)) this.codRetry = body;
+      else if (opened) await this.checkoutStore.cancel().catch(() => this.checkoutStore.forget());
+      this.failed(error);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  private failed(e: unknown): void {
+    const error = ApiError.from(e);
+    if (error.code === 'insufficient_stock') this.applyStock(error);
+    if (error.code === 'cod_not_available' && error.problem?.reason === 'phone_required') {
+      this.form.controls.phone.setErrors({ required: true });
+      this.form.controls.phone.markAsTouched();
+    }
+    this.error.set(error.code === 'cod_not_available' ? this.codReason(error.problem?.reason ?? null) : this.i18n.error(error));
+  }
+
+  private request(v: ReturnType<typeof this.form.getRawValue>): CheckoutRequest {
+    return {
       items: this.cart.items(),
       shippingMethodId: v.shippingMethodId,
       note: v.note.trim() || null,
@@ -190,30 +316,6 @@ export class CheckoutPage {
           : null,
       },
     };
-
-    this.busy.set(true);
-    try {
-      await this.checkoutStore.start(request);
-      // The order exists from here on. When its payment can't be opened, the pay page says why and offers the methods
-      // again: staying here would make a second order, and hold the stock twice, on the next try.
-      let payError: string | null = null;
-      let url: string | null = null;
-      try {
-        url = webUrl((await this.checkoutStore.pay(method)).hostedPaymentUrl);
-      } catch (e) {
-        payError = this.i18n.error(e);
-      }
-      if (popup && url) popup.location.href = url;
-      else popup?.close();
-      await this.router.navigate(['/checkout/pay'], { state: { popupBlocked: method === 'card' && !popup && !payError, payError } });
-    } catch (e) {
-      popup?.close();
-      const error = ApiError.from(e);
-      if (error.code === 'insufficient_stock') this.applyStock(error);
-      this.error.set(this.i18n.error(error));
-    } finally {
-      this.busy.set(false);
-    }
   }
 
   /** "Only 2 left": the cart takes what is available, and drops what is gone. */

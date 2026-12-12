@@ -15,7 +15,7 @@ import type {
   PageType,
   Paged,
   Payment,
-  PaymentMethodName,
+  CheckoutMethod,
   Post,
   PostSummary,
   Product,
@@ -134,7 +134,8 @@ export class StorefrontApi {
     return this.post<Checkout>('/checkouts', request, new HttpHeaders({ 'Idempotency-Key': idempotencyKey }));
   }
 
-  pay(token: string, method: PaymentMethodName): Observable<Payment> {
+  /** Opens an online payment, or (cash_on_delivery) confirms the order: a repeat answers the same. */
+  pay(token: string, method: CheckoutMethod): Observable<Payment> {
     return this.post<Payment>(`/checkouts/${encodeURIComponent(token)}/payments`, { method });
   }
 

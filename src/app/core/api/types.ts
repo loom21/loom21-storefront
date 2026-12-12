@@ -4,9 +4,23 @@
  * fail when these and the generated ones stop having the same fields.
  */
 
+/** The online ways of paying: the store's and a checkout's paymentMethods. Cash on delivery is never among them. */
 export type PaymentMethodName = 'lightning' | 'onchain' | 'card';
+/** What a quote or a payment may name: an online method, or cash on delivery (offered when the store's cashOnDelivery is set). */
+export type CheckoutMethod = PaymentMethodName | 'cash_on_delivery';
+/** Why an order can't be paid on delivery (Quote.cashOnDelivery.reason; phone_required only when confirming). */
+export type CodReason =
+  | 'disabled'
+  | 'shipping_method_not_allowed'
+  | 'below_minimum'
+  | 'above_maximum'
+  | 'bitcoin_only_store'
+  | 'phone_required';
+/** A cash-on-delivery order's payment, once it is confirmed. */
+export type CodPaymentStatus = 'awaiting_cash_on_delivery' | 'paid' | 'not_collected';
 export type StockStatus = 'in_stock' | 'low_stock' | 'out_of_stock' | 'available';
-export type CheckoutState = 'awaiting_payment' | 'paid' | 'expired' | 'cancelled';
+/** confirmed: a cash-on-delivery order is placed (the courier collects); it never expires. */
+export type CheckoutState = 'awaiting_payment' | 'confirmed' | 'paid' | 'expired' | 'cancelled';
 export type ProductSort = 'newest' | 'name' | 'price_asc' | 'price_desc';
 export type PageType =
   | 'about'
@@ -28,6 +42,20 @@ export interface ShippingMethod {
   /** Before VAT. */
   price: number;
   requiresAddress: boolean;
+  /** Buyers may pay cash on delivery with this method (false whenever the store doesn't offer it). */
+  allowsCashOnDelivery: boolean;
+}
+
+/** The store's cash on delivery (GET /store), null when it isn't offered. */
+export interface StoreCashOnDelivery {
+  /** Before VAT; 0 = no fee. */
+  fee: number;
+  /** The order total with VAT, before the fee, must be at least / at most this (null = no limit). */
+  minOrderTotal: number | null;
+  maxOrderTotal: number | null;
+  requiresPhone: boolean;
+  /** The merchant's, in the store's language. */
+  instructions: string | null;
 }
 
 export interface Store {
@@ -76,6 +104,8 @@ export interface Store {
    * dialog. POST /checkouts, /checkouts/{token}/payments and /messages answer 409 demo_store; quotes work.
    */
   isDemo: boolean;
+  /** Cash on delivery, when the store offers it (never in paymentMethods; a store may offer it alone). */
+  cashOnDelivery: StoreCashOnDelivery | null;
 }
 
 /** GET /store's heroLink. `href` is a store path starting with "/" or an https:// address; `text` may be null. */
@@ -307,6 +337,8 @@ export interface CartItem {
 export interface QuoteRequest {
   items: CartItem[];
   shippingMethodId?: number | null;
+  /** cash_on_delivery adds its fee to the total when the order may use it. */
+  paymentMethod?: CheckoutMethod | null;
 }
 
 export interface QuoteLine {
@@ -336,6 +368,10 @@ export interface Quote {
   totalSats: number | null;
   btcRate: { value: number; source: string; asOf: string } | null;
   warnings: QuoteWarning[];
+  /** The fee before VAT, only when the quote asked for cash_on_delivery and the order may use it (total includes it). */
+  codFee: number | null;
+  /** Whether this order may be paid on delivery; null when the store doesn't offer it. */
+  cashOnDelivery: { available: boolean; reason: CodReason | null } | null;
 }
 
 export interface BuyerAddress {
@@ -376,7 +412,7 @@ export interface Checkout {
 
 export interface Payment {
   paymentId: string | null;
-  method: PaymentMethodName;
+  method: CheckoutMethod;
   processor: string;
   amountSats: number | null;
   bolt11: string | null;
@@ -384,6 +420,15 @@ export interface Payment {
   bip21: string | null;
   expiresAt: string | null;
   hostedPaymentUrl: string | null;
+  /** Cash on delivery: confirmed (the order is placed), with the fields below; null for an online payment. */
+  status: 'confirmed' | null;
+  orderNumber: string | null;
+  /** Before VAT; null without a fee. */
+  codFee: number | null;
+  /** What the buyer pays the courier. */
+  amountDueOnDelivery: number | null;
+  currency: string | null;
+  instructions: string | null;
 }
 
 export interface CheckoutStatus {
@@ -391,13 +436,17 @@ export interface CheckoutStatus {
   orderNumber: string | null;
   expiresAt: string;
   paidAt: string | null;
-  method: PaymentMethodName | null;
+  method: CheckoutMethod | null;
   total: number;
   currency: string;
   /** Masked: m***@example.com */
   buyerEmail: string | null;
   receiptUrl: string | null;
   hostedPaymentUrl: string | null;
+  /** A cash-on-delivery order's payment; null for other orders. */
+  paymentStatus: CodPaymentStatus | null;
+  /** What the buyer pays the courier, while it awaits the cash. */
+  amountDueOnDelivery: number | null;
 }
 
 export type MessageType = 'contact' | 'commission';

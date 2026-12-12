@@ -7,6 +7,8 @@ export interface Problem {
   detail?: string;
   errors?: Record<string, string[]>;
   lines?: { productId: number; requested: number; available: number }[];
+  /** 422 cod_not_available: why (CodReason). */
+  reason?: string;
 }
 
 /** A failed API call: `code` is the API's stable code, or "network" / "unknown". */
@@ -52,6 +54,8 @@ export const KNOWN_ERRORS = [
   'storefront_unavailable',
   'checkout_expired',
   'checkout_paid',
+  'checkout_not_awaiting',
+  'cod_not_available',
   'rate_limited',
   'validation_failed',
   'not_found',

@@ -696,6 +696,16 @@ legend {
   margin-left: auto;
   color: var(--muted);
 }
+/* A line under a choice (cash on delivery: its fee's hint, or why it can't be chosen), and a choice that can't be. */
+.choice__note {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.875em;
+}
+.choice--disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
 
 /* Contact and commission forms (MessageFormComponent), under the contact and commissions pages */
 .mform-section {

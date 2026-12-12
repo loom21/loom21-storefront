@@ -55,8 +55,22 @@
               <input type="text" formControlName="name" autocomplete="name" data-testid="name" />
             </label>
             <label class="field">
-              <span>{{ 'checkout.phone' | t }}</span>
-              <input type="tel" formControlName="phone" autocomplete="tel" />
+              <span>{{ 'checkout.phone' | t }}{{ phoneRequired() ? ' *' : '' }}</span>
+              <input
+                type="tel"
+                formControlName="phone"
+                autocomplete="tel"
+                data-testid="phone"
+                [required]="phoneRequired()"
+                [attr.aria-invalid]="invalid('phone')"
+                [attr.aria-describedby]="phoneRequired() ? 'phone-hint' : null"
+              />
+              @if (phoneRequired()) {
+                <small id="phone-hint" class="muted">{{ 'checkout.cod.phoneHint' | t }}</small>
+              }
+              @if (invalid('phone')) {
+                <small class="field__error" data-testid="phone-error">{{ 'checkout.required' | t }}</small>
+              }
             </label>
           </fieldset>
 
@@ -64,9 +78,20 @@
             <fieldset data-testid="shipping">
               <legend>{{ 'checkout.delivery' | t }} *</legend>
               @for (m of shippingMethods(); track m.id) {
-                <label class="choice">
-                  <input type="radio" formControlName="shippingMethodId" [value]="m.id" [attr.data-testid]="'shipping-' + m.id" />
-                  <span>{{ m.name }}</span>
+                <label class="choice" [class.choice--disabled]="shippingBlocked(m.allowsCashOnDelivery)">
+                  <input
+                    type="radio"
+                    formControlName="shippingMethodId"
+                    [value]="m.id"
+                    [attr.data-testid]="'shipping-' + m.id"
+                    [attr.disabled]="shippingBlocked(m.allowsCashOnDelivery) ? '' : null"
+                  />
+                  <span
+                    >{{ m.name }}
+                    @if (shippingBlocked(m.allowsCashOnDelivery)) {
+                      <small class="muted choice__note">{{ 'checkout.cod.notWithShipping' | t }}</small>
+                    }
+                  </span>
                   <span class="choice__price">{{ m.price > 0 ? config.amount(m.price) : '' }}</span>
                 </label>
               }
@@ -135,6 +160,36 @@
                 <span>{{ 'checkout.method.' + m | t }}</span>
               </label>
             }
+            @if (cod(); as c) {
+              <label class="choice" [class.choice--disabled]="codUnavailable()" data-testid="cod">
+                <input
+                  type="radio"
+                  formControlName="method"
+                  value="cash_on_delivery"
+                  data-testid="method-cash_on_delivery"
+                  [attr.disabled]="codUnavailable() ? '' : null"
+                  [attr.aria-describedby]="'cod-note'"
+                />
+                <span
+                  >{{ 'checkout.cod.option' | t }}
+                  @if (c.fee > 0) {
+                    <span class="muted">{{ 'checkout.cod.optionFee' | t: { fee: config.amount(c.fee) } }}</span>
+                  }
+                  <small id="cod-note" class="muted choice__note" data-testid="cod-note">
+                    @if (codUnavailable(); as reason) {
+                      {{ reason }}
+                    } @else if (codShippingHint() && !isCod()) {
+                      {{ 'checkout.cod.reason.shipping_method_not_allowed' | t }}
+                    } @else {
+                      {{ 'checkout.cod.optionHint' | t }}
+                    }
+                  </small>
+                </span>
+              </label>
+              @if (isCod() && c.instructions) {
+                <p class="notice small" data-testid="cod-instructions">{{ c.instructions }}</p>
+              }
+            }
           </fieldset>
         </div>
 
@@ -156,11 +211,15 @@
                 <dt>{{ 'cart.shipping' | t }}</dt>
                 <dd>{{ config.amount(q.shipping) }}</dd>
               }
+              @if (q.codFee) {
+                <dt>{{ 'checkout.cod.fee' | t }}</dt>
+                <dd data-testid="cod-fee">{{ config.amount(q.codFee) }}</dd>
+              }
               @if (q.vat.amount > 0) {
                 <dt>{{ 'cart.vat' | t: { rate: q.vat.rate } }}</dt>
                 <dd>{{ config.amount(q.vat.amount) }}</dd>
               }
-              <dt class="totals__total">{{ 'cart.total' | t }}</dt>
+              <dt class="totals__total">{{ (isCod() ? 'checkout.cod.total' : 'cart.total') | t }}</dt>
               <dd class="totals__total" data-testid="checkout-total">{{ config.amount(q.total, q.totalSats) }}</dd>
             </dl>
           }
@@ -179,11 +238,13 @@
           <button
             type="submit"
             class="button button--primary button--wide"
-            [disabled]="busy() || !config.canOrder() || !methods().length"
+            [disabled]="busy() || !config.canOrder() || (!methods().length && !cod()) || (isCod() && !!codUnavailable())"
             data-testid="pay"
           >
             @if (busy()) {
               {{ 'checkout.creating' | t }}
+            } @else if (isCod()) {
+              {{ 'checkout.cod.place' | t }}
             } @else {
               {{ 'checkout.pay' | t: { amount: quote() ? config.amount(quote()!.total) : '' } }}
             }
