@@ -38,16 +38,19 @@
 //                            stock by turn; brands Acme and Hive & Co, a size S–XL and one of eight colours by turn),
 //                            categoryPictures ({ [slug]: url } for the bee shop's categories),
 //                            showBrands (the bee shop shows brands: brandSlug, brand=, the brands facet; ShowBrands),
-//                            filterableFields (the bee shop's public fields that are filters: 'size', 'color', 'material') }
+//                            filterableFields (the bee shop's public fields that are filters: 'size', 'color', 'material'),
+//                            cod (cash on delivery for every store: { fee, minOrderTotal, maxOrderTotal, requiresPhone,
+//                            instructions, shipping: ids that allow it (the courier when not set), alone: no online methods }) }
 // GET /products/facets answers like the API's (M1): each facet counted with the other filters (its own left out).
 //   GET  /__test/messages  the messages POST /messages kept (never a filled honeypot's)
 //   POST /__test/pay       pays every open checkout
+//   POST /__test/cod       { paymentStatus: 'paid' | 'not_collected' } for every confirmed cash-on-delivery order
 //   POST /__test/forget    forgets every checkout (their status is then 404, as after a long time)
 // loom21's internal host lookup for hosted mode (on the same port here; loom21 serves it on its internal port only):
 //   GET  /internal/storefront-hosts/{hostname}   needs Loom21-Host-Secret
 //   GET  /internal/ping                          204 with Loom21-Host-Secret, else 404 (the store's /readyz)
 import { createServer } from 'node:http';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 const PORT = Number(process.env.MOCK_API_PORT || 5179);
 const KEY = process.env.MOCK_API_KEY || 'l21_pk_live_test';
@@ -444,10 +447,53 @@ function svg(seed, width, height) {
   );
 }
 
-const shippingMethods = [
+const SHIPPING = [
   { id: 1, name: 'Pickup', price: 0, requiresAddress: false },
   { id: 2, name: 'Courier', price: 5, requiresAddress: true },
 ];
+/** The store's shipping methods; with cash on delivery on, the ones in cod.shipping allow it (the courier when not set). */
+const shippingMethodsOf = () => {
+  const c = cod();
+  return SHIPPING.map(m => ({ ...m, allowsCashOnDelivery: !!c && !state.config.bitcoinOnly && (c.shipping ?? [2]).includes(m.id) }));
+};
+
+/**
+ * Cash on delivery (loom21 docs/loom21-cash-on-delivery-plan.md §4), on for every store when __test/config sets cod:
+ * { fee, minOrderTotal, maxOrderTotal, requiresPhone, instructions, shipping (ids that allow it), alone (no online
+ * methods) }; null or unset = off.
+ */
+const cod = () => state.config.cod ?? null;
+/** The settings as the API holds them (on even for a Bitcoin-only store, whose quotes then say why it can't be used). */
+const codSettings = () => {
+  const c = cod();
+  if (!c) return null;
+  return {
+    fee: c.fee ?? 0,
+    minOrderTotal: c.minOrderTotal ?? null,
+    maxOrderTotal: c.maxOrderTotal ?? null,
+    requiresPhone: c.requiresPhone ?? true,
+    instructions: c.instructions ?? null,
+  };
+};
+/** GET /store's cashOnDelivery: never for a Bitcoin-only store (StorefrontShop.OffersCashOnDelivery). */
+const codOfStore = () => (state.config.bitcoinOnly ? null : codSettings());
+const onlineMethods = () => (cod()?.alone ? [] : state.config.bitcoinOnly ? ['lightning', 'onchain'] : ['lightning', 'onchain', 'card']);
+
+/**
+ * Why this order can't be paid on delivery (null = it can), in CodEligibility.Check's order: disabled, a Bitcoin-only
+ * store, the delivery method (none chosen doesn't allow it either), the phone (only when confirming: `phone` given),
+ * then the limits on the total with VAT, before the fee.
+ */
+function codReason(total, shippingMethodId, phone) {
+  const c = codSettings();
+  if (!c) return 'disabled';
+  if (state.config.bitcoinOnly) return 'bitcoin_only_store';
+  if (!shippingMethodsOf().find(m => m.id === shippingMethodId)?.allowsCashOnDelivery) return 'shipping_method_not_allowed';
+  if (phone !== undefined && c.requiresPhone && !phone?.trim()) return 'phone_required';
+  if (c.minOrderTotal != null && total < c.minOrderTotal) return 'below_minimum';
+  if (c.maxOrderTotal != null && total > c.maxOrderTotal) return 'above_maximum';
+  return null;
+}
 
 const BTC_RATE = 100_000; // EUR per BTC
 const sats = eur => Math.round((eur / BTC_RATE) * 1e8);
@@ -741,8 +787,8 @@ function store(preview = null) {
       supportEmail: 'studio@rosha.example',
       currency: 'EUR',
       // bitcoinOnly here only takes the card away (the home page's payment line).
-      paymentMethods: c.bitcoinOnly ? ['lightning', 'onchain'] : ['lightning', 'onchain', 'card'],
-      shippingMethods,
+      paymentMethods: onlineMethods(),
+      shippingMethods: shippingMethodsOf(),
       bitcoin: { hidePrices: false, bitcoinOnly: false },
       vat: { charged: false, rate: 0 },
       stockDisplay: 'hidden',
@@ -761,14 +807,15 @@ function store(preview = null) {
       heroLink: heroLinkOf(GALLERY_HERO_LINK),
       spotlights: spotlightsOf(GALLERY_SPOTLIGHTS),
       isDemo: false,
+      cashOnDelivery: codOfStore(),
     };
   return {
     name: isMarket() ? 'Hive Supply' : 'Bee shop',
     logoUrl: null,
     supportEmail: 'help@bees.example',
     currency: 'EUR',
-    paymentMethods: c.bitcoinOnly ? ['lightning', 'onchain'] : ['lightning', 'onchain', 'card'],
-    shippingMethods,
+    paymentMethods: onlineMethods(),
+    shippingMethods: shippingMethodsOf(),
     bitcoin: { hidePrices: c.hidePrices, bitcoinOnly: c.bitcoinOnly },
     vat: { charged: true, rate: 20 },
     stockDisplay: 'bucket',
@@ -788,10 +835,11 @@ function store(preview = null) {
     heroLink: heroLinkOf(null),
     spotlights: spotlightsOf([]),
     isDemo: isDemo(),
+    cashOnDelivery: codOfStore(),
   };
 }
 
-function quote(items, shippingMethodId) {
+function quote(items, shippingMethodId, paymentMethod = null) {
   const lines = [];
   const warnings = [];
   for (const item of items) {
@@ -823,21 +871,27 @@ function quote(items, shippingMethodId) {
     });
   }
   const subtotal = +lines.reduce((s, l) => s + l.lineTotal, 0).toFixed(2);
-  const method = shippingMethods.find(m => m.id === shippingMethodId);
+  const method = shippingMethodsOf().find(m => m.id === shippingMethodId);
   if (shippingMethodId != null && !method) warnings.push({ code: 'shipping_method_unknown', productId: null, message: 'Unknown method.' });
   const shipping = method?.price ?? 0;
   const vat = +((subtotal + shipping) * 0.2).toFixed(2);
-  const total = +(subtotal + shipping + vat).toFixed(2);
+  const before = +(subtotal + shipping + vat).toFixed(2);
+  // Cash on delivery: whether this order may use it, and with paymentMethod cash_on_delivery its fee (and the fee's VAT).
+  const reason = cod() ? codReason(before, shippingMethodId) : null;
+  const codFee = paymentMethod === 'cash_on_delivery' && cod() && !reason ? codSettings().fee || null : null;
+  const total = codFee ? +(before + codFee * 1.2).toFixed(2) : before;
   return {
     currency: 'EUR',
     lines,
     subtotal,
     shipping,
-    vat: { rate: 20, amount: vat },
+    vat: { rate: 20, amount: codFee ? +(vat + codFee * 0.2).toFixed(2) : vat },
     total,
-    totalSats: state.config.hidePrices ? null : sats(total),
+    totalSats: state.config.hidePrices || paymentMethod === 'cash_on_delivery' ? null : sats(total),
     btcRate: { value: BTC_RATE, source: 'mock', asOf: now },
     warnings,
+    codFee,
+    cashOnDelivery: cod() ? { available: !reason, reason } : null,
   };
 }
 
@@ -876,7 +930,7 @@ async function body(req) {
 
 const statusOf = c => ({
   status: c.status,
-  orderNumber: c.status === 'paid' ? '0000000042' : null,
+  orderNumber: c.status === 'paid' || c.status === 'confirmed' ? '0000000042' : null,
   expiresAt: c.expiresAt,
   paidAt: c.status === 'paid' ? new Date().toISOString() : null,
   method: c.payment?.method ?? null,
@@ -884,7 +938,9 @@ const statusOf = c => ({
   currency: 'EUR',
   buyerEmail: c.email.replace(/^(.).*(@.*)$/, '$1***$2'),
   receiptUrl: c.status === 'paid' ? 'https://app.loom21.com/receipt/test' : null,
-  hostedPaymentUrl: c.payment?.hostedPaymentUrl ?? null,
+  hostedPaymentUrl: c.cod ? null : (c.payment?.hostedPaymentUrl ?? null),
+  paymentStatus: c.cod?.paymentStatus ?? null,
+  amountDueOnDelivery: c.cod?.paymentStatus === 'awaiting_cash_on_delivery' ? c.cod.amountDueOnDelivery : null,
 });
 
 const server = createServer(async (req, res) => {
@@ -916,6 +972,17 @@ const server = createServer(async (req, res) => {
     if (path === '/__test/messages') return send(res, 200, state.messages);
     if (path === '/__test/pay') {
       for (const c of state.checkouts.values()) if (c.status === 'awaiting_payment') c.status = 'paid';
+      return send(res, 204);
+    }
+    // The merchant's side of a cash-on-delivery order: { paymentStatus: 'paid' } (cash collected: the checkout is paid)
+    // or 'not_collected' (refused or returned: it stays confirmed), for every confirmed checkout.
+    if (path === '/__test/cod') {
+      const paymentStatus = (await body(req))?.paymentStatus;
+      for (const c of state.checkouts.values())
+        if (c.cod) {
+          c.cod.paymentStatus = paymentStatus;
+          if (paymentStatus === 'paid') c.status = 'paid';
+        }
       return send(res, 204);
     }
     if (path === '/__test/forget') {
@@ -1110,7 +1177,9 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && route === '/quotes') {
     const b = await body(req);
     if (!b?.items?.length) return problem(res, 422, 'validation_failed', { errors: { items: ['required'] } });
-    return send(res, 200, quote(b.items, b.shippingMethodId ?? null));
+    if (b.paymentMethod != null && !['lightning', 'onchain', 'card', 'cash_on_delivery'].includes(b.paymentMethod))
+      return problem(res, 422, 'validation_failed', { errors: { paymentMethod: ['unknown'] } });
+    return send(res, 200, quote(b.items, b.shippingMethodId ?? null, b.paymentMethod ?? null));
   }
 
   // A demo store refuses whatever would make an order or a message, first (the real API: StorefrontApiException.DemoStore).
@@ -1158,6 +1227,9 @@ const server = createServer(async (req, res) => {
       expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
       total: q.total,
       email: b.buyer.email,
+      phone: b.buyer.phone ?? null,
+      items: b.items,
+      shippingMethodId: b.shippingMethodId ?? null,
       payment: null,
       payments: 0,
     };
@@ -1170,7 +1242,7 @@ const server = createServer(async (req, res) => {
       expiresAt: checkout.expiresAt,
       total: q.total,
       currency: 'EUR',
-      paymentMethods: store().paymentMethods,
+      paymentMethods: onlineMethods(),
     };
     state.idempotency.set(idem, response);
     return send(res, 201, response);
@@ -1180,10 +1252,43 @@ const server = createServer(async (req, res) => {
     const c = state.checkouts.get(decodeURIComponent(m[1]));
     if (!c) return problem(res, 404, 'not_found');
     if (req.method === 'POST' && m[2] === '/payments') {
-      if (c.status === 'paid') return problem(res, 409, 'checkout_paid');
-      if (c.status !== 'awaiting_payment') return problem(res, 409, 'checkout_expired');
       const method = (await body(req))?.method;
-      if (!store().paymentMethods.includes(method)) return problem(res, 409, 'payment_method_unavailable');
+      // Cash on delivery confirms the order: number, stock taken, no invoice; a repeat answers the same.
+      if (method === 'cash_on_delivery') {
+        if (c.cod) return send(res, 201, c.cod.response);
+        if (c.status === 'expired') return problem(res, 409, 'checkout_expired');
+        if (c.status !== 'awaiting_payment') return problem(res, 409, 'checkout_not_awaiting');
+        const q = quote(c.items, c.shippingMethodId);
+        const reason = codReason(q.total, c.shippingMethodId, c.phone);
+        if (reason) return problem(res, 422, 'cod_not_available', { reason });
+        const priced = quote(c.items, c.shippingMethodId, 'cash_on_delivery');
+        const response = {
+          paymentId: 'cod_' + c.id,
+          method,
+          processor: 'cash_on_delivery',
+          amountSats: null,
+          bolt11: null,
+          onchainAddress: null,
+          bip21: null,
+          expiresAt: null,
+          hostedPaymentUrl: null,
+          status: 'confirmed',
+          orderNumber: '0000000042',
+          codFee: priced.codFee,
+          amountDueOnDelivery: priced.total,
+          currency: 'EUR',
+          instructions: codSettings().instructions,
+        };
+        c.status = 'confirmed';
+        c.total = priced.total;
+        c.payment = response;
+        c.cod = { response, paymentStatus: 'awaiting_cash_on_delivery', amountDueOnDelivery: priced.total };
+        return send(res, 201, response);
+      }
+      if (c.status === 'paid') return problem(res, 409, 'checkout_paid');
+      if (c.status === 'confirmed') return problem(res, 409, 'checkout_not_awaiting');
+      if (c.status !== 'awaiting_payment') return problem(res, 409, 'checkout_expired');
+      if (!onlineMethods().includes(method)) return problem(res, 409, 'payment_method_unavailable');
       if (++c.payments > 5) return problem(res, 409, 'too_many_payment_attempts');
       if (state.config.failPayments > 0) {
         state.config.failPayments--;
@@ -1206,15 +1311,18 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === 'POST' && m[2] === '/cancel') {
       if (c.status === 'paid') return problem(res, 409, 'checkout_paid');
+      if (c.status === 'confirmed') return problem(res, 409, 'checkout_not_awaiting');
       c.status = 'cancelled';
       return send(res, 200, statusOf(c));
     }
     if (req.method === 'GET' && !m[2]) {
       const s = statusOf(c);
+      // A hash of what the poll shows (a prefix of it would miss a change of paymentStatus alone).
       const etag =
         '"' +
-        Buffer.from(JSON.stringify([s.status, s.method]))
-          .toString('base64url')
+        createHash('sha256')
+          .update(JSON.stringify([s.status, s.method, s.paymentStatus]))
+          .digest('base64url')
           .slice(0, 16) +
         '"';
       if (req.headers['if-none-match'] === etag) return send(res, 304, undefined, 'application/json', { ETag: etag });

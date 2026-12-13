@@ -72,7 +72,8 @@ export class PayPage implements OnInit {
   }
 
   private onEnd(status: CheckoutStatus): void {
-    if (status.status === 'paid') {
+    // Paid, or placed cash on delivery (confirmed elsewhere: this page itself offers only online methods).
+    if (status.status === 'paid' || status.status === 'confirmed') {
       this.cart.clear();
       void this.router.navigate(['/checkout/complete'], { replaceUrl: true });
     } else {

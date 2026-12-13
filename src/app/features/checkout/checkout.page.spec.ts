@@ -1,0 +1,300 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { of, throwError } from 'rxjs';
+import en from '../../core/i18n/en.json';
+import { StorefrontApi } from '../../core/api/storefront-api';
+import type { Quote, QuoteRequest, Store, StoreCashOnDelivery } from '../../core/api/types';
+import { CartStore } from '../../core/cart/cart.store';
+import { CheckoutStore } from '../../core/checkout/checkout.store';
+import { StoreConfig } from '../../core/store/store-config';
+import { TENANT, Tenant } from '../../core/tenant/tenant';
+import { CheckoutPage } from './checkout.page';
+
+const tenant: Tenant = {
+  id: 'cod-page',
+  publishableKey: 'l21_pk_live_x',
+  apiBase: 'https://api.test/storefront/v1',
+  language: 'en',
+  baseUrl: 'https://shop.test',
+};
+
+const COD: StoreCashOnDelivery = {
+  fee: 1.5,
+  minOrderTotal: null,
+  maxOrderTotal: 300,
+  requiresPhone: true,
+  instructions: 'Pay the courier.',
+};
+
+function storeWith(cashOnDelivery: StoreCashOnDelivery | null, paymentMethods: Store['paymentMethods'] = ['lightning', 'card']): Store {
+  return {
+    name: 'Bees',
+    currency: 'EUR',
+    paymentMethods,
+    shippingMethods: [
+      { id: 1, name: 'Pickup', price: 0, requiresAddress: false, allowsCashOnDelivery: false },
+      { id: 2, name: 'Courier', price: 5, requiresAddress: false, allowsCashOnDelivery: !!cashOnDelivery },
+    ],
+    bitcoin: { hidePrices: true, bitcoinOnly: false },
+    vat: { charged: false, rate: 0 },
+    checkoutAvailable: true,
+    cashOnDelivery,
+  } as Store;
+}
+
+/**
+ * Quotes as the API: 36 € before the fee; over the maximum when `total` says so. Like CodEligibility, the delivery
+ * method comes before the limits, and none chosen doesn't allow it either.
+ */
+function quoteFor(total: number) {
+  return (request: QuoteRequest): ReturnType<StorefrontApi['quote']> => {
+    const courier = request.shippingMethodId === 2;
+    const reason = !courier ? 'shipping_method_not_allowed' : total > 300 ? 'above_maximum' : null;
+    const codFee = request.paymentMethod === 'cash_on_delivery' && !reason ? 1.5 : null;
+    return of({
+      currency: 'EUR',
+      lines: [],
+      subtotal: total,
+      shipping: 0,
+      vat: { rate: 0, amount: 0 },
+      total: total + (codFee ?? 0),
+      totalSats: null,
+      btcRate: null,
+      warnings: [],
+      codFee,
+      cashOnDelivery: { available: !reason, reason },
+    } as Quote);
+  };
+}
+
+function setup(options: { cod?: StoreCashOnDelivery | null; total?: number; methods?: Store['paymentMethods'] } = {}) {
+  sessionStorage.clear();
+  localStorage.clear();
+  const api = {
+    quote: vi.fn(quoteFor(options.total ?? 36)),
+    createCheckout: vi.fn(() =>
+      of({
+        checkoutToken: 'chk_1',
+        checkoutId: 'c1',
+        status: 'awaiting_payment',
+        orderNumber: null,
+        expiresAt: '2026-12-12T12:15:00Z',
+        total: 37.5,
+        currency: 'EUR',
+        paymentMethods: [],
+      }),
+    ),
+    pay: vi.fn(() =>
+      of({
+        method: 'cash_on_delivery',
+        status: 'confirmed',
+        orderNumber: '0000000318',
+        codFee: 1.5,
+        amountDueOnDelivery: 37.5,
+        currency: 'EUR',
+        instructions: 'Pay the courier.',
+      }),
+    ),
+    cancel: vi.fn(() => of({ status: 'cancelled' })),
+    status: vi.fn(() => of({ status: null, etag: null })),
+  };
+  TestBed.resetTestingModule();
+  TestBed.configureTestingModule({
+    providers: [{ provide: TENANT, useValue: tenant }, { provide: StorefrontApi, useValue: api }, provideRouter([])],
+  });
+  TestBed.inject(StoreConfig).store.set(storeWith(options.cod === undefined ? COD : options.cod, options.methods));
+  TestBed.inject(CartStore).add(1, 1);
+  const fixture = TestBed.createComponent(CheckoutPage);
+  fixture.detectChanges();
+  const page = fixture.componentInstance;
+  const el = fixture.nativeElement as HTMLElement;
+  const q = (id: string) => el.querySelector<HTMLInputElement>(`[data-testid="${id}"]`);
+  const render = async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+  return { fixture, page, el, q, api, render };
+}
+
+const fill = (page: CheckoutPage, phone = '') =>
+  page.form.patchValue({ email: 'buyer@example.com', phone, shippingMethodId: 2, method: 'cash_on_delivery' });
+
+describe('cash on delivery on the checkout page', () => {
+  it('is not offered when the store has none', async () => {
+    const { q, render } = setup({ cod: null });
+    await render();
+    expect(q('cod')).toBeNull();
+  });
+
+  it('offers it with its fee; chosen, the quote asks for it and the summary shows the fee and the total on delivery', async () => {
+    const { page, q, el, api, render } = setup();
+    await render();
+    expect(q('cod')?.textContent).toContain(en['checkout.cod.option']);
+    expect(q('cod')?.textContent).toContain('1.50');
+
+    fill(page, '0888');
+    await render();
+    expect(api.quote).toHaveBeenLastCalledWith(expect.objectContaining({ paymentMethod: 'cash_on_delivery', shippingMethodId: 2 }));
+    expect(q('cod-fee')?.textContent).toContain('1.50');
+    expect(el.textContent).toContain(en['checkout.cod.total']);
+    expect(q('checkout-total')?.textContent).toContain('37.50');
+    expect(q('cod-instructions')?.textContent).toContain('Pay the courier.');
+    expect(q('pay')?.textContent).toContain(en['checkout.cod.place']);
+  });
+
+  it('asks for the phone only when cash on delivery is chosen and the store requires it', async () => {
+    const { page, render } = setup();
+    page.form.patchValue({ email: 'buyer@example.com', shippingMethodId: 2, method: 'card' });
+    await render();
+    expect(page.phoneRequired()).toBe(false);
+
+    fill(page);
+    await render();
+    expect(page.phoneRequired()).toBe(true);
+    await page.submit();
+    expect(page.form.controls.phone.hasError('required')).toBe(true);
+
+    const optional = setup({ cod: { ...COD, requiresPhone: false } });
+    fill(optional.page);
+    await optional.render();
+    expect(optional.page.phoneRequired()).toBe(false);
+  });
+
+  it('is greyed out with the reason above the maximum', async () => {
+    const { q, render, page } = setup({ total: 320 });
+    page.form.patchValue({ shippingMethodId: 2 });
+    await render();
+    expect(q('method-cash_on_delivery')?.disabled).toBe(true);
+    expect(q('cod-note')?.textContent).toContain('Not available for orders over');
+    expect(q('cod-note')?.textContent).toContain('300.00');
+  });
+
+  it('chosen, a delivery method that does not allow it cannot be picked, and the one that does is picked', async () => {
+    const { page, q, render } = setup();
+    page.form.patchValue({ shippingMethodId: 1 });
+    await render();
+    expect(q('method-cash_on_delivery')?.disabled).toBe(false);
+    expect(q('cod-note')?.textContent).toContain(en['checkout.cod.reason.shipping_method_not_allowed']);
+
+    page.form.patchValue({ method: 'cash_on_delivery' });
+    await render();
+    expect(page.form.controls.shippingMethodId.value).toBe(2);
+    expect(q('shipping-1')?.disabled).toBe(true);
+    expect(q('shipping-2')?.disabled).toBe(false);
+  });
+
+  it('a store with cash on delivery alone can take orders', async () => {
+    const { page, q, render } = setup({ methods: [] });
+    await render();
+    expect(page.form.controls.method.value).toBe('cash_on_delivery');
+    expect(q('pay')?.disabled).toBe(false);
+  });
+
+  it('placing the order confirms it at once and goes to the confirmation page', async () => {
+    const { page, api } = setup();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    fill(page, '0888 123 456');
+    await page.submit();
+
+    expect(api.createCheckout).toHaveBeenCalledTimes(1);
+    expect(api.pay).toHaveBeenCalledWith('chk_1', 'cash_on_delivery');
+    expect(navigate).toHaveBeenCalledWith(['/checkout/complete'], { replaceUrl: true });
+    expect(TestBed.inject(CheckoutStore).completed()?.orderNumber).toBe('0000000318');
+  });
+
+  it("refused (no phone): the order is cancelled, so its stock isn't held, and the buyer reads why", async () => {
+    const { page, api } = setup({ cod: { ...COD, requiresPhone: false } });
+    api.pay.mockReturnValue(
+      throwError(() => new HttpErrorResponse({ status: 422, error: { code: 'cod_not_available', reason: 'phone_required' } })) as never,
+    );
+    fill(page);
+    await page.submit();
+
+    expect(api.cancel).toHaveBeenCalledWith('chk_1');
+    expect(page.error()).toBe(en['checkout.cod.reason.phone_required']);
+    expect(page.form.controls.phone.hasError('required')).toBe(true);
+    expect(TestBed.inject(CheckoutStore).checkout()).toBeNull();
+  });
+
+  it('no answer at all: the order stays open and the next try confirms it, without a second order', async () => {
+    const { page, api } = setup();
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    api.pay.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })) as never);
+    fill(page, '0888');
+    await page.submit();
+    expect(page.error()).toBe(en['error.network']);
+    expect(api.cancel).not.toHaveBeenCalled();
+
+    await page.submit();
+    expect(api.createCheckout).toHaveBeenCalledTimes(1);
+    expect(api.pay).toHaveBeenCalledTimes(2);
+  });
+
+  it('no answer, but the order was confirmed: changing a field and trying again goes to that order, never a second one', async () => {
+    const { page, api } = setup();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    api.pay.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })) as never);
+    fill(page, '0888');
+    await page.submit();
+
+    // The server confirmed it: a confirmed order can't be cancelled, and its status says so.
+    api.cancel.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { code: 'checkout_not_awaiting' } })) as never);
+    api.status.mockReturnValue(
+      of({
+        status: {
+          status: 'confirmed',
+          orderNumber: '0000000318',
+          method: 'cash_on_delivery',
+          paymentStatus: 'awaiting_cash_on_delivery',
+          amountDueOnDelivery: 37.5,
+        },
+        etag: null,
+      }) as never,
+    );
+    page.form.patchValue({ phone: '0888 999 999' });
+    await page.submit();
+
+    expect(api.createCheckout).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledWith(['/checkout/complete'], { replaceUrl: true });
+    expect(TestBed.inject(CheckoutStore).completed()?.orderNumber).toBe('0000000318');
+  });
+
+  it('a phone of spaces alone is no phone: nothing is sent', async () => {
+    const { page, api } = setup();
+    fill(page, '   ');
+    await page.submit();
+    expect(page.form.controls.phone.invalid).toBe(true);
+    expect(api.createCheckout).not.toHaveBeenCalled();
+  });
+
+  it('paying online again drops the phone\'s "Required" at once', async () => {
+    const { page, q, render } = setup();
+    fill(page);
+    await page.submit();
+    await render();
+    expect(q('phone-error')).not.toBeNull();
+
+    page.form.patchValue({ method: 'card' });
+    await render();
+    expect(page.form.controls.phone.valid).toBe(true);
+    expect(q('phone-error')).toBeNull();
+  });
+
+  it('over the maximum with any delivery: greyed out with that reason, though the API names the delivery method first', async () => {
+    const { page, q, render } = setup({ total: 320 });
+    page.form.patchValue({ shippingMethodId: 1 });
+    await render();
+    expect(q('method-cash_on_delivery')?.disabled).toBe(true);
+    expect(q('cod-note')?.textContent).toContain('Not available for orders over');
+    expect(page.form.controls.shippingMethodId.value).toBe(1);
+  });
+
+  it('nothing about the delivery method before one is chosen', async () => {
+    const { q, render } = setup();
+    await render();
+    expect(q('method-cash_on_delivery')?.disabled).toBe(false);
+    expect(q('cod-note')?.textContent).toContain(en['checkout.cod.optionHint']);
+  });
+});

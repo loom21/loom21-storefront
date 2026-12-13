@@ -3,7 +3,7 @@ import { isPlatformBrowser } from '@angular/common';
 import { firstValueFrom } from 'rxjs';
 import { ApiError } from '../api/api-error';
 import { StorefrontApi } from '../api/storefront-api';
-import type { Checkout, CheckoutRequest, CheckoutStatus, Payment, PaymentMethodName } from '../api/types';
+import type { Checkout, CheckoutMethod, CheckoutRequest, CheckoutStatus, CodPaymentStatus, Payment, PaymentMethodName } from '../api/types';
 import { newIdempotencyKey } from '../format';
 import { TENANT } from '../tenant/tenant';
 
@@ -17,14 +17,34 @@ export interface SavedCheckout {
   payment?: Payment;
 }
 
-/** A paid order, for the confirmation page after the checkout itself is cleared. */
+/**
+ * A finished order, for the confirmation page after the checkout itself is cleared: paid, or (cash on delivery)
+ * confirmed. A cash-on-delivery order keeps its token, so the page can ask GET /checkouts/{token} how it stands later.
+ */
 export interface CompletedOrder {
   orderNumber: string | null;
   buyerEmail: string | null;
   receiptUrl: string | null;
+  method?: CheckoutMethod | null;
+  token?: string | null;
+  paymentStatus?: CodPaymentStatus | null;
+  amountDueOnDelivery?: number | null;
+  codFee?: number | null;
+  instructions?: string | null;
 }
 
 export const POLL_MS = 2000;
+
+/**
+ * The checkout kept from before is an order already (confirmed cash on delivery, or paid): kept for the confirmation
+ * page, where the buyer goes instead of making a second order.
+ */
+export class OrderAlreadyPlaced extends Error {
+  constructor() {
+    super('The order is already placed');
+    this.name = 'OrderAlreadyPlaced';
+  }
+}
 
 /**
  * The buyer's checkout: created from the cart, paid, polled every 2 seconds until it ends. Kept in sessionStorage per
@@ -58,11 +78,12 @@ export class CheckoutStore {
 
   /**
    * Holds the stock and creates the order. Retrying the same request reuses its Idempotency-Key. A checkout still open
-   * from before (the buyer went back and changed something) is cancelled first, so its stock isn't held twice.
+   * from before (the buyer went back and changed something) is let go first, so its stock isn't held twice; when it
+   * turns out to be an order already, this throws OrderAlreadyPlaced instead of making a second one.
    */
   async start(request: CheckoutRequest): Promise<SavedCheckout> {
     const body = JSON.stringify(request);
-    if (this.checkout()) await this.cancel().catch(() => {});
+    if (this.checkout()) await this.release();
     if (this.attempt?.body !== body) this.attempt = { key: newIdempotencyKey(), body };
     const created: Checkout = await firstValueFrom(this.api.createCheckout(request, this.attempt.key));
     this.attempt = null;
@@ -76,6 +97,49 @@ export class CheckoutStore {
     this.save(saved);
     this.status.set(null);
     return saved;
+  }
+
+  /**
+   * Cash on delivery: confirms the open checkout as an order the courier collects for (a repeat is safe: the API answers
+   * the same). Nothing to poll: the order is finished, and kept for the confirmation page.
+   */
+  async confirmCashOnDelivery(): Promise<CompletedOrder> {
+    const current = this.checkout();
+    if (!current) throw new Error('No checkout');
+    this.stopPolling();
+    const payment = await firstValueFrom(this.api.pay(current.token, 'cash_on_delivery'));
+    const order: CompletedOrder = {
+      orderNumber: payment.orderNumber,
+      buyerEmail: null,
+      receiptUrl: null,
+      method: 'cash_on_delivery',
+      token: current.token,
+      paymentStatus: 'awaiting_cash_on_delivery',
+      amountDueOnDelivery: payment.amountDueOnDelivery,
+      codFee: payment.codFee,
+      instructions: payment.instructions,
+    };
+    this.write(this.doneKey, order);
+    this.forget();
+    return order;
+  }
+
+  /**
+   * How a cash-on-delivery order stands now (the merchant marks it paid or not collected): GET /checkouts/{token}, kept
+   * for the next visit. Null when there's nothing to ask, or the API can't say.
+   */
+  async refreshCompleted(): Promise<CompletedOrder | null> {
+    const order = this.completed();
+    if (!order?.token || order.method !== 'cash_on_delivery') return null;
+    try {
+      const poll = await firstValueFrom(this.api.status(order.token));
+      if (!poll.status) return null;
+      const fresh = this.toCompleted(poll.status, order.token, order);
+      this.write(this.doneKey, fresh);
+      return fresh;
+    } catch {
+      return null;
+    }
   }
 
   async pay(method: PaymentMethodName): Promise<Payment> {
@@ -106,7 +170,41 @@ export class CheckoutStore {
     }
   }
 
-  /** Polls until the checkout is paid, expired or cancelled. Pauses while the tab is hidden. */
+  /**
+   * Lets go of the checkout kept from before. A cancel the API refuses, or doesn't answer, may mean it is an order
+   * already: a cash-on-delivery confirmation whose answer was lost (a confirmed order can't be cancelled), or a payment
+   * that just landed. Its status says: confirmed or paid is kept as the finished order (OrderAlreadyPlaced), so the
+   * buyer never gets a second one; still awaiting payment (or no answer at all) keeps it and throws, so its stock isn't
+   * held twice; expired, cancelled or unknown to the API lets it go.
+   */
+  async release(): Promise<void> {
+    const current = this.checkout();
+    if (!current) return;
+    this.stopPolling();
+    try {
+      this.status.set(await firstValueFrom(this.api.cancel(current.token)));
+      this.forget();
+      return;
+    } catch (e) {
+      const refused = ApiError.from(e);
+      let status: CheckoutStatus | null;
+      try {
+        status = (await firstValueFrom(this.api.status(current.token))).status;
+      } catch (s) {
+        if (ApiError.from(s).code !== 'not_found') throw refused;
+        this.forget();
+        return;
+      }
+      if (status?.status === 'paid' || status?.status === 'confirmed') {
+        this.complete(status, current.token);
+        throw new OrderAlreadyPlaced();
+      }
+      if (!status || status.status === 'awaiting_payment') throw refused;
+      this.forget();
+    }
+  }
+
+  /** Polls until the checkout is paid, confirmed (cash on delivery), expired or cancelled. Pauses while the tab is hidden. */
   startPolling(onEnd: (status: CheckoutStatus) => void): void {
     if (!this.isBrowser || this.polling || !this.checkout()) return;
     this.polling = true;
@@ -136,7 +234,9 @@ export class CheckoutStore {
         this.status.set(poll.status);
         if (poll.status.status !== 'awaiting_payment') {
           this.stopPolling();
-          if (poll.status.status === 'paid') this.complete(poll.status);
+          // Paid, or a cash-on-delivery order confirmed (from another tab, or the Buy button): a finished order, never
+          // "expired".
+          if (poll.status.status === 'paid' || poll.status.status === 'confirmed') this.complete(poll.status, current.token);
           else this.forget();
           this.onEnd(poll.status);
           return;
@@ -164,9 +264,24 @@ export class CheckoutStore {
     return this.read<CompletedOrder>(this.doneKey);
   }
 
-  private complete(status: CheckoutStatus): void {
-    this.write(this.doneKey, { orderNumber: status.orderNumber, buyerEmail: status.buyerEmail, receiptUrl: status.receiptUrl });
+  private complete(status: CheckoutStatus, token: string): void {
+    this.write(this.doneKey, this.toCompleted(status, token, null));
     this.forget();
+  }
+
+  private toCompleted(status: CheckoutStatus, token: string, before: CompletedOrder | null): CompletedOrder {
+    const cod = status.method === 'cash_on_delivery';
+    return {
+      orderNumber: status.orderNumber,
+      buyerEmail: status.buyerEmail,
+      receiptUrl: status.receiptUrl,
+      method: status.method,
+      token: cod ? token : null,
+      paymentStatus: status.paymentStatus,
+      amountDueOnDelivery: status.amountDueOnDelivery ?? before?.amountDueOnDelivery ?? null,
+      codFee: before?.codFee ?? null,
+      instructions: before?.instructions ?? null,
+    };
   }
 
   forget(): void {

@@ -100,6 +100,15 @@ export interface paths {
             'application/json': components['schemas']['ProblemDetails'];
           };
         };
+        /** @description Client Error */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ProblemDetails'];
+          };
+        };
       };
     };
     delete?: never;
@@ -696,6 +705,10 @@ export interface components {
       /** Format: int32 */
       quantity?: number;
     };
+    CashOnDeliveryAvailabilityResponse: {
+      available?: boolean;
+      reason?: string | null;
+    };
     CategoryResponse: {
       /** Format: uuid */
       id?: string;
@@ -723,7 +736,8 @@ export interface components {
       /** Format: double */
       total?: number;
       currency?: string | null;
-      paymentMethods?: string[] | null;
+      /** @description The online payment methods. Cash on delivery is never listed (see the store's cashOnDelivery). */
+      paymentMethods?: ('lightning' | 'onchain' | 'card')[] | null;
     };
     CheckoutStatusResponse: {
       status?: string | null;
@@ -739,6 +753,9 @@ export interface components {
       buyerEmail?: string | null;
       receiptUrl?: string | null;
       hostedPaymentUrl?: string | null;
+      paymentStatus?: string | null;
+      /** Format: double */
+      amountDueOnDelivery?: number | null;
     };
     CommissionQuestionResponse: {
       key?: string | null;
@@ -835,6 +852,14 @@ export interface components {
       /** Format: date-time */
       expiresAt?: string | null;
       hostedPaymentUrl?: string | null;
+      status?: string | null;
+      orderNumber?: string | null;
+      /** Format: double */
+      codFee?: number | null;
+      /** Format: double */
+      amountDueOnDelivery?: number | null;
+      currency?: string | null;
+      instructions?: string | null;
     };
     PostAlternateResponse: {
       language?: string | null;
@@ -992,6 +1017,7 @@ export interface components {
       items: components['schemas']['CartItemRequest'][];
       /** Format: int32 */
       shippingMethodId?: number | null;
+      paymentMethod?: string | null;
     };
     QuoteResponse: {
       currency?: string | null;
@@ -1007,6 +1033,9 @@ export interface components {
       totalSats?: number | null;
       btcRate?: components['schemas']['BtcRateResponse'];
       warnings?: components['schemas']['QuoteWarningResponse'][] | null;
+      /** Format: double */
+      codFee?: number | null;
+      cashOnDelivery?: components['schemas']['CashOnDeliveryAvailabilityResponse'];
     };
     QuoteVatResponse: {
       /** Format: double */
@@ -1027,6 +1056,7 @@ export interface components {
       /** Format: double */
       price?: number;
       requiresAddress?: boolean;
+      allowsCashOnDelivery?: boolean;
     };
     SitemapEntryResponse: {
       slug?: string | null;
@@ -1054,6 +1084,16 @@ export interface components {
       hidePrices?: boolean;
       bitcoinOnly?: boolean;
     };
+    StoreCashOnDeliveryResponse: {
+      /** Format: double */
+      fee?: number;
+      /** Format: double */
+      minOrderTotal?: number | null;
+      /** Format: double */
+      maxOrderTotal?: number | null;
+      requiresPhone?: boolean;
+      instructions?: string | null;
+    };
     StoreFormsResponse: {
       contact?: boolean;
       commission?: boolean;
@@ -1068,7 +1108,8 @@ export interface components {
       logoUrl?: string | null;
       supportEmail?: string | null;
       currency?: string | null;
-      paymentMethods?: string[] | null;
+      /** @description The online payment methods. Cash on delivery is never listed: it is offered when cashOnDelivery is set, and checkoutAvailable is true with cash on delivery alone. */
+      paymentMethods?: ('lightning' | 'onchain' | 'card')[] | null;
       shippingMethods?: components['schemas']['ShippingMethodResponse'][] | null;
       bitcoin?: components['schemas']['StoreBitcoinResponse'];
       vat?: components['schemas']['StoreVatResponse'];
@@ -1098,6 +1139,7 @@ export interface components {
       preview?: boolean;
       /** @description A demo store (a theme showcase): show a demo notice. POST /checkouts, POST /checkouts/{token}/payments and POST /messages answer 409 demo_store; quotes work. */
       isDemo?: boolean;
+      cashOnDelivery?: components['schemas']['StoreCashOnDeliveryResponse'];
     };
     StoreVatResponse: {
       charged?: boolean;

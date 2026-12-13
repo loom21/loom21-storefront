@@ -14,6 +14,8 @@ export type SchemaCheck = [
   Assert<SameKeys<T.HeroLink, Schemas['StoreHeroLinkResponse']>>,
   Assert<SameKeys<T.Spotlight, Schemas['SpotlightResponse']>>,
   Assert<SameKeys<T.ShippingMethod, Schemas['ShippingMethodResponse']>>,
+  Assert<SameKeys<T.StoreCashOnDelivery, Schemas['StoreCashOnDeliveryResponse']>>,
+  Assert<SameKeys<NonNullable<T.Quote['cashOnDelivery']>, Schemas['CashOnDeliveryAvailabilityResponse']>>,
   Assert<SameKeys<T.Category, Schemas['CategoryResponse']>>,
   Assert<SameKeys<T.ProductImage, Schemas['ProductImageResponse']>>,
   Assert<SameKeys<T.Availability, Schemas['AvailabilityResponse']>>,
