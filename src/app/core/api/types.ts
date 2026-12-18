@@ -279,7 +279,7 @@ export interface Product {
   /** [] on a product without variants, as `variants`. */
   options: ProductOption[];
   variants: ProductVariant[];
-  /** The variant asked for, when the request named one by its id (the answer is its group). */
+  /** The variant asked for by its id with view=group (the answer is its group); null for one no longer sold. */
   selectedVariantId: number | null;
 }
 

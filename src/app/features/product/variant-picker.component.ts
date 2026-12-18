@@ -1,4 +1,15 @@
-import { ChangeDetectionStrategy, Component, ElementRef, inject, input, output } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  PLATFORM_ID,
+  afterNextRender,
+  inject,
+  input,
+  output,
+} from '@angular/core';
 import { TPipe } from '../../core/i18n/i18n.service';
 import type { OptionState } from '../../core/variants';
 
@@ -9,7 +20,8 @@ const MAX_BUTTONS = 8;
  * The product page's option pickers (loom21 docs/loom21-variants-plan.md §7), in every theme: a row of buttons per option,
  * or a drop-down above 8 values. A value that can't be had with the other picks stays visible, disabled and marked "Sold
  * out". A pick can always be taken back (its button again, the drop-down's first line, or "Clear choice"), so the buyer
- * is never stuck between two sold-out combinations. Drawn from the theme's tokens only.
+ * is never stuck between two sold-out combinations. A sold-out button is aria-disabled, not disabled: it keeps the focus
+ * when taking back its own pick rules it out. Drawn from the theme's tokens only.
  */
 @Component({
   selector: 'app-variant-picker',
@@ -40,9 +52,9 @@ const MAX_BUTTONS = 8;
                 class="vpick__value"
                 [class.is-out]="!v.available"
                 [attr.aria-pressed]="v.selected"
-                [disabled]="!v.available && !v.selected"
+                [attr.aria-disabled]="!v.available && !v.selected ? true : null"
                 [attr.title]="v.available ? null : ('product.combinationUnavailable' | t)"
-                (click)="picked.emit({ option: at, value: v.selected ? null : v.value })"
+                (click)="(v.available || v.selected) && picked.emit({ option: at, value: v.selected ? null : v.value })"
               >
                 <span class="vpick__text">{{ v.value }}</span>
                 @if (!v.available) {
@@ -55,7 +67,7 @@ const MAX_BUTTONS = 8;
       </div>
     }
     @if (clearable()) {
-      <button type="button" class="vpick__clear" (click)="cleared.emit()" data-testid="clear-options">
+      <button type="button" class="vpick__clear" (click)="clear()" data-testid="clear-options">
         {{ 'product.clearOptions' | t }}
       </button>
     }
@@ -96,7 +108,7 @@ const MAX_BUTTONS = 8;
     .vpick__value {
       overflow-wrap: anywhere;
     }
-    .vpick__value:hover:not(:disabled) {
+    .vpick__value:hover:not([aria-disabled]) {
       border-color: var(--accent-ink, var(--accent));
     }
     .vpick__value[aria-pressed='true'] {
@@ -111,7 +123,7 @@ const MAX_BUTTONS = 8;
     .vpick__value.is-out .vpick__text {
       text-decoration: line-through;
     }
-    .vpick__value:disabled {
+    .vpick__value[aria-disabled] {
       cursor: not-allowed;
     }
     .vpick__value:focus-visible,
@@ -140,17 +152,53 @@ export class VariantPickerComponent {
 
   readonly maxButtons = MAX_BUTTONS;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+
+  constructor() {
+    if (!isPlatformBrowser(inject(PLATFORM_ID))) return;
+    // A drop-down used before the scripts loaded: hydration puts it back to what the server rendered, so its change event,
+    // replayed after that, finds no choice. The server's elements are still untouched here; the choice is made once drawn.
+    const early = [...this.host.nativeElement.querySelectorAll('select')].flatMap((select, i) => {
+      const options = [...select.options];
+      const rendered = Math.max(
+        options.findIndex(o => o.defaultSelected),
+        0,
+      );
+      const option = Number(select.closest('[data-option]')?.getAttribute('data-option') ?? i);
+      return select.selectedIndex === rendered ? [] : [{ option, index: Number(select.value) }];
+    });
+    if (early.length)
+      afterNextRender(() => {
+        for (const { option, index } of early) this.picked.emit({ option, value: this.options()[option]?.values[index]?.value ?? null });
+      });
+  }
 
   hasPick(option: OptionState): boolean {
     return option.values.some(v => v.selected);
   }
 
-  /** Brings the first option without a pick into view, with the focus on it ("Choose Size" was pressed). */
+  /** "Clear choice" goes away with the picks, so the focus moves to the first option. */
+  clear(): void {
+    this.cleared.emit();
+    afterNextRender(() => this.control(0)?.focus({ preventScroll: true }), { injector: this.injector });
+  }
+
+  /**
+   * Brings the first option without a pick into view, with the focus on it ("Choose Size" was pressed). When all its values
+   * are sold out with the other picks, "Clear choice" instead: that is the way on.
+   */
   focusMissing(): void {
     const at = this.options().findIndex(o => !this.hasPick(o));
-    const control = this.host.nativeElement.querySelector<HTMLElement>(`[data-option="${at}"] :is(select, button:not(:disabled))`);
+    const control = this.options()[at]?.values.some(v => v.available)
+      ? this.control(at)
+      : this.host.nativeElement.querySelector<HTMLElement>('.vpick__clear');
     if (!control) return;
     control.scrollIntoView({ block: 'center' });
     control.focus({ preventScroll: true });
+  }
+
+  /** An option's drop-down, or its first button that can be pressed. */
+  private control(option: number): HTMLElement | null {
+    return this.host.nativeElement.querySelector(`[data-option="${option}"] :is(select, button:not([aria-disabled]))`);
   }
 }

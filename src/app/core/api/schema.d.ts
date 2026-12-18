@@ -418,7 +418,9 @@ export interface paths {
     };
     get: {
       parameters: {
-        query?: never;
+        query?: {
+          view?: string;
+        };
         header?: never;
         path: {
           idOrSlug: string;

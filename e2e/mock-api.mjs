@@ -1290,9 +1290,14 @@ const server = createServer(async (req, res) => {
     const key = decodeURIComponent(m[1]);
     const p = catalog().products.find(x => x.slug === key || String(x.id) === key);
     if (p) return send(res, 200, full(p));
-    // A variant's id answers with its group, the variant selected.
+    // A variant's id answers with the variant, like a product without variants (under its group's slug, with its group's
+    // photos when it has none); with view=group, with its group, the variant selected.
     const parent = catalog().products.find(x => x.variants?.some(v => String(v.id) === key));
-    return parent ? send(res, 200, full(parent, Number(key))) : problem(res, 404, 'not_found');
+    if (!parent) return problem(res, 404, 'not_found');
+    if (url.searchParams.get('view')?.toLowerCase() === 'group') return send(res, 200, full(parent, Number(key)));
+    const variant = parent.variants.find(v => String(v.id) === key);
+    const photos = variantPhotos(variant);
+    return send(res, 200, { ...full(variant), images: photos.length ? photos : full(parent).images });
   }
 
   if (req.method === 'POST' && route === '/quotes') {

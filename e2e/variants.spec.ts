@@ -89,7 +89,7 @@ for (const store of [
 
     test('a sold-out combination is shown, disabled; a pick can be taken back', async ({ page }) => {
       await open(page, `${store.url}/p/bee-t-shirt`);
-      await expect(page.getByTestId('variant-picker').locator('button:disabled')).toHaveCount(0);
+      await expect(page.getByTestId('variant-picker').locator('[aria-disabled]')).toHaveCount(0);
       await value(page, 'M').click();
       await expect(soldOut(page, 'Black')).toBeDisabled();
       await expect(value(page, 'White')).toBeEnabled();
@@ -122,7 +122,21 @@ test.describe('the address', () => {
     await expect.poll(() => cartItems(page)).toEqual([{ productId: 906, quantity: 1 }]);
   });
 
-  test("a variant's own id opens its group with it picked", async ({ page }) => {
+  test("a variant's own id opens its group with it picked", async ({ page, request }) => {
+    // The API gives the variant alone unless asked for its group.
+    const api = async (query: string) =>
+      (
+        await request.get(`${MOCK}/storefront/v1/products/903${query}`, { headers: { 'Loom21-Publishable-Key': 'l21_pk_live_test' } })
+      ).json();
+    expect(await api('')).toMatchObject({
+      id: 903,
+      name: 'Bee T-shirt — M / White',
+      slug: 'bee-t-shirt',
+      variants: [],
+      selectedVariantId: null,
+    });
+    expect(await api('?view=group')).toMatchObject({ id: 900, selectedVariantId: 903 });
+
     await open(page, `${DEFAULT}/p/903`);
     await expect(page.getByRole('heading', { level: 1, name: 'Bee T-shirt' })).toBeVisible();
     await expect(value(page, 'M')).toHaveAttribute('aria-pressed', 'true');
@@ -173,6 +187,55 @@ test('above 8 values the picker is a drop-down, its sold-out value disabled', as
   await select.selectOption({ label: 'Choose EU size' });
   await expect(page).toHaveURL(/\/p\/beekeeper-boots$/);
   await expect(page.getByTestId('add-to-cart')).toHaveText('Choose EU size');
+});
+
+test('a drop-down used before the scripts load keeps its choice', async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>(resolve => (release = resolve));
+  await page.route('**/*.js', async route => {
+    await held;
+    await route.continue();
+  });
+  await page.goto(`${DEFAULT}/p/beekeeper-boots`, { waitUntil: 'commit' });
+  const select = page.getByTestId('variant-picker').getByRole('combobox', { name: 'EU size' });
+  await select.selectOption({ label: '42' });
+  await expect(page.getByTestId('add-to-cart')).toHaveText('Choose EU size'); // the server's: no script has run
+  release();
+  await expect(page).toHaveURL(/\?v=917$/);
+  await expect(select.locator('option:checked')).toHaveText('42');
+  await page.waitForLoadState('networkidle');
+  await expect(select.locator('option:checked')).toHaveText('42');
+  await page.getByTestId('add-to-cart').click();
+  await expect.poll(() => cartItems(page)).toEqual([{ productId: 917, quantity: 1 }]);
+});
+
+test.describe('the focus', () => {
+  test('stays in the picker after "Clear choice" and after taking back a sold-out pick', async ({ page }) => {
+    await open(page, `${DEFAULT}/p/bee-t-shirt?v=904`); // M / Black, sold out
+    await soldOut(page, 'M').press('Enter');
+    await expect(soldOut(page, 'M')).toHaveAttribute('aria-pressed', 'false');
+    await expect(soldOut(page, 'M')).toBeDisabled();
+    await expect(soldOut(page, 'M')).toBeFocused();
+    // Sold out with Black: pressing it again picks nothing.
+    await page.keyboard.press('Enter');
+    await expect(soldOut(page, 'M')).toHaveAttribute('aria-pressed', 'false');
+
+    await page.getByTestId('clear-options').press('Enter');
+    await expect(page.getByTestId('clear-options')).toHaveCount(0);
+    await expect(value(page, 'S')).toBeFocused();
+  });
+
+  test('goes to "Clear choice" when every value of the option to pick is sold out', async ({ page, request }) => {
+    // S and L in Black sold out too: no Black shirt is left.
+    await config(request, { variants: true, stock: { 902: 0, 906: 0 } });
+    await open(page, `${DEFAULT}/p/bee-t-shirt?v=904`);
+    await soldOut(page, 'M').click();
+    for (const size of ['S', 'M', 'L']) await expect(soldOut(page, size)).toBeDisabled();
+    await expect(page.getByTestId('add-to-cart')).toHaveText('Choose Size');
+    await page.getByTestId('add-to-cart').click();
+    await expect(page.getByTestId('clear-options')).toBeFocused();
+    await expect(page.getByTestId('clear-options')).toBeInViewport();
+  });
 });
 
 test('market on a phone: the buy bar leads to the pickers, then buys the variant', async ({ page }) => {
