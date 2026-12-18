@@ -33,11 +33,16 @@ export class PriceComponent {
   readonly amount = input.required<number>();
   readonly sats = input<number | null>(null);
   readonly showVat = input(false);
+  /** The cheapest of several variants' prices: "from €12.00". */
+  readonly from = input(false);
 
   private readonly config = inject(StoreConfig);
   private readonly i18n = inject(I18n);
 
-  readonly text = computed(() => this.config.price(this.amount(), this.sats()));
+  readonly text = computed(() => {
+    const price = this.config.price(this.amount(), this.sats());
+    return this.from() ? `${this.i18n.t('product.from')} ${price}` : price;
+  });
   readonly vatNote = computed(() => {
     const vat = this.config.store()?.vat;
     return vat?.charged ? this.i18n.t('price.inclVat', { rate: vat.rate }) : '';

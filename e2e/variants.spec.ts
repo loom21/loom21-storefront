@@ -1,0 +1,261 @@
+import { APIRequestContext, Locator, Page, expect, test } from '@playwright/test';
+
+// Product variants (loom21 docs/loom21-variants-plan.md §7): one tile and one page per group, with option pickers, in all
+// four themes. The mock has them with __test/config { variants: true }: the bee shop (4100 default, 4101 Bulgarian, 4106
+// market) a T-shirt in sizes and colours (M / Black sold out, Black with its own photo) and boots in ten sizes; the
+// artist's store (4103 rosha, 4104 gallery) a print in three sizes, 50×70 sold out.
+
+const MOCK = 'http://localhost:5179';
+const DEFAULT = 'http://localhost:4100';
+const BG = 'http://localhost:4101';
+const MARKET = 'http://localhost:4106';
+const ARTIST = [
+  { theme: 'rosha', url: 'http://localhost:4103' },
+  { theme: 'gallery', url: 'http://localhost:4104' },
+];
+
+const config = (request: APIRequestContext, data: object) => request.post(`${MOCK}/__test/config`, { data });
+
+async function open(page: Page, url: string): Promise<void> {
+  await page.goto(url);
+  await page.waitForLoadState('networkidle');
+}
+
+const value = (page: Page, name: string): Locator => page.getByTestId('variant-picker').getByRole('button', { name, exact: true });
+const soldOut = (page: Page, name: string): Locator => value(page, `${name} (Sold out)`);
+const cartItems = (page: Page) =>
+  page.evaluate(() =>
+    Object.keys(localStorage)
+      .filter(k => k.startsWith('l21:cart:'))
+      .flatMap(k => JSON.parse(localStorage.getItem(k) ?? '[]')),
+  );
+
+test.beforeEach(async ({ request }) => {
+  await request.post(`${MOCK}/__test/reset`, { data: {} });
+  await config(request, { variants: true });
+});
+
+for (const store of [
+  { theme: 'default', url: DEFAULT },
+  { theme: 'market', url: MARKET },
+]) {
+  test.describe(`the product page in the ${store.theme} theme`, () => {
+    const price = (page: Page) => page.locator('.buy__price .price');
+    const badge = (page: Page) => page.locator('app-availability');
+
+    test('size and colour → price, stock, code and photo change → cart → checkout → paid', async ({ page, request }) => {
+      await open(page, `${store.url}/p/bee-t-shirt`);
+      const add = page.getByTestId('add-to-cart');
+      await expect(price(page)).toHaveText(/^from €24\.00/); // 20 + 20% VAT
+      await expect(add).toHaveText('Choose Size');
+
+      await value(page, 'S').click();
+      await expect(value(page, 'S')).toHaveAttribute('aria-pressed', 'true');
+      await expect(add).toHaveText('Choose Colour');
+      await expect(page).toHaveURL(`${store.url}/p/bee-t-shirt`);
+
+      await value(page, 'White').click();
+      await expect(page).toHaveURL(`${store.url}/p/bee-t-shirt?v=901`);
+      await expect(price(page)).toHaveText(/^€24\.00 · 24,000 sats$/);
+      await expect(badge(page)).toHaveText('In stock');
+      await expect(page.locator('.details')).toContainText('TS-S-W');
+      await expect(page.locator('.gallery__main')).not.toHaveAttribute('src', /bee-t-shirt-black/);
+
+      await value(page, 'Black').click();
+      await expect(page).toHaveURL(`${store.url}/p/bee-t-shirt?v=902`);
+      await expect(price(page)).toHaveText(/^€28\.80 · 28,800 sats$/);
+      await expect(badge(page)).toHaveText('Low stock');
+      await expect(page.locator('.details')).toContainText('TS-S-B');
+      await expect(page.locator('.gallery__main')).toHaveAttribute('src', /bee-t-shirt-black/);
+
+      await expect(add).toHaveText('Add to cart');
+      await add.click();
+      await expect(page.getByText('Added to your cart')).toBeVisible();
+      await expect.poll(() => cartItems(page)).toEqual([{ productId: 902, quantity: 1 }]);
+
+      await page.goto(`${store.url}/cart`);
+      await expect(page.getByTestId('cart-lines')).toContainText('Bee T-shirt — S / Black');
+      await expect(page.getByTestId('cart-total')).toContainText('€28.80');
+      await page.getByTestId('checkout').click();
+      await page.getByTestId('email').fill('maria@example.com');
+      await page.getByTestId('shipping-1').check();
+      await page.getByTestId('method-lightning').check();
+      await page.getByTestId('pay').click();
+      await expect(page).toHaveURL(/\/checkout\/pay$/);
+      await request.post(`${MOCK}/__test/pay`, { data: {} });
+      await expect(page).toHaveURL(/\/checkout\/complete$/, { timeout: 10_000 });
+      await expect(page.getByTestId('order-number')).toContainText('0000000042');
+    });
+
+    test('a sold-out combination is shown, disabled; a pick can be taken back', async ({ page }) => {
+      await open(page, `${store.url}/p/bee-t-shirt`);
+      await expect(page.getByTestId('variant-picker').locator('button:disabled')).toHaveCount(0);
+      await value(page, 'M').click();
+      await expect(soldOut(page, 'Black')).toBeDisabled();
+      await expect(value(page, 'White')).toBeEnabled();
+
+      // M again takes it back, so Black can be had (in S and L).
+      await value(page, 'M').click();
+      await value(page, 'Black').click();
+      await expect(soldOut(page, 'M')).toBeDisabled();
+      await expect(value(page, 'L')).toBeEnabled();
+
+      await page.getByTestId('clear-options').click();
+      await expect(page.getByTestId('variant-picker').locator('[aria-pressed="true"]')).toHaveCount(0);
+      await expect(page.getByTestId('clear-options')).toHaveCount(0);
+    });
+  });
+}
+
+test.describe('the address', () => {
+  test("?v= preselects the variant in the server's HTML; the canonical address is the group's", async ({ page, request }) => {
+    const html = await (await request.get(`${DEFAULT}/p/bee-t-shirt?v=906`)).text();
+    expect(html).toContain('€31.20'); // 26 + 20%
+    expect(html).not.toContain('from €');
+    expect(html).toContain('<link rel="canonical" href="http://localhost:4100/p/bee-t-shirt">');
+    expect(html).toMatch(/"@type":"AggregateOffer","lowPrice":"24.00","highPrice":"31.20","offerCount":6/);
+
+    await open(page, `${DEFAULT}/p/bee-t-shirt?v=906`);
+    await expect(value(page, 'L')).toHaveAttribute('aria-pressed', 'true');
+    await expect(value(page, 'Black')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('add-to-cart').click();
+    await expect.poll(() => cartItems(page)).toEqual([{ productId: 906, quantity: 1 }]);
+  });
+
+  test("a variant's own id opens its group with it picked", async ({ page }) => {
+    await open(page, `${DEFAULT}/p/903`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Bee T-shirt' })).toBeVisible();
+    await expect(value(page, 'M')).toHaveAttribute('aria-pressed', 'true');
+    await expect(value(page, 'White')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.tiers')).toContainText('From 3: €21.60 each'); // this variant's own tier
+  });
+
+  test('a link to a sold-out variant shows it sold out, and another can still be picked', async ({ page }) => {
+    await open(page, `${DEFAULT}/p/bee-t-shirt?v=904`);
+    await expect(page.locator('app-availability')).toHaveText('Sold out');
+    await expect(page.getByTestId('add-to-cart')).toBeDisabled();
+    await value(page, 'S').click();
+    await expect(page).toHaveURL(/\?v=902$/);
+    await expect(page.getByTestId('add-to-cart')).toBeEnabled();
+  });
+
+  test('picking keeps the scroll position and the other parameters, and adds nothing to the history', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 500 });
+    await open(page, `${DEFAULT}/`);
+    await open(page, `${DEFAULT}/p/bee-t-shirt?utm=x`);
+    await value(page, 'S').scrollIntoViewIfNeeded();
+    const before = await page.evaluate(() => scrollY);
+    expect(before).toBeGreaterThan(0);
+    await value(page, 'S').click();
+    await value(page, 'White').click();
+    await expect(page).toHaveURL(`${DEFAULT}/p/bee-t-shirt?utm=x&v=901`);
+    expect(await page.evaluate(() => scrollY)).toBeGreaterThanOrEqual(before);
+    await page.goBack();
+    await expect(page).toHaveURL(`${DEFAULT}/`);
+  });
+});
+
+test('above 8 values the picker is a drop-down, its sold-out value disabled', async ({ page }) => {
+  await open(page, `${DEFAULT}/p/beekeeper-boots`);
+  await expect(page.locator('.buy__price .price')).toHaveText(/^€48\.00/); // one price for all: no "from"
+  const select = page.getByTestId('variant-picker').getByRole('combobox', { name: 'EU size' });
+  await expect(select.locator('option').first()).toHaveText('Choose EU size');
+  await expect(select.locator('option', { hasText: '37 (Sold out)' })).toBeDisabled();
+
+  // The main button leads to the choice.
+  await page.getByTestId('add-to-cart').click();
+  await expect(select).toBeFocused();
+  await expect.poll(() => cartItems(page)).toEqual([]);
+
+  await select.selectOption({ label: '42' });
+  await expect(page).toHaveURL(/\?v=917$/);
+  await expect(page.getByTestId('add-to-cart')).toHaveText('Add to cart');
+  await select.selectOption({ label: 'Choose EU size' });
+  await expect(page).toHaveURL(/\/p\/beekeeper-boots$/);
+  await expect(page.getByTestId('add-to-cart')).toHaveText('Choose EU size');
+});
+
+test('market on a phone: the buy bar leads to the pickers, then buys the variant', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 600 });
+  await open(page, `${MARKET}/p/bee-t-shirt`);
+  const bar = page.getByTestId('buy-bar');
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(bar).toHaveClass(/is-shown/);
+  await expect(bar).toContainText('from €24.00');
+  await bar.getByRole('button', { name: 'Choose Size' }).click();
+  await expect(value(page, 'S')).toBeFocused();
+  await expect(value(page, 'S')).toBeInViewport();
+  await value(page, 'L').click();
+  await value(page, 'White').click();
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(bar).toContainText('€26.40');
+  await bar.getByRole('button', { name: 'Add to cart' }).click();
+  await expect.poll(() => cartItems(page)).toEqual([{ productId: 905, quantity: 1 }]);
+});
+
+test.describe('tiles', () => {
+  test('default: one tile per group, "from" its cheapest variant', async ({ page }) => {
+    await page.goto(`${DEFAULT}/c/candles`);
+    const shirt = page.locator('a.card', { hasText: 'Bee T-shirt' });
+    await expect(shirt).toHaveCount(1);
+    await expect(shirt.locator('.price')).toHaveText(/^from €24\.00/);
+    await expect(page.locator('a.card', { hasText: 'Beekeeper boots' }).locator('.price')).toHaveText(/^€48\.00/);
+    await expect(page.locator('a.card', { hasText: 'Beeswax Candle' }).locator('.price')).toHaveText(/^€7\.20/);
+  });
+
+  test('market: "from", and no Add on a group', async ({ page }) => {
+    await page.goto(`${MARKET}/c/candles`);
+    const item = (name: string) => page.locator('app-product-card', { hasText: name }).first();
+    await expect(item('Bee T-shirt').getByTestId('card-price')).toHaveText(/^\s*from €24\.00/);
+    await expect(item('Bee T-shirt').getByTestId('quick-add')).toHaveCount(0);
+    await expect(item('Beekeeper boots').getByTestId('quick-add')).toHaveCount(0);
+    // The simple products beside them keep theirs.
+    expect(await page.getByTestId('quick-add').count()).toBeGreaterThan(0);
+  });
+});
+
+for (const store of ARTIST) {
+  test(`${store.theme}: tile, pickers, photo, status and cart`, async ({ page }) => {
+    await open(page, `${store.url}/c/prints`);
+    const tile = page.getByTestId('tile').filter({ hasText: 'Fern, print' });
+    await expect(tile.getByTestId('price')).toHaveText('from €25.00');
+    await expect(page.getByTestId('tile').filter({ hasText: 'Helleborus, print' }).getByTestId('price')).toHaveText('€25.00');
+
+    await tile.click();
+    await expect(page.getByTestId('product-price')).toContainText('from €25.00');
+    await expect(page.getByTestId('sats')).toHaveCount(0);
+    await expect(soldOut(page, '50×70')).toBeDisabled();
+    await page.getByTestId('photo-next').click();
+
+    await value(page, '30×40').click();
+    await expect(page).toHaveURL(/\/p\/fern-print\?v=922$/);
+    await expect(page.getByTestId('product-price')).toHaveText(/^\s*€40\.00/);
+    await expect(page.getByTestId('sats')).toContainText('40,000');
+    await expect(page.locator('.gphoto__img')).toHaveCount(1);
+    await expect(page.locator('.gphoto__img')).toHaveAttribute('src', /fern-print-framed/);
+    await expect(page.getByTestId('status')).toHaveText('In stock');
+    await page.getByTestId('add-to-cart').click();
+    await expect.poll(() => cartItems(page)).toEqual([{ productId: 922, quantity: 1 }]);
+  });
+}
+
+test('a group in the cart (an old link or button) is left out, with the reason', async ({ page }) => {
+  await open(page, `${DEFAULT}/cart`);
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find(k => k.startsWith('l21:cart:'))!;
+    localStorage.setItem(key, JSON.stringify([{ productId: 900, quantity: 1 }]));
+  });
+  await page.reload();
+  await expect(page.getByRole('status')).toContainText('Choose a variant');
+  await expect(page.getByTestId('cart-empty')).toBeVisible();
+});
+
+test('Bulgarian texts', async ({ page }) => {
+  // Its own address, so the 30-second page cache has no page from another test.
+  await open(page, `${BG}/p/bee-t-shirt?test=variants`);
+  await expect(page.locator('.buy__price .price')).toHaveText(/^от 24,00/);
+  await expect(page.getByTestId('add-to-cart')).toHaveText('Изберете Размер');
+  await value(page, 'M').click();
+  await expect(value(page, 'Черна (Няма в наличност)')).toBeDisabled();
+  await expect(page.getByTestId('clear-options')).toHaveText('Изчисти избора');
+});

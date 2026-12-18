@@ -15,7 +15,8 @@ import { QuickAddComponent } from './quick-add.component';
  * --tile-ratio (the photo never cropped), the name in the display serif (D5), then priceLabel's line. The photo's width and
  * height come from the API, so the browser reserves its space. Elsewhere the card switch's bordered card
  * (BorderedCardComponent) or the default card; prices in sats too only with showSatsInGrid. With the cardAction switch's
- * quick-add (M4), bordered and default cards get an "Add" button (QuickAddComponent); gallery tiles never.
+ * quick-add (M4), bordered and default cards get an "Add" button (QuickAddComponent); gallery tiles never. A group of
+ * variants is one tile in every theme: "from €12.00" when they differ in price, and no Add (its buyer picks one first).
  */
 @Component({
   selector: 'app-product-card',
@@ -45,7 +46,7 @@ import { QuickAddComponent } from './quick-add.component';
         @switch (l.kind) {
           @case ('price') {
             <span class="tile__price"
-              ><span data-testid="price">{{ config.price(l.amount, sats()) }}</span>
+              ><span data-testid="price">{{ p.priceFrom ? ('product.from' | t) + ' ' : '' }}{{ config.price(l.amount, sats()) }}</span>
               @if (sizeCm(); as cm) {
                 <span data-testid="tile-size"> · {{ 'gallery.size' | t: { size: cm } }}</span>
               }
@@ -80,9 +81,9 @@ import { QuickAddComponent } from './quick-add.component';
           }
         </div>
         <span class="card__name">{{ p.name }}</span>
-        <app-price [amount]="p.price" [sats]="sats()" />
+        <app-price [amount]="p.price" [sats]="sats()" [from]="p.priceFrom" />
         @if (p.availability.status === 'out_of_stock' || p.availability.status === 'low_stock') {
-          <app-availability [availability]="p.availability" />
+          <app-availability [availability]="availability()" />
         }
       </a>
       @if (quickAdd()) {
@@ -119,11 +120,20 @@ export class ProductCardComponent {
     const category = this.config.categories().find(c => c.id === p.categoryId);
     return priceLabel(p, artworkKind(p, category));
   });
+  /** A group's number in stock is one variant's, so its badge has none. */
+  readonly availability = computed(() => {
+    const { availability, hasVariants } = this.product();
+    return hasVariants ? { ...availability, quantity: null } : availability;
+  });
   readonly link = computed(() => ['/p', this.product().slug ?? String(this.product().id)]);
   /** The showSatsInGrid switch, in every card style: the price in sats too (as the store's Bitcoin settings show it). */
   readonly sats = computed(() => (this.config.layout().showSatsInGrid ? this.product().priceSats : null));
   /** The cardAction switch's quick-add (M4) under the default card: a product that can be added from the grid, while the store sells. */
   readonly quickAdd = computed(
-    () => this.config.layout().cardAction === 'quick-add' && this.product().canQuickAdd && this.config.canOrder(),
+    () =>
+      this.config.layout().cardAction === 'quick-add' &&
+      this.product().canQuickAdd &&
+      !this.product().hasVariants &&
+      this.config.canOrder(),
   );
 }

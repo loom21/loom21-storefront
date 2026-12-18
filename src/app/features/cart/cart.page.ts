@@ -180,6 +180,7 @@ export class CartPage {
   private reconciled = false;
 
   private warningText(code: string, productId: number | null, quote: Quote): string {
+    if (code === 'variant_required') return this.i18n.t('cart.variantRequired');
     const line = quote.lines.find(l => l.productId === productId);
     const key = `cart.warning.${code}` as TextKey;
     return this.i18n.t(key, { name: line?.name ?? '', n: line?.maxQuantity ?? '' }) || this.i18n.t('error.unknown');

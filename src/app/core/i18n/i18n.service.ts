@@ -46,6 +46,7 @@ export class I18n {
     const e = ApiError.from(error);
     if (e.code === 'insufficient_stock') return this.t('error.insufficient_stock', { n: e.problem?.lines?.[0]?.available ?? 0 });
     if (e.code === 'cod_not_available') return this.codReason(e.problem?.reason ?? null);
+    if (e.code === 'variant_required') return this.t('cart.variantRequired');
     return (KNOWN_ERRORS as readonly string[]).includes(e.code) ? this.t(`error.${e.code}` as TextKey) : this.t('error.unknown');
   }
 
