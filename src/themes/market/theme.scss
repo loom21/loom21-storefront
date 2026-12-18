@@ -103,6 +103,10 @@ $dark: ":root:where([data-theme='market']:not([data-scheme='light']))";
   :focus-visible {
     outline-color: var(--focus-ring);
   }
+  /* The link colour above outweighs the base .button--primary, so a link styled as a button needs its text colour back. */
+  .button--primary {
+    color: var(--accent-text);
+  }
   .button--primary:hover:not(:disabled) {
     background: var(--accent-deep);
     border-color: var(--accent-deep);

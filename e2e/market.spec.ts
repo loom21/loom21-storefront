@@ -154,6 +154,21 @@ test.describe('market store', () => {
     expect(await css(page, 'html', 'background-color')).toBe('rgb(255, 255, 255)');
   });
 
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`a link styled as a primary button keeps its white text (${colorScheme})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme });
+      await page.goto(`${STORE}/p/raw-honey`);
+      await page.getByTestId('add-to-cart').click();
+      await page.getByTestId('cart-count').click();
+      const checkout = page.getByTestId('checkout');
+      await expect(checkout).toHaveText('Check out');
+      await expect(checkout).toHaveCSS('color', 'rgb(255, 255, 255)');
+      await expect(checkout).toHaveCSS('background-color', 'rgb(15, 118, 110)');
+      await checkout.hover();
+      await expect(checkout).toHaveCSS('color', 'rgb(255, 255, 255)');
+    });
+  }
+
   test('on a phone the product page has the buy bar once the main button has scrolled away', async ({ page }) => {
     // A short screen, so the page scrolls the main button away under the header.
     await page.setViewportSize({ width: 390, height: 500 });
