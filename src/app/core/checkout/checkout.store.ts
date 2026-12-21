@@ -31,6 +31,8 @@ export interface CompletedOrder {
   amountDueOnDelivery?: number | null;
   codFee?: number | null;
   instructions?: string | null;
+  /** The confirmation page has emptied the cart for this order: opened again later, it leaves the cart alone. */
+  cartCleared?: boolean;
 }
 
 export const POLL_MS = 2000;
@@ -259,9 +261,20 @@ export class CheckoutStore {
     if (this.polling && !document.hidden) this.timer = setTimeout(() => void this.tick(), wait);
   }
 
-  /** The order the confirmation page shows, once. */
+  /** The finished order the confirmation page shows (kept, so a cash-on-delivery order can be looked at again). */
   completed(): CompletedOrder | null {
     return this.read<CompletedOrder>(this.doneKey);
+  }
+
+  /**
+   * True the first time it is asked for the kept order, then never again for it: its items are bought, so the cart is
+   * emptied once. A cart filled after the order (the page opened again later) is the buyer's next one.
+   */
+  takeCartClear(): boolean {
+    const order = this.completed();
+    if (!order || order.cartCleared) return false;
+    this.write(this.doneKey, { ...order, cartCleared: true });
+    return true;
   }
 
   private complete(status: CheckoutStatus, token: string): void {
@@ -281,6 +294,7 @@ export class CheckoutStore {
       amountDueOnDelivery: status.amountDueOnDelivery ?? before?.amountDueOnDelivery ?? null,
       codFee: before?.codFee ?? null,
       instructions: before?.instructions ?? null,
+      cartCleared: before?.cartCleared ?? false,
     };
   }
 

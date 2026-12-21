@@ -136,6 +136,23 @@ describe('cash on delivery in the checkout store', () => {
     expect(fresh).toMatchObject({ paymentStatus: 'paid', instructions: 'Pay the courier.', codFee: 1.5, amountDueOnDelivery: 39.3 });
     expect(store.completed()?.paymentStatus).toBe('paid');
   });
+
+  it('empties the cart once per order: not again when the confirmation page is opened later, nor after asking again', async () => {
+    const { store } = setup();
+    expect(store.takeCartClear()).toBe(false);
+    await store.start(request);
+    await store.confirmCashOnDelivery();
+
+    expect(store.takeCartClear()).toBe(true);
+    expect(store.takeCartClear()).toBe(false);
+    await store.refreshCompleted();
+    expect(store.takeCartClear()).toBe(false);
+
+    // The next order empties the cart again.
+    await store.start(request);
+    await store.confirmCashOnDelivery();
+    expect(store.takeCartClear()).toBe(true);
+  });
 });
 
 describe('a new checkout while one is kept from before', () => {
