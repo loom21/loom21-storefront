@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEMO_CACHE_MS, DemoStores, demoRobotsTxt, withDemo } from './demo';
 import { EnvError, readEnv } from './env';
-import { HtmlCache, isCacheable, isPreview } from './html-cache';
+import { HtmlCache, cacheableQuery, isCacheable, isPreview } from './html-cache';
 import { createReadiness } from './readiness';
 import { RssBuilder, rssXml } from './rss';
 import { SitemapBuilder, robotsTxt, sitemapXml } from './sitemap';
@@ -139,6 +139,28 @@ describe('HtmlCache', () => {
     expect(cache.get('a', '/1')).toBeNull();
     cache.set('a', '/404', { ...page, status: 404 });
     expect(cache.get('a', '/404')).toBeNull();
+  });
+
+  it('caches only addresses whose query a cached page reads', () => {
+    for (const url of ['/', '/c/honey?page=2&sort=price_asc&pageSize=48', '/c/honey?brand=a&brand=b&f.size=M&priceMin=5', '/p/tee?v=12'])
+      expect(cacheableQuery(url)).toBe(true);
+    expect(cacheableQuery('/pages/contact?product=12')).toBe(true);
+    for (const url of ['/p/tee?a=1', '/?fbclid=x', '/c/honey?page=2&utm_source=ig', '/?preview=t', '/c/x?f.=1', '/c/x?f.a.b=1'])
+      expect(cacheableQuery(url)).toBe(false);
+  });
+
+  it("one store's pages never push out another store's", () => {
+    const cache = new HtmlCache(30, 10, () => 0, 3);
+    const page = { status: 200, headers: [], body: 'x' };
+    cache.set('b', '/', page);
+    for (let i = 0; i < 50; i++) cache.set('a', `/c/x?page=${i}`, page);
+    expect(cache.get('b', '/')?.body).toBe('x');
+    expect(cache.size).toBe(4);
+    // Its own most recent ones stay; the same address set again counts once.
+    expect(cache.get('a', '/c/x?page=49')?.body).toBe('x');
+    cache.set('a', '/c/x?page=49', page);
+    expect(cache.size).toBe(4);
+    expect(cache.get('a', '/c/x?page=47')?.body).toBe('x');
   });
 });
 

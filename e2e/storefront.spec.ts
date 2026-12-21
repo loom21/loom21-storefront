@@ -115,6 +115,15 @@ test.describe('server rendering', () => {
     expect(second.headers()['x-cache']).toBe('HIT');
     expect((await request.get(`${BG}/search?q=x`)).headers()['x-cache']).toBeUndefined();
   });
+
+  test('a made-up query is rendered but never cached; one a page reads is', async ({ request }) => {
+    await request.get(`${BG}/c/honey?junk=1`);
+    const junk = await request.get(`${BG}/c/honey?junk=1`);
+    expect(junk.ok()).toBe(true);
+    expect(junk.headers()['x-cache']).toBeUndefined();
+    await request.get(`${BG}/c/honey?sort=name`);
+    expect((await request.get(`${BG}/c/honey?sort=name`)).headers()['x-cache']).toBe('HIT');
+  });
 });
 
 test.describe('catalog', () => {
