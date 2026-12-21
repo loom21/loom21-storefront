@@ -418,7 +418,9 @@ export interface paths {
     };
     get: {
       parameters: {
-        query?: never;
+        query?: {
+          view?: string;
+        };
         header?: never;
         path: {
           idOrSlug: string;
@@ -939,6 +941,10 @@ export interface components {
       /** Format: int32 */
       height?: number | null;
     };
+    ProductOptionResponse: {
+      name?: string | null;
+      values?: string[] | null;
+    };
     ProductResponse: {
       /** Format: int32 */
       id?: number;
@@ -966,6 +972,10 @@ export interface components {
       /** Format: date-time */
       updatedAt?: string;
       brandSlug?: string | null;
+      options?: components['schemas']['ProductOptionResponse'][] | null;
+      variants?: components['schemas']['ProductVariantResponse'][] | null;
+      /** Format: int32 */
+      selectedVariantId?: number | null;
     };
     ProductSummaryResponse: {
       /** Format: int32 */
@@ -988,6 +998,8 @@ export interface components {
       updatedAt?: string;
       brandSlug?: string | null;
       canQuickAdd?: boolean;
+      hasVariants?: boolean;
+      priceFrom?: boolean;
     };
     ProductSummaryResponsePagedResponse: {
       items?: components['schemas']['ProductSummaryResponse'][] | null;
@@ -997,6 +1009,19 @@ export interface components {
       pageSize?: number;
       /** Format: int32 */
       totalCount?: number;
+    };
+    ProductVariantResponse: {
+      /** Format: int32 */
+      id?: number;
+      optionValues?: string[] | null;
+      code?: string | null;
+      /** Format: double */
+      price?: number;
+      /** Format: int64 */
+      priceSats?: number | null;
+      priceTiers?: components['schemas']['PriceTierResponse'][] | null;
+      availability?: components['schemas']['AvailabilityResponse'];
+      images?: components['schemas']['ProductImageResponse'][] | null;
     };
     QuoteLineResponse: {
       /** Format: int32 */

@@ -39,6 +39,10 @@
 //                            categoryPictures ({ [slug]: url } for the bee shop's categories),
 //                            showBrands (the bee shop shows brands: brandSlug, brand=, the brands facet; ShowBrands),
 //                            filterableFields (the bee shop's public fields that are filters: 'size', 'color', 'material'),
+//                            variants (products with variants, loom21 docs/loom21-variants-plan.md: for the bee shop and
+//                            the market store a T-shirt in sizes and colours, M / Black sold out, Black with its own
+//                            photos, and boots in ten sizes; for the artist's store a print in three sizes; stock and
+//                            price above take a variant's id too),
 //                            cod (cash on delivery for every store: { fee, minOrderTotal, maxOrderTotal, requiresPhone,
 //                            instructions, shipping: ids that allow it (the courier when not set), alone: no online methods }) }
 // GET /products/facets answers like the API's (M1): each facet counted with the other filters (its own left out).
@@ -396,6 +400,87 @@ const extraProducts = () =>
     images: 1,
   }));
 
+/**
+ * config.variants: groups of variants, newer than the other products. A variant is sold under its own id, with its own
+ * code, price, stock and (a few) photos; the rest is its group's. In the Bulgarian store their texts are Bulgarian.
+ */
+const group = ({ options, variants, ...fields }) => {
+  const g = { brand: null, model: null, isService: false, customFields: [], priceTiers: [], stock: null, price: null, ...fields };
+  return {
+    ...g,
+    options,
+    variants: variants.map(v => ({ ...g, ...v, name: `${g.name} — ${v.values.join(' / ')}`, images: v.photo ? 1 : 0 })),
+  };
+};
+const variantProducts = () => {
+  const bg = state.language === 'bg';
+  const t = (en, bulgarian) => (bg ? bulgarian : en);
+  const candles = { categoryId: categories[1].id, category: 'Candles', categorySlug: 'candles' };
+  const [white, black] = [t('White', 'Бяла'), t('Black', 'Черна')];
+  const shirt = (id, size, colour, price, stock, extra = {}) => ({
+    id,
+    values: [size, colour],
+    code: `TS-${size}-${colour === white ? 'W' : 'B'}`,
+    price,
+    stock,
+    photo: colour === black ? 'bee-t-shirt-black' : null,
+    ...extra,
+  });
+  return [
+    group({
+      ...candles,
+      id: 900,
+      slug: 'bee-t-shirt',
+      name: t('Bee T-shirt', 'Тениска „Пчела“'),
+      measure: t('pc', 'бр.'),
+      code: 'TS',
+      publicDescription: t('Organic cotton, printed by hand.', 'Органичен памук, ръчно щампована.'),
+      created: 500,
+      images: 2,
+      options: [t('Size', 'Размер'), t('Colour', 'Цвят')],
+      variants: [
+        shirt(901, 'S', white, 20, 5),
+        shirt(902, 'S', black, 24, 2),
+        shirt(903, 'M', white, 20, 8, { priceTiers: [{ minQuantity: 3, unitPrice: 18 }] }),
+        shirt(904, 'M', black, 24, 0),
+        shirt(905, 'L', white, 22, 8),
+        shirt(906, 'L', black, 26, 8),
+      ],
+    }),
+    group({
+      ...candles,
+      id: 910,
+      slug: 'beekeeper-boots',
+      name: t('Beekeeper boots', 'Ботуши за пчелари'),
+      measure: t('pair', 'чифт'),
+      code: 'BT',
+      publicDescription: null,
+      created: 499,
+      images: 1,
+      options: [t('EU size', 'Номер')],
+      variants: Array.from({ length: 10 }, (_, i) => ({
+        id: 911 + i,
+        values: [String(36 + i)],
+        code: `BT-${36 + i}`,
+        price: 40,
+        stock: i === 1 ? 0 : 3,
+      })),
+    }),
+  ];
+};
+/** The artist's: a print in three sizes, the largest sold out. */
+const galleryVariantProducts = () => [
+  group({
+    ...artwork(920, 'fern-print', 'Fern, print', prints, 'P-103', null, 12, [], 2, 'Printed on cotton paper.'),
+    options: ['Size'],
+    variants: [
+      { id: 921, values: ['21×30'], code: 'P-103-S', price: 25, stock: 4 },
+      { id: 922, values: ['30×40'], code: 'P-103-M', price: 40, stock: 4, photo: 'fern-print-framed' },
+      { id: 923, values: ['50×70'], code: 'P-103-L', price: 70, stock: 0 },
+    ],
+  }),
+];
+
 /** The current request's store: the artist's for the gallery and rosha keys, the bee shop for the others. */
 const isGallery = () => state.key === GALLERY_KEY || state.key === ROSHA_KEY;
 /** The market store (MARKET_KEY): the bee shop's catalogue, set up as a catalogue shop. */
@@ -425,10 +510,15 @@ const MARKET = {
 const conf = () => (isMarket() ? { ...state.config, ...MARKET, ...(state.config.market ?? {}) } : state.config);
 const catalog = () =>
   isGallery()
-    ? { categories: galleryCategories, products: galleryProducts, pages: galleryPages, publicFields: GALLERY_PUBLIC_FIELDS }
+    ? {
+        categories: galleryCategories,
+        products: [...galleryProducts, ...(state.config.variants ? galleryVariantProducts() : [])],
+        pages: galleryPages,
+        publicFields: GALLERY_PUBLIC_FIELDS,
+      }
     : {
         categories: categories.map(c => ({ ...c, pictureUrl: conf().categoryPictures?.[c.slug] ?? c.pictureUrl })),
-        products: [...baseProducts, ...extraProducts()],
+        products: [...baseProducts, ...extraProducts(), ...(state.config.variants ? variantProducts() : [])],
         pages: state.config.beeCommissionsPage ? [...pages, BEE_COMMISSIONS] : pages,
         publicFields: ['material', 'size', 'color'],
       };
@@ -510,8 +600,15 @@ function reset() {
 }
 reset();
 
-const stockOf = p => (p.id in state.config.stock ? state.config.stock[p.id] : p.stock);
-const priceOf = p => (p.id in (state.config.price ?? {}) ? state.config.price[p.id] : p.price);
+// A group's stock and price are its best-stocked and its cheapest variant's, as the API's.
+const stockOf = p => (p.variants ? Math.max(...p.variants.map(stockOf)) : p.id in state.config.stock ? state.config.stock[p.id] : p.stock);
+const priceOf = p =>
+  p.variants ? Math.min(...p.variants.map(priceOf)) : p.id in (state.config.price ?? {}) ? state.config.price[p.id] : p.price;
+/** What a cart may hold: a simple product or a variant, by its id; a group's id gives the group (variant_required). */
+const sellable = id => {
+  const { products } = catalog();
+  return products.find(p => p.id === id) ?? products.flatMap(p => p.variants ?? []).find(v => v.id === id);
+};
 const MAX_LINE = 10;
 
 function availability(p) {
@@ -546,8 +643,10 @@ function summary(p) {
     updatedAt: now,
     // ShowBrands: off unless a test turns it on for the bee shop.
     brandSlug: brandsShown() && p.brand ? slugify(p.brand) : null,
-    // A price above 0 and one unit can be bought now (no variants anywhere).
-    canQuickAdd: priceOf(p) > 0 && (p.isService || stockOf(p) > 0),
+    // A price above 0 and one unit can be bought now; never a group: its buyer picks a variant first.
+    canQuickAdd: !p.variants && priceOf(p) > 0 && (p.isService || stockOf(p) > 0),
+    hasVariants: !!p.variants,
+    priceFrom: !!p.variants?.some(v => priceOf(v) > priceOf(p)),
   };
 }
 
@@ -589,7 +688,7 @@ function filtered(params, skip = null) {
   if (q) list = list.filter(p => byName(p) || [p.category, p.publicDescription].some(t => t?.toLowerCase().includes(q)));
   if (params.get('available') === 'true' && skip !== 'available') list = list.filter(inStock);
   const code = params.get('code')?.trim();
-  if (code) list = list.filter(p => p.code === code);
+  if (code) list = list.filter(p => p.code === code || p.variants?.some(v => v.code === code));
   const field = params.get('field');
   if (field) {
     const at = field.indexOf(':');
@@ -619,9 +718,12 @@ function filtered(params, skip = null) {
   return { list, byName };
 }
 
-function full(p) {
-  // One product has brandSlug but not canQuickAdd (a summary's only), as the API's.
-  const { canQuickAdd: _, ...rest } = summary(p);
+/** A variant's own photos ([] = the group's show). */
+const variantPhotos = v => (!v.photo ? [] : [v.art || isMarket() ? artPhoto(v.photo, v.art ? v.ratio : [1, 1]) : image(v.photo)]);
+
+function full(p, selectedVariantId = null) {
+  // One product has brandSlug but not canQuickAdd, hasVariants or priceFrom (a summary's only), as the API's.
+  const { canQuickAdd: _, hasVariants: _h, priceFrom: _f, ...rest } = summary(p);
   return {
     ...rest,
     category: p.category,
@@ -638,6 +740,18 @@ function full(p) {
     code: p.code,
     publicDescription: p.publicDescription,
     categorySlug: p.categorySlug,
+    options: (p.options ?? []).map((name, i) => ({ name, values: [...new Set(p.variants.map(v => v.values[i]))] })),
+    variants: (p.variants ?? []).map(v => ({
+      id: v.id,
+      optionValues: v.values,
+      code: v.code,
+      price: priceOf(v),
+      priceSats: state.config.hidePrices ? null : sats(priceOf(v)),
+      priceTiers: v.priceTiers,
+      availability: availability(v),
+      images: variantPhotos(v),
+    })),
+    selectedVariantId,
   };
 }
 
@@ -843,9 +957,13 @@ function quote(items, shippingMethodId, paymentMethod = null) {
   const lines = [];
   const warnings = [];
   for (const item of items) {
-    const p = catalog().products.find(x => x.id === item.productId);
+    const p = sellable(item.productId);
     if (!p) {
       warnings.push({ code: 'product_unavailable', productId: item.productId, message: 'Not available.' });
+      continue;
+    }
+    if (p.variants) {
+      warnings.push({ code: 'variant_required', productId: p.id, message: 'Choose an option for this product first.' });
       continue;
     }
     const a = availability(p);
@@ -1171,7 +1289,15 @@ const server = createServer(async (req, res) => {
   if (req.method === 'GET' && (m = route.match(/^\/products\/([^/]+)$/))) {
     const key = decodeURIComponent(m[1]);
     const p = catalog().products.find(x => x.slug === key || String(x.id) === key);
-    return p ? send(res, 200, full(p)) : problem(res, 404, 'not_found');
+    if (p) return send(res, 200, full(p));
+    // A variant's id answers with the variant, like a product without variants (under its group's slug, with its group's
+    // photos when it has none); with view=group, with its group, the variant selected.
+    const parent = catalog().products.find(x => x.variants?.some(v => String(v.id) === key));
+    if (!parent) return problem(res, 404, 'not_found');
+    if (url.searchParams.get('view')?.toLowerCase() === 'group') return send(res, 200, full(parent, Number(key)));
+    const variant = parent.variants.find(v => String(v.id) === key);
+    const photos = variantPhotos(variant);
+    return send(res, 200, { ...full(variant), images: photos.length ? photos : full(parent).images });
   }
 
   if (req.method === 'POST' && route === '/quotes') {
@@ -1211,9 +1337,11 @@ const server = createServer(async (req, res) => {
     if (!b?.buyer?.email || !b.items?.length) return problem(res, 422, 'validation_failed', { errors: { 'buyer.email': ['required'] } });
     const known = state.idempotency.get(idem);
     if (known) return send(res, 201, known);
+    const groups = b.items.filter(i => sellable(i.productId)?.variants).map(i => i.productId);
+    if (groups.length) return problem(res, 422, 'variant_required', { productIds: groups });
     const short = [];
     for (const item of b.items) {
-      const p = [...allProducts, ...extraProducts()].find(x => x.id === item.productId);
+      const p = sellable(item.productId);
       if (p && !p.isService && stockOf(p) < item.quantity)
         short.push({ productId: p.id, requested: item.quantity, available: Math.max(0, stockOf(p)) });
     }

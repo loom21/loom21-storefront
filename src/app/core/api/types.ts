@@ -166,6 +166,10 @@ export interface ProductSummary {
   brandSlug: string | null;
   /** A price above 0 and one unit can be bought now (stock, or a service): one unit from a list is a whole order line. */
   canQuickAdd: boolean;
+  /** A group of variants (sizes, colours): its buyer picks one on the product page. Its price is its cheapest variant's. */
+  hasVariants: boolean;
+  /** Another variant costs more than `price`: show "from". */
+  priceFrom: boolean;
 }
 
 /**
@@ -222,6 +226,26 @@ export interface PriceTier {
   unitPrice: number;
 }
 
+/** What a product's variants differ in ("Size"), its values in the merchant's order. */
+export interface ProductOption {
+  name: string;
+  values: string[];
+}
+
+/** One variant (M / Red), a product of its own: its `id` is the productId the cart takes, never the group's. */
+export interface ProductVariant {
+  id: number;
+  /** In the order of the product's options. */
+  optionValues: string[];
+  code: string | null;
+  price: number;
+  priceSats: number | null;
+  priceTiers: PriceTier[];
+  availability: Availability;
+  /** [] = it has none of its own: show the product's. */
+  images: ProductImage[];
+}
+
 export interface CustomField {
   name: string;
   label: string;
@@ -252,6 +276,11 @@ export interface Product {
   updatedAt: string;
   /** The brand's slug while the store shows brands (ShowBrands), else null. */
   brandSlug: string | null;
+  /** [] on a product without variants, as `variants`. */
+  options: ProductOption[];
+  variants: ProductVariant[];
+  /** The variant asked for by its id with view=group (the answer is its group); null for one no longer sold. */
+  selectedVariantId: number | null;
 }
 
 export interface Paged<T> {
@@ -353,7 +382,7 @@ export interface QuoteLine {
 }
 
 export interface QuoteWarning {
-  code: 'product_unavailable' | 'quantity_over_max' | 'out_of_stock' | 'shipping_method_unknown' | string;
+  code: 'product_unavailable' | 'quantity_over_max' | 'out_of_stock' | 'variant_required' | 'shipping_method_unknown' | string;
   productId: number | null;
   message: string;
 }

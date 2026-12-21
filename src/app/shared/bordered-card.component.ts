@@ -38,7 +38,7 @@ type StockLevel = 'in' | 'low' | 'out';
       </span>
       <span class="bcard__body">
         <span class="bcard__name">{{ p.name }}</span>
-        <app-price [amount]="p.price" [sats]="sats()" data-testid="card-price" />
+        <app-price [amount]="p.price" [sats]="sats()" [from]="p.priceFrom" data-testid="card-price" />
         @if (stock(); as s) {
           <span class="bcard__stock bcard__stock--{{ s.level }}" data-testid="stock-badge">{{ s.text }}</span>
         }
@@ -147,7 +147,11 @@ export class BorderedCardComponent {
   readonly sats = computed(() => (this.config.layout().showSatsInGrid ? this.product().priceSats : null));
   /** The cardAction switch's quick-add (M4): only on a product that can be added from the grid, while the store sells. */
   readonly quickAdd = computed(
-    () => this.config.layout().cardAction === 'quick-add' && this.product().canQuickAdd && this.config.canOrder(),
+    () =>
+      this.config.layout().cardAction === 'quick-add' &&
+      this.product().canQuickAdd &&
+      !this.product().hasVariants &&
+      this.config.canOrder(),
   );
   readonly stock = computed<{ level: StockLevel; text: string } | null>(() => {
     const p = this.product();
@@ -155,7 +159,8 @@ export class BorderedCardComponent {
     const a = p.availability;
     if (a.status === 'out_of_stock') return { level: 'out', text: this.i18n.t('card.soldOut') };
     if (a.status === 'low_stock') {
-      const exact = this.config.store()?.stockDisplay === 'exact' && a.quantity != null;
+      // A group's number in stock is one variant's: no "3 left" for it.
+      const exact = !p.hasVariants && this.config.store()?.stockDisplay === 'exact' && a.quantity != null;
       return { level: 'low', text: exact ? this.i18n.t('stock.left', { n: a.quantity }) : this.i18n.t('card.lowStock') };
     }
     return { level: 'in', text: this.i18n.t('card.inStock') };

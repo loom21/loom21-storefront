@@ -1,6 +1,6 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, linkedSignal, signal, viewChild } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Observable, catchError, forkJoin, map, of, startWith, switchMap, tap } from 'rxjs';
 import { loadFailure } from '../../core/api/api-error';
 import { ProductQuery, StorefrontApi } from '../../core/api/storefront-api';
@@ -13,6 +13,17 @@ import { I18n, TPipe, TextKey } from '../../core/i18n/i18n.service';
 import { ImageSize, imageSize } from '../../core/image-size';
 import { SeoService } from '../../core/seo/seo.service';
 import { StoreConfig } from '../../core/store/store-config';
+import {
+  VariantSelection,
+  initialSelection,
+  isGroup,
+  optionStates,
+  pick,
+  pricedFrom,
+  selectedVariant,
+  selectionOf,
+  shownProduct,
+} from '../../core/variants';
 import { AvailabilityBadgeComponent } from '../../shared/availability-badge.component';
 import { LoadFailedComponent } from '../../shared/load-failed.component';
 import { BitcoinHelpComponent } from '../../shared/bitcoin-help.component';
@@ -22,6 +33,7 @@ import { PriceComponent } from '../../shared/price.component';
 import { ProductCardComponent } from '../../shared/product-card.component';
 import { SectionHeadingComponent } from '../../shared/section-heading.component';
 import { NotFoundPage } from '../not-found/not-found.page';
+import { VariantPickerComponent } from './variant-picker.component';
 
 type State = { kind: 'loading' } | { kind: 'missing' } | { kind: 'failed' } | { kind: 'ready'; product: Product };
 
@@ -46,6 +58,9 @@ const NO_RELATED: Related = { prints: [], original: null, more: [], shipping: nu
  * section. Signature styling (loom21 docs/SIGNATURE_PLAN.md): fold-out Delivery, Frame and size, and Care sections under the
  * actions (G12), a buy bar on phones once the main button has scrolled away (G13), and "How?" after the sats line,
  * which explains paying with Bitcoin (G14).
+ * A product with variants (loom21 docs/loom21-variants-plan.md §7) is one page with option pickers: the picked variant's
+ * price, sats, stock, code and photos replace the group's, its id goes in the cart and in the address as ?v=. Until one is
+ * picked the price is "from" the cheapest one's, and the main button says what to choose and leads there.
  */
 @Component({
   selector: 'app-product-page',
@@ -61,12 +76,13 @@ const NO_RELATED: Related = { prints: [], original: null, more: [], shipping: nu
     LoadFailedComponent,
     SectionHeadingComponent,
     BitcoinHelpComponent,
+    VariantPickerComponent,
   ],
   template: `
     @let s = state();
     @switch (s.kind) {
       @case ('ready') {
-        @let p = s.product;
+        @let p = product() ?? s.product;
         @if (gallery()) {
           @let images = p.images;
           @let current = photo() < images.length ? photo() : 0;
@@ -212,6 +228,17 @@ const NO_RELATED: Related = { prints: [], original: null, more: [], shipping: nu
                   <div class="prose gbuy__text" [innerHTML]="p.publicDescription | markdown" data-testid="description"></div>
                 }
 
+                @if (options().length) {
+                  <app-variant-picker
+                    class="gbuy__variants"
+                    [options]="options()"
+                    [clearable]="clearable()"
+                    (picked)="choose($event.option, $event.value)"
+                    (cleared)="clearChoice()"
+                    data-testid="variant-picker"
+                  />
+                }
+
                 @if (buyable()) {
                   @if (!config.canOrder()) {
                     <p class="notice" data-testid="checkout-unavailable">{{ 'store.checkoutUnavailable' | t }}</p>
@@ -246,8 +273,8 @@ const NO_RELATED: Related = { prints: [], original: null, more: [], shipping: nu
                         </button>
                       </div>
                     }
-                    <button #addButton type="button" class="btn" (click)="add(p)" [disabled]="!canAdd()" data-testid="add-to-cart">
-                      {{ 'product.addToCart' | t }}
+                    <button #addButton type="button" class="btn" (click)="buy(p)" [disabled]="!canPress()" data-testid="add-to-cart">
+                      {{ buyText() }}
                     </button>
                     @if (askLink(); as product) {
                       <a routerLink="/pages/contact" [queryParams]="{ product }" data-testid="ask-link">{{ 'product.askAbout' | t }}</a>
@@ -371,7 +398,7 @@ const NO_RELATED: Related = { prints: [], original: null, more: [], shipping: nu
               <!-- G13: phones only (CSS); shown once the main button has scrolled out of view above; the same cart action. -->
               <div class="gbar" [class.is-shown]="barShown()" [attr.inert]="barShown() ? null : ''" data-testid="buy-bar">
                 <span class="gbar__price">{{ price }}</span>
-                <button type="button" class="btn" (click)="add(p)" [disabled]="!canAdd()">{{ 'product.addToCart' | t }}</button>
+                <button type="button" class="btn" (click)="buy(p)" [disabled]="!canPress()">{{ buyText() }}</button>
               </div>
             }
           </article>
@@ -419,8 +446,19 @@ const NO_RELATED: Related = { prints: [], original: null, more: [], shipping: nu
 
               <div class="buy">
                 <h1>{{ p.name }}</h1>
-                <app-price [amount]="p.price" [sats]="p.priceSats" [showVat]="true" class="buy__price" />
+                <app-price [amount]="p.price" [sats]="p.priceSats" [showVat]="true" [from]="from()" class="buy__price" />
                 <app-availability [availability]="p.availability" />
+
+                @if (options().length) {
+                  <app-variant-picker
+                    class="buy__variants"
+                    [options]="options()"
+                    [clearable]="clearable()"
+                    (picked)="choose($event.option, $event.value)"
+                    (cleared)="clearChoice()"
+                    data-testid="variant-picker"
+                  />
+                }
 
                 @if (p.priceTiers.length) {
                   <div class="tiers">
@@ -468,11 +506,11 @@ const NO_RELATED: Related = { prints: [], original: null, more: [], shipping: nu
                     #addButton
                     type="button"
                     class="button button--primary"
-                    (click)="add(p)"
-                    [disabled]="!canAdd()"
+                    (click)="buy(p)"
+                    [disabled]="!canPress()"
                     data-testid="add-to-cart"
                   >
-                    {{ 'product.addToCart' | t }}
+                    {{ buyText() }}
                   </button>
                 </div>
                 @if (added()) {
@@ -519,8 +557,8 @@ const NO_RELATED: Related = { prints: [], original: null, more: [], shipping: nu
               <!-- The stickyBuyBar switch (market): phones only (the theme's CSS), as the gallery's G13 bar. -->
               <div class="buybar" [class.is-shown]="barShown()" [attr.inert]="barShown() ? null : ''" data-testid="buy-bar">
                 <span class="buybar__price">{{ price }}</span>
-                <button type="button" class="button button--primary" (click)="add(p)" [disabled]="!canAdd()">
-                  {{ 'product.addToCart' | t }}
+                <button type="button" class="button button--primary" (click)="buy(p)" [disabled]="!canPress()">
+                  {{ buyText() }}
                 </button>
               </div>
             }
@@ -546,13 +584,15 @@ export class ProductPage {
   private readonly seo = inject(SeoService);
   private readonly i18n = inject(I18n);
   private readonly status = responseStatus();
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
   readonly photo = signal(0);
   readonly quantity = signal(1);
   readonly added = signal(false);
 
   readonly state = toSignal(
-    inject(ActivatedRoute).paramMap.pipe(
+    this.route.paramMap.pipe(
       map(params => params.get('slug') ?? ''),
       switchMap(slug =>
         this.api.product(slug).pipe(
@@ -571,19 +611,95 @@ export class ProductPage {
     { initialValue: { kind: 'loading' } as State },
   );
 
-  private readonly product = computed(() => {
+  /** The product as the API gave it: with variants, the group. */
+  private readonly base = computed(() => {
     const s = this.state();
     return s.kind === 'ready' ? s.product : null;
   });
+
+  /** ?v=: the picked variant's id. */
+  private readonly variantParam = toSignal(this.route.queryParamMap.pipe(map(params => Number(params.get('v')) || null)), {
+    initialValue: null,
+  });
+  /**
+   * The picked values. They follow the address when ?v= names another variant; without ?v= (some options still open) the
+   * picks made here stay.
+   */
+  private readonly selection = linkedSignal<{ product: Product | null; v: number | null }, VariantSelection>({
+    source: () => ({ product: this.base(), v: this.variantParam() }),
+    computation: ({ product, v }, previous) => {
+      if (!product) return [];
+      if (previous?.source.product !== product) return initialSelection(product, v);
+      return selectionOf(product, v) ?? previous.value;
+    },
+  });
+  private readonly variant = computed(() => {
+    const p = this.base();
+    return p ? selectedVariant(p, this.selection()) : null;
+  });
+  readonly options = computed(() => {
+    const p = this.base();
+    return p && isGroup(p) ? optionStates(p, this.selection()) : [];
+  });
+  readonly clearable = computed(
+    () => this.selection().some(value => value !== null) && this.options().some(o => o.values.some(v => !v.available)),
+  );
+
+  /** What the page shows and sells: the product, or the picked variant in its group's place (shownProduct). */
+  readonly product = computed(() => {
+    const p = this.base();
+    return p ? shownProduct(p, this.variant()) : null;
+  });
+  /** No variant picked yet, and they differ in price. */
+  readonly from = computed(() => {
+    const p = this.base();
+    return !!p && !this.variant() && pricedFrom(p);
+  });
+  /** The first option still to pick, while the group can be bought; null once all are picked, and without variants. */
+  private readonly missing = computed(() => {
+    if (!this.config.canOrder() || this.base()?.availability.status === 'out_of_stock') return null;
+    return this.options().find(o => !o.values.some(v => v.selected))?.name ?? null;
+  });
+  readonly buyText = computed(() => {
+    const option = this.missing();
+    return option ? this.i18n.t('product.selectOption', { option }) : this.i18n.t('product.addToCart');
+  });
+  readonly canPress = computed(() => !!this.missing() || this.canAdd());
+  private readonly picker = viewChild(VariantPickerComponent);
+
+  choose(option: number, value: string | null): void {
+    this.select(pick(this.selection(), option, value));
+  }
+
+  clearChoice(): void {
+    this.select(this.selection().map(() => null));
+  }
+
+  /** New picks: the page follows at once, and the address (no new history entry, no scrolling) for sharing and reloads. */
+  private select(selection: VariantSelection): void {
+    const photos = this.product()?.images;
+    this.selection.set(selection);
+    this.added.set(false);
+    this.quantity.set(clampQuantity(this.quantity(), this.max()));
+    if (this.product()?.images !== photos) {
+      this.photo.set(0);
+      this.track()?.nativeElement.scrollTo({ left: 0, behavior: 'instant' });
+    }
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { v: this.variant()?.id ?? null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+      scroll: 'manual',
+    });
+  }
 
   readonly gallery = this.config.gallery;
   readonly artwork = computed(() => artworkFields(this.product()?.customFields ?? []));
 
   /** Gallery stores only; default stores make no extra calls. */
   readonly related = toSignal(
-    toObservable(this.product).pipe(
-      switchMap(p => (p && this.gallery() ? this.loadRelated(p).pipe(startWith(NO_RELATED)) : of(NO_RELATED))),
-    ),
+    toObservable(this.base).pipe(switchMap(p => (p && this.gallery() ? this.loadRelated(p).pipe(startWith(NO_RELATED)) : of(NO_RELATED)))),
     { initialValue: NO_RELATED },
   );
 
@@ -595,7 +711,9 @@ export class ProductPage {
         catchError(() => of([] as ProductSummary[])),
       );
     const originalCode = artworkFields(p.customFields).originalCode;
-    const shippingPage = this.deliveryInfo()?.page;
+    // By the group, not the picked variant (which may be sold out): this loads once for all of them.
+    const sold = p.availability.status === 'out_of_stock' && this.kind() !== 'madeToOrder';
+    const shippingPage = p.isService || sold ? null : this.shippingPage();
     return forkJoin({
       shipping: shippingPage
         ? this.api.page(shippingPage.type).pipe(
@@ -637,7 +755,8 @@ export class ProductPage {
   readonly priceText = computed(() => {
     const p = this.product();
     if (!p || p.price <= 0 || this.gstatus() === 'sold') return null;
-    return this.config.price(p.price, this.config.display() === 'sats' ? p.priceSats : null);
+    const price = this.config.price(p.price, this.config.display() === 'sats' ? p.priceSats : null);
+    return this.from() ? `${this.i18n.t('product.from')} ${price}` : price;
   });
 
   readonly vatNote = computed(() => {
@@ -649,7 +768,8 @@ export class ProductPage {
   readonly satsLine = computed(() => {
     const p = this.product();
     const store = this.config.store();
-    if (!p || !store || !this.priceText() || !p.priceSats || this.config.display() === 'sats') return null;
+    // Not while the price is "from": the sats would be the cheapest variant's only.
+    if (!p || !store || this.from() || !this.priceText() || !p.priceSats || this.config.display() === 'sats') return null;
     if (!store.paymentMethods.includes('lightning') || this.outOfStock()) return null;
     return formatSats(withVat(p.priceSats, store.vat), this.i18n.locale);
   });
@@ -678,6 +798,8 @@ export class ProductPage {
     return payment ? { payment } : null;
   });
 
+  private readonly shippingPage = computed(() => this.config.pages().find(x => x.type === 'shipping') ?? null);
+
   /**
    * G12, Delivery (open): the shipping page (its first paragraph comes with the related lists) and the 14-day return
    * line unless the piece is made to order; for a piece that can still be had and isn't a service.
@@ -685,7 +807,7 @@ export class ProductPage {
   readonly deliveryInfo = computed(() => {
     const p = this.product();
     if (!p || p.isService || this.outOfStock()) return null;
-    const page = this.config.pages().find(x => x.type === 'shipping') ?? null;
+    const page = this.shippingPage();
     const returns = returnable(p, this.kind());
     return page || returns ? { page, returns } : null;
   });
@@ -799,6 +921,7 @@ export class ProductPage {
 
   readonly canAdd = computed(() => {
     const p = this.product();
+    if (this.options().length && !this.variant()) return false;
     return (
       !!p && this.config.canOrder() && p.availability.status !== 'out_of_stock' && p.availability.maxQuantity > this.cart.quantityOf(p.id)
     );
@@ -808,7 +931,13 @@ export class ProductPage {
     this.quantity.set(clampQuantity(value, this.max()));
   }
 
-  add(product: Product): void {
+  /** The main button and the buy bar: adds to the cart, or leads to the first option still to pick. */
+  buy(product: Product): void {
+    if (this.missing()) this.picker()?.focusMissing();
+    else this.add(product);
+  }
+
+  private add(product: Product): void {
     this.cart.add(product.id, this.quantity(), product.availability.maxQuantity);
     this.added.set(true);
     this.quantity.set(1);
@@ -860,8 +989,15 @@ export class ProductPage {
         sku: p.code ?? undefined,
         brand: p.brand ? { '@type': 'Brand', name: p.brand } : undefined,
         offers: {
-          '@type': 'Offer',
-          price: this.config.gross(p.price).toFixed(2),
+          // Variants at different prices: their range, not the cheapest one's as if it were the price.
+          ...(pricedFrom(p)
+            ? {
+                '@type': 'AggregateOffer',
+                lowPrice: this.config.gross(p.price).toFixed(2),
+                highPrice: this.config.gross(Math.max(...p.variants.map(v => v.price))).toFixed(2),
+                offerCount: p.variants.length,
+              }
+            : { '@type': 'Offer', price: this.config.gross(p.price).toFixed(2) }),
           priceCurrency: p.currency,
           availability: p.availability.status === 'out_of_stock' ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock',
           url: this.config.baseUrl + path,

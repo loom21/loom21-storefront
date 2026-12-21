@@ -21,6 +21,8 @@ export type SchemaCheck = [
   Assert<SameKeys<T.Availability, Schemas['AvailabilityResponse']>>,
   Assert<SameKeys<T.ProductSummary, Schemas['ProductSummaryResponse']>>,
   Assert<SameKeys<T.Product, Schemas['ProductResponse']>>,
+  Assert<SameKeys<T.ProductOption, Schemas['ProductOptionResponse']>>,
+  Assert<SameKeys<T.ProductVariant, Schemas['ProductVariantResponse']>>,
   Assert<SameKeys<T.ProductFacets, Schemas['ProductFacetsResponse']>>,
   Assert<SameKeys<T.FacetCategory, Schemas['FacetCategoryResponse']>>,
   Assert<SameKeys<T.FacetBrand, Schemas['FacetBrandResponse']>>,
