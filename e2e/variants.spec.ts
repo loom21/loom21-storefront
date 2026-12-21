@@ -309,8 +309,44 @@ test('a group in the cart (an old link or button) is left out, with the reason',
     localStorage.setItem(key, JSON.stringify([{ productId: 900, quantity: 1 }]));
   });
   await page.reload();
-  await expect(page.getByRole('status')).toContainText('Choose a variant');
+  await expect(page.getByRole('status')).toContainText('so it was taken out. Choose one on its page');
   await expect(page.getByTestId('cart-empty')).toBeVisible();
+});
+
+test('a variant without a price is not one of the offers in the JSON-LD', async ({ request }) => {
+  await config(request, { variants: true, price: { 906: 0 } });
+  const html = await (await request.get(`${DEFAULT}/p/bee-t-shirt`)).text();
+  expect(html).toMatch(/"@type":"AggregateOffer","lowPrice":"24.00","highPrice":"28.80","offerCount":5/);
+});
+
+test.describe('message links', () => {
+  test('a picked variant is what "Ask about this piece" asks about, under its full name', async ({ page, request }) => {
+    await config(request, { variants: true, forms: { contact: true } });
+    const gallery = ARTIST.find(s => s.theme === 'gallery')!.url;
+    await open(page, `${gallery}/p/fern-print`);
+    await expect(page.getByTestId('ask-link')).toHaveAttribute('href', '/pages/contact?product=fern-print');
+    await value(page, '30×40').click();
+    await expect(page.getByTestId('ask-link')).toHaveAttribute('href', '/pages/contact?product=922');
+    await page.getByTestId('ask-link').click();
+    await expect(page.getByTestId('form-about')).toContainText('Fern, print — 30×40');
+    await expect(page.getByTestId('form-send')).toBeEnabled();
+    await page.getByTestId('form-name').fill('Maria Petrova');
+    await page.getByTestId('form-email').fill('maria@example.com');
+    await page.getByTestId('form-message').fill('Is it framed?');
+    await page.getByTestId('form-consent').check();
+    await page.getByTestId('form-send').click();
+    await expect(page.getByTestId('form-sent')).toBeVisible();
+    const [message] = (await (await request.get(`${MOCK}/__test/messages`)).json()) as { body: { productId: number } }[];
+    expect(message.body.productId).toBe(922);
+  });
+
+  test('default theme: a sold-out variant of a group still in stock is asked about, not commissioned', async ({ page, request }) => {
+    await config(request, { variants: true, forms: { contact: true, commission: true }, beeCommissionsPage: true });
+    await open(page, `${DEFAULT}/p/bee-t-shirt?v=904`);
+    await expect(page.locator('app-availability')).toHaveText('Sold out');
+    await expect(page.getByTestId('commission-link')).toHaveCount(0);
+    await expect(page.getByTestId('ask-link')).toHaveAttribute('href', '/pages/contact?product=904');
+  });
 });
 
 test('Bulgarian texts', async ({ page }) => {

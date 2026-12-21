@@ -600,10 +600,13 @@ function reset() {
 }
 reset();
 
-// A group's stock and price are its best-stocked and its cheapest variant's, as the API's.
+// A group's stock and price are its best-stocked and its cheapest variant's on sale (a price above 0), as the API's.
 const stockOf = p => (p.variants ? Math.max(...p.variants.map(stockOf)) : p.id in state.config.stock ? state.config.stock[p.id] : p.stock);
-const priceOf = p =>
-  p.variants ? Math.min(...p.variants.map(priceOf)) : p.id in (state.config.price ?? {}) ? state.config.price[p.id] : p.price;
+const priceOf = p => (p.variants ? cheapestOnSale(p.variants) : p.id in (state.config.price ?? {}) ? state.config.price[p.id] : p.price);
+const cheapestOnSale = variants => {
+  const prices = variants.map(priceOf).filter(price => price > 0);
+  return prices.length ? Math.min(...prices) : 0;
+};
 /** What a cart may hold: a simple product or a variant, by its id; a group's id gives the group (variant_required). */
 const sellable = id => {
   const { products } = catalog();
@@ -856,7 +859,8 @@ function messageErrors(b) {
       }
     }
   }
-  if (b.productId != null && !catalog().products.some(p => p.id === b.productId)) bad('productId', 'unknown');
+  // A published product or one of its variants, as the API's.
+  if (b.productId != null && !sellable(b.productId)) bad('productId', 'unknown');
   return Object.keys(errors).length ? errors : null;
 }
 

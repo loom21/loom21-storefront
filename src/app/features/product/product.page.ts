@@ -855,14 +855,25 @@ export class ProductPage {
 
   /** Gallery: the product for "Ask about this piece", when the store takes contact messages. */
   readonly askLink = computed(() => {
-    const p = this.product();
-    return p && this.hasForm('contact', 'contact') ? (p.slug ?? String(p.id)) : null;
+    const product = this.messageProduct();
+    return product && this.hasForm('contact', 'contact') ? product : null;
   });
 
   /** Gallery: the product for "Commission something similar", on a sold original, when the store takes commissions. */
   readonly commissionLink = computed(() => {
-    const p = this.product();
-    return p && this.gstatus() === 'sold' && this.hasForm('commission', 'commissions') ? (p.slug ?? String(p.id)) : null;
+    const product = this.messageProduct();
+    return product && this.gstatus() === 'sold' && this.hasForm('commission', 'commissions') ? product : null;
+  });
+
+  /**
+   * What a message link's ?product= names: the picked variant by its own id (the form then shows it under its full name),
+   * else the product, or the group, by its slug.
+   */
+  private readonly messageProduct = computed(() => {
+    const p = this.base();
+    const variant = this.variant();
+    if (!p) return null;
+    return variant ? String(variant.id) : (p.slug ?? String(p.id));
   });
 
   private readonly zoomDialog = viewChild<ElementRef<HTMLDialogElement>>('zoom');
@@ -901,11 +912,12 @@ export class ProductPage {
    * that form and has the page that carries it.
    */
   readonly messageLink = computed(() => {
-    const p = this.product();
+    // Sold out by the group, not a picked variant: a T-shirt still had in other sizes is asked about, not commissioned.
+    const p = this.base();
+    const product = this.messageProduct();
     const forms = this.config.store()?.forms;
-    if (!p || !forms) return null;
+    if (!p || !product || !forms) return null;
     const hasPage = (type: string) => this.config.pages().some(page => page.type === type);
-    const product = p.slug ?? String(p.id);
     if (p.availability.status === 'out_of_stock')
       return forms.commission && hasPage('commissions')
         ? { path: '/pages/commissions', product, text: 'product.commissionSimilar', testid: 'commission-link' }
@@ -969,6 +981,8 @@ export class ProductPage {
     const store = this.config.store();
     const path = `/p/${p.slug ?? p.id}`;
     const image = p.images[0]?.large ?? null;
+    // A variant without a price (0) isn't on sale: not one of the offers.
+    const onSale = (p.variants ?? []).filter(v => v.price > 0);
     this.seo.set({
       title: `${p.name} | ${store?.name ?? ''}`,
       description: p.publicDescription ?? store?.seoDescription,
@@ -994,8 +1008,8 @@ export class ProductPage {
             ? {
                 '@type': 'AggregateOffer',
                 lowPrice: this.config.gross(p.price).toFixed(2),
-                highPrice: this.config.gross(Math.max(...p.variants.map(v => v.price))).toFixed(2),
-                offerCount: p.variants.length,
+                highPrice: this.config.gross(Math.max(...onSale.map(v => v.price))).toFixed(2),
+                offerCount: onSale.length,
               }
             : { '@type': 'Offer', price: this.config.gross(p.price).toFixed(2) }),
           priceCurrency: p.currency,

@@ -108,7 +108,8 @@ export class LegalPage {
       distinctUntilChanged(),
       switchMap(slug =>
         slug
-          ? this.api.product(slug).pipe(
+          ? // A picked variant comes by its own id: the variant itself, so the message names it.
+            this.api.product(slug, { group: false }).pipe(
               map((p): MessageProduct => ({ id: p.id, name: p.name, thumb: p.images[0]?.thumb ?? null })),
               catchError(() => of(null)),
             )

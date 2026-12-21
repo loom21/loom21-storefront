@@ -291,6 +291,20 @@ describe('cash on delivery on the checkout page', () => {
     expect(page.form.controls.shippingMethodId.value).toBe(1);
   });
 
+  it('a group of variants in the cart (422 variant_required): it leaves the cart, and the buyer reads why', async () => {
+    const { page, api } = setup();
+    const cart = TestBed.inject(CartStore);
+    cart.add(900, 1);
+    api.createCheckout.mockReturnValueOnce(
+      throwError(() => new HttpErrorResponse({ status: 422, error: { code: 'variant_required', productIds: [900] } })) as never,
+    );
+    fill(page, '0888 123 456');
+    await page.submit();
+
+    expect(page.error()).toBe(en['cart.variantRequired']);
+    expect(cart.items()).toEqual([{ productId: 1, quantity: 1 }]);
+  });
+
   it('nothing about the delivery method before one is chosen', async () => {
     const { q, render } = setup();
     await render();
