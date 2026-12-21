@@ -102,7 +102,7 @@
   "cart.checkout": "Check out",
   "cart.updating": "Updating prices…",
   "cart.pricesExplained": "Prices are confirmed at checkout.",
-  "cart.variantRequired": "Choose a variant: a product in your cart comes in several, so it can't be ordered without one.",
+  "cart.variantRequired": "A product in your cart now comes in several options (size, colour…), so it was taken out. Choose one on its page and add it again.",
   "cart.warning.product_unavailable": "An item in your cart is no longer available, so it was left out.",
   "cart.warning.quantity_over_max": "You can order at most {n} of {name}. We've updated your quantity.",
   "cart.warning.out_of_stock": "{name} is sold out.",

@@ -345,6 +345,8 @@ export class CheckoutPage {
   private failed(e: unknown): void {
     const error = ApiError.from(e);
     if (error.code === 'insufficient_stock') this.applyStock(error);
+    // A group of variants can't be ordered: it leaves the cart (as the cart page's quote does), so the next try goes through.
+    if (error.code === 'variant_required') for (const id of error.problem?.productIds ?? []) this.cart.remove(id);
     if (error.code === 'cod_not_available' && error.problem?.reason === 'phone_required') {
       this.form.controls.phone.setErrors({ required: true });
       this.form.controls.phone.markAsTouched();

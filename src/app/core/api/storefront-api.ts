@@ -103,10 +103,13 @@ export class StorefrontApi {
     return this.get<ProductFacets>('/products/facets', productParams(query));
   }
 
-  /** A variant's id gives its group, with it as selectedVariantId (view=group); without the view, only the variant itself. */
-  product(idOrSlug: string): Observable<Product> {
+  /**
+   * A variant's id gives its group, with it as selectedVariantId (view=group); with `group: false`, only the variant itself,
+   * under its full name ("T-shirt — M / Black"): what a message about it names.
+   */
+  product(idOrSlug: string, { group = true }: { group?: boolean } = {}): Observable<Product> {
     const path = `/products/${encodeURIComponent(idOrSlug)}`;
-    return /^\d+$/.test(idOrSlug) ? this.get<Product>(path, new HttpParams().set('view', 'group')) : this.get<Product>(path);
+    return group && /^\d+$/.test(idOrSlug) ? this.get<Product>(path, new HttpParams().set('view', 'group')) : this.get<Product>(path);
   }
 
   pages(): Observable<PageSummary[]> {

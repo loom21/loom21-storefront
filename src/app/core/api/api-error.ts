@@ -7,6 +7,8 @@ export interface Problem {
   detail?: string;
   errors?: Record<string, string[]>;
   lines?: { productId: number; requested: number; available: number }[];
+  /** 422 variant_required: the items that are groups of variants. */
+  productIds?: number[];
   /** 422 cod_not_available: why (CodReason). */
   reason?: string;
 }
