@@ -157,7 +157,8 @@ export class CartPage {
         this.quote.set(quote);
         // The quote after a reconcile has no warnings left; keep the ones that explained the change.
         if (quote.warnings.length || !this.reconciled)
-          this.warnings.set(quote.warnings.map(w => this.warningText(w.code, w.productId, quote)));
+          // Once each: several groups taken out give the same sentence.
+          this.warnings.set([...new Set(quote.warnings.map(w => this.warningText(w.code, w.productId, quote)))]);
         this.reconciled = false;
         this.reconcile(quote);
       },

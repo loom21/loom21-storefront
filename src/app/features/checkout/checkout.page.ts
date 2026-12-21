@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -148,6 +148,8 @@ export class CheckoutPage {
   readonly error = signal<string | null>(null);
   readonly submitted = signal(false);
   private quoting: Subscription | null = null;
+  /** The error text a failed quote showed, so the next good quote can take it away. */
+  private quoteError: string | null = null;
   /**
    * The request whose cash-on-delivery confirmation failed without an answer (a network error): its checkout is still
    * open, and the next try confirms that one again (safe: a repeat answers the same) instead of making a second order.
@@ -220,8 +222,17 @@ export class CheckoutPage {
     this.quoting?.unsubscribe();
     if (!items.length) return this.quote.set(null);
     this.quoting = this.api.quote({ items, shippingMethodId, ...(cod ? { paymentMethod: 'cash_on_delivery' as const } : {}) }).subscribe({
-      next: quote => this.quote.set(quote),
-      error: e => this.error.set(this.i18n.error(e)),
+      next: quote => {
+        this.quote.set(quote);
+        // A quote that failed before is over now; an error from placing the order stays.
+        // untracked: price() runs in an effect, which must not follow the error.
+        if (this.quoteError !== null && untracked(this.error) === this.quoteError) this.error.set(null);
+        this.quoteError = null;
+      },
+      error: e => {
+        this.quoteError = this.i18n.error(e);
+        this.error.set(this.quoteError);
+      },
     });
   }
 

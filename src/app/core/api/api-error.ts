@@ -60,7 +60,6 @@ export const KNOWN_ERRORS = [
   'cod_not_available',
   'rate_limited',
   'validation_failed',
-  'variant_required',
   'not_found',
   'too_many_open_checkouts',
   'reservation_limit',

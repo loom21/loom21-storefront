@@ -161,14 +161,36 @@ export class CheckoutStore {
     if (current) this.save({ ...current, payment: undefined });
   }
 
+  /**
+   * The buyer cancels the checkout. A cancel the API refuses may come just after the order was paid (or, cash on
+   * delivery, confirmed from another tab): then it is kept as the finished order and this throws OrderAlreadyPlaced,
+   * never "cancelled". Any other failure lets the checkout go as before (it expires on its own) and throws.
+   */
   async cancel(): Promise<void> {
     const current = this.checkout();
     if (!current) return;
     this.stopPolling();
     try {
       this.status.set(await firstValueFrom(this.api.cancel(current.token)));
-    } finally {
+    } catch (e) {
+      const placed = await this.placedStatus(current.token);
+      if (placed) {
+        this.complete(placed, current.token);
+        throw new OrderAlreadyPlaced();
+      }
       this.forget();
+      throw e;
+    }
+    this.forget();
+  }
+
+  /** The checkout's status when it is an order already (paid, or confirmed cash on delivery); null otherwise or unknown. */
+  private async placedStatus(token: string): Promise<CheckoutStatus | null> {
+    try {
+      const status = (await firstValueFrom(this.api.status(token))).status;
+      return status?.status === 'paid' || status?.status === 'confirmed' ? status : null;
+    } catch {
+      return null;
     }
   }
 
