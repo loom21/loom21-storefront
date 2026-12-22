@@ -48,7 +48,8 @@
 //                            set), alone: no online methods }),
 //                            couriers (Econt for every store, loom21 docs/loom21-couriers-plan.md §5: GET /store?features=
 //                            courier adds "Еконт до офис" (3, live: each office its own price) and "Еконт до адрес" (4,
-//                            fixed €6); GET /couriers/econt/offices|cities; { freeOver, officePrice, unavailable }) }
+//                            fixed €6); GET /couriers/econt/offices|cities; { freeOver, officePrice, unavailable,
+//                            courier: 'speedy' gives "Спиди до офис"/"Спиди до адрес" and /couriers/speedy/… instead }) }
 // GET /products/facets answers like the API's (M1): each facet counted with the other filters (its own left out).
 //   GET  /__test/messages  the messages POST /messages kept (never a filled honeypot's)
 //   POST /__test/pay       pays every open checkout
@@ -548,18 +549,21 @@ const SHIPPING = [
 /**
  * Econt delivery (loom21 docs/loom21-couriers-plan.md §5), for every store when __test/config sets couriers:
  * { freeOver (both methods' freeOverAmount, before VAT), officePrice (the office method's own price, 4 when not set: what
- * it costs without a destination, or when the courier fails), unavailable (the courier doesn't answer) }. The office
+ * it costs without a destination, or when the courier fails), unavailable (the courier doesn't answer), courier ('econt'
+ * when not set, or 'speedy': the methods' courier and names, and which /couriers/{courier}/… answers) }. The office
  * method prices live (each office its own price), the address method is fixed. Listed only to clients that ask with
  * GET /store?features=courier, as the real API does.
  */
 const couriers = () => state.config.couriers ?? null;
+const courierId = () => couriers()?.courier ?? 'econt';
 const courierMethods = () => {
   const c = couriers();
   if (!c) return [];
-  const flat = { requiresAddress: false, courier: 'econt', freeOverAmount: c.freeOver ?? null };
+  const flat = { requiresAddress: false, courier: courierId(), freeOverAmount: c.freeOver ?? null };
+  const name = courierId() === 'speedy' ? 'Спиди' : 'Еконт';
   return [
-    { id: 3, name: 'Еконт до офис', price: c.officePrice ?? 4, deliveryType: 'office', priceIsLive: true, ...flat },
-    { id: 4, name: 'Еконт до адрес', price: 6, deliveryType: 'address', priceIsLive: false, ...flat },
+    { id: 3, name: `${name} до офис`, price: c.officePrice ?? 4, deliveryType: 'office', priceIsLive: true, ...flat },
+    { id: 4, name: `${name} до адрес`, price: 6, deliveryType: 'address', priceIsLive: false, ...flat },
   ];
 };
 /** Econt's offices: Sofia's (a locker among them) and Plovdiv's; a mobile station the API never lists. Price before VAT. */
@@ -1291,7 +1295,7 @@ const server = createServer(async (req, res) => {
   }
   // The courier's offices and cities for the pickers: 404 unless one of the store's courier methods uses that courier.
   if (req.method === 'GET' && (m = route.match(/^\/couriers\/([^/]+)\/(offices|cities)$/))) {
-    if (m[1] !== 'econt' || !couriers()) return problem(res, 404, 'not_found');
+    if (!couriers() || m[1] !== courierId()) return problem(res, 404, 'not_found');
     const q = (url.searchParams.get('q') ?? '').trim();
     if (m[2] === 'offices')
       return send(

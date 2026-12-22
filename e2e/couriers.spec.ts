@@ -179,6 +179,24 @@ test.describe('courier delivery', () => {
     expect((await log(request)).some(c => c.path.startsWith('/store?features=courier'))).toBe(true);
   });
 
+  test('Speedy: the same pickers ask Speedy, and the order goes through', async ({ page, request }) => {
+    await mock(request, '/__test/config', { couriers: { courier: 'speedy' } });
+    await addToCart(page, 'http://localhost:4100', 'raw-honey');
+    await page.goto('/checkout');
+    await expect(page.getByTestId('shipping-3')).toBeVisible();
+    await expect(page.getByText('Спиди до офис')).toBeVisible();
+    await contact(page);
+    await page.getByTestId('shipping-3').check();
+    await pickSofiaOffice(page);
+    await expect(page.getByTestId('shipping-price-3')).toHaveText('€5.40');
+    const paths = (await log(request)).map(c => c.path);
+    expect(paths.some(p => p.startsWith('/couriers/speedy/'))).toBe(true);
+    expect(paths.some(p => p.startsWith('/couriers/econt/'))).toBe(false);
+    await page.getByTestId('method-lightning').check();
+    await page.getByTestId('pay').click();
+    await expect.poll(async () => (await log(request)).filter(c => c.method === 'POST' && c.path === '/checkouts').length).toBe(1);
+  });
+
   test('in Bulgarian', async ({ page, request }) => {
     await mock(request, '/__test/config', { couriers: {} });
     const bg = 'http://localhost:4101';

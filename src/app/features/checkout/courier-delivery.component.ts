@@ -316,6 +316,7 @@ export class CourierDeliveryComponent {
     destroyRef.onDestroy(() => clearTimeout(this.addressTimer));
   }
 
+  /** The method's courier (econt, speedy): the pickers are the same for every courier. */
   private courier(): string {
     return this.method().courier ?? 'econt';
   }

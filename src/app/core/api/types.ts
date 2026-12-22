@@ -49,7 +49,7 @@ export interface ShippingMethod {
    * lockers; address: to the door. Courier methods take `delivery` instead of an address, and need the buyer's name and phone.
    */
   deliveryType: DeliveryType;
-  /** The courier (econt), null for a flat method. */
+  /** The courier (econt, speedy), null for a flat method. */
   courier: string | null;
   /** Free when the products' subtotal before VAT is at least this (any method); null = never. */
   freeOverAmount: number | null;
