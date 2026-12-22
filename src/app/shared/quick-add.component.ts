@@ -99,7 +99,14 @@ export class QuickAddComponent {
       const line = quote.lines.find(l => l.productId === p.id);
       if (!line || warning?.code === 'out_of_stock' || warning?.code === 'product_unavailable') return this.fail('soldOut');
       if (warning?.code === 'quantity_over_max' || line.quantity <= have) return this.fail('max');
-      this.cart.add(p.id, 1, line.maxQuantity);
+      if (!this.cart.add(p.id, 1, line.maxQuantity)) {
+        this.toasts.show({
+          kind: 'error',
+          text: this.i18n.t('cart.full'),
+          link: { text: this.i18n.t('product.viewCart'), path: ['/cart'] },
+        });
+        return;
+      }
       this.toasts.show({
         kind: 'ok',
         text: this.i18n.t('product.added'),

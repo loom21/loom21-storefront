@@ -23,8 +23,12 @@ const markdown = new Marked({
     html({ text }) {
       return escapeHtml(text);
     },
-    image({ href, text }) {
-      return isSafeImageUrl(href) ? false : escapeHtml(text);
+    // Built here, not by marked's own renderer, which writes the alt text into its attribute unescaped (a " in it would
+    // add attributes).
+    image({ href, title, text }) {
+      if (!isSafeImageUrl(href)) return escapeHtml(text);
+      const titled = title ? ` title="${escapeHtml(title)}"` : '';
+      return `<img src="${escapeHtml(href.trim())}" alt="${escapeHtml(text)}"${titled}>`;
     },
   },
 });

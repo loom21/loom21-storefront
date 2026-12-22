@@ -148,10 +148,12 @@ export class CheckoutStore {
     const current = this.checkout();
     if (!current) throw new Error('No checkout');
     const payment = await firstValueFrom(this.api.pay(current.token, method));
+    // The checkout may have ended meanwhile (the poll found it paid, or expired): it isn't brought back.
+    const now = this.checkout();
+    if (now?.token !== current.token) return payment;
     // A payment that lasts longer extends the reservation.
-    const expiresAt =
-      payment.expiresAt && Date.parse(payment.expiresAt) > Date.parse(current.expiresAt) ? payment.expiresAt : current.expiresAt;
-    this.save({ ...current, payment, expiresAt });
+    const expiresAt = payment.expiresAt && Date.parse(payment.expiresAt) > Date.parse(now.expiresAt) ? payment.expiresAt : now.expiresAt;
+    this.save({ ...now, payment, expiresAt });
     return payment;
   }
 
@@ -162,36 +164,13 @@ export class CheckoutStore {
   }
 
   /**
-   * The buyer cancels the checkout. A cancel the API refuses may come just after the order was paid (or, cash on
-   * delivery, confirmed from another tab): then it is kept as the finished order and this throws OrderAlreadyPlaced,
-   * never "cancelled". Any other failure lets the checkout go as before (it expires on its own) and throws.
+   * The buyer cancels the checkout. A cancel the API refuses, or doesn't answer, is handled as `release` does: paid or
+   * confirmed just before is kept as the finished order (OrderAlreadyPlaced), never "cancelled"; still awaiting payment,
+   * or no answer at all, keeps the checkout (its invoice may still be paid, so the pay page goes on watching it) and
+   * throws; expired, cancelled or unknown to the API lets it go and throws, so the page can say why.
    */
   async cancel(): Promise<void> {
-    const current = this.checkout();
-    if (!current) return;
-    this.stopPolling();
-    try {
-      this.status.set(await firstValueFrom(this.api.cancel(current.token)));
-    } catch (e) {
-      const placed = await this.placedStatus(current.token);
-      if (placed) {
-        this.complete(placed, current.token);
-        throw new OrderAlreadyPlaced();
-      }
-      this.forget();
-      throw e;
-    }
-    this.forget();
-  }
-
-  /** The checkout's status when it is an order already (paid, or confirmed cash on delivery); null otherwise or unknown. */
-  private async placedStatus(token: string): Promise<CheckoutStatus | null> {
-    try {
-      const status = (await firstValueFrom(this.api.status(token))).status;
-      return status?.status === 'paid' || status?.status === 'confirmed' ? status : null;
-    } catch {
-      return null;
-    }
+    await this.letGo(true);
   }
 
   /**
@@ -202,6 +181,11 @@ export class CheckoutStore {
    * held twice; expired, cancelled or unknown to the API lets it go.
    */
   async release(): Promise<void> {
+    await this.letGo(false);
+  }
+
+  /** Cancels the checkout (release's rules); `sayWhy`: a refused cancel of a checkout that is over still throws. */
+  private async letGo(sayWhy: boolean): Promise<void> {
     const current = this.checkout();
     if (!current) return;
     this.stopPolling();
@@ -217,6 +201,7 @@ export class CheckoutStore {
       } catch (s) {
         if (ApiError.from(s).code !== 'not_found') throw refused;
         this.forget();
+        if (sayWhy) throw refused;
         return;
       }
       if (status?.status === 'paid' || status?.status === 'confirmed') {
@@ -225,6 +210,7 @@ export class CheckoutStore {
       }
       if (!status || status.status === 'awaiting_payment') throw refused;
       this.forget();
+      if (sayWhy) throw refused;
     }
   }
 

@@ -8,5 +8,5 @@ import { TENANT_TAG_ID, Tenant, publicTenant } from '../app/core/tenant/tenant';
 export function withTenant(html: string, tenant: Tenant): string {
   const tag = `<script id="${TENANT_TAG_ID}" type="application/json">${scriptJson(publicTenant(tenant))}</script>`;
   const lang = html.replace(/<html([^>]*?)\slang="[^"]*"/i, `<html$1 lang="${tenant.language}"`);
-  return lang.includes('</head>') ? lang.replace('</head>', `${tag}</head>`) : tag + lang;
+  return lang.includes('</head>') ? lang.replace('</head>', () => `${tag}</head>`) : tag + lang;
 }

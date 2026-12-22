@@ -3,6 +3,9 @@ import { isPlatformBrowser } from '@angular/common';
 import type { CartItem } from '../api/types';
 import { TENANT } from '../tenant/tenant';
 
+/** The most different products (lines) a cart holds. */
+export const MAX_CART_LINES = 50;
+
 /**
  * The cart: product ids and quantities only, in localStorage per store (two stores in one browser never mix). Names
  * and prices always come from POST /quotes, so a stale cart can never show a wrong price at checkout. On the server
@@ -38,13 +41,17 @@ export class CartStore {
     return this.items().find(i => i.productId === productId)?.quantity ?? 0;
   }
 
-  add(productId: number, quantity = 1, max = 10): void {
-    this.items.update(list => {
-      const existing = list.find(i => i.productId === productId);
-      return existing
+  /** False when the cart is full: a new product would be its 51st line, which the next load would drop. */
+  add(productId: number, quantity = 1, max = 10): boolean {
+    const list = this.items();
+    const existing = list.find(i => i.productId === productId);
+    if (!existing && list.length >= MAX_CART_LINES) return false;
+    this.items.set(
+      existing
         ? list.map(i => (i.productId === productId ? { ...i, quantity: Math.min(i.quantity + quantity, max) } : i))
-        : [...list, { productId, quantity: Math.min(Math.max(1, quantity), max) }];
-    });
+        : [...list, { productId, quantity: Math.min(Math.max(1, quantity), max) }],
+    );
+    return true;
   }
 
   set(productId: number, quantity: number): void {
@@ -67,7 +74,7 @@ export class CartStore {
       if (!Array.isArray(parsed)) return [];
       return parsed
         .filter((i): i is CartItem => Number.isInteger(i?.productId) && Number.isInteger(i?.quantity) && i.quantity > 0)
-        .slice(0, 50)
+        .slice(0, MAX_CART_LINES)
         .map(i => ({ productId: i.productId, quantity: i.quantity }));
     } catch {
       return [];

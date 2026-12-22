@@ -127,6 +127,12 @@ export class PayPage implements OnInit {
         return;
       }
       this.error.set(this.i18n.error(e));
+      // Not cancelled (no answer, or still awaiting payment): its invoice may still be paid, so the page goes on
+      // watching it, never "cancelled".
+      if (this.checkout()) {
+        this.store.startPolling(status => this.onEnd(status));
+        return;
+      }
     }
     this.ended.set({ status: 'cancelled' } as CheckoutStatus);
   }

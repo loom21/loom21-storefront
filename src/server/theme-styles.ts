@@ -37,5 +37,5 @@ export function readThemeStyles(browserDir: string): ThemeStyles {
  */
 export function withThemeStyles(html: string, styles: ThemeStyles): string {
   const tag = `<script id="${THEME_STYLES_TAG_ID}" type="application/json">${scriptJson(styles)}</script>`;
-  return html.includes('</head>') ? html.replace('</head>', `${tag}</head>`) : tag + html;
+  return html.includes('</head>') ? html.replace('</head>', () => `${tag}</head>`) : tag + html;
 }

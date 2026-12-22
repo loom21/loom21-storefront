@@ -28,7 +28,8 @@ type Fetch = typeof fetch;
 
 /**
  * Single mode. The store's language comes from GET /store; the answer is cached for 5 minutes (a refusal for 15
- * seconds, so a fixed key or re-enabled store comes back soon).
+ * seconds, so a fixed key or re-enabled store comes back soon). While the API fails (unreachable, a 5xx, a 429) the
+ * last known store is served.
  */
 export class SingleTenantResolver implements TenantResolver {
   private cached: { value: ResolvedTenant | null; until: number } | null = null;
@@ -53,11 +54,17 @@ export class SingleTenantResolver implements TenantResolver {
     try {
       const response = await this.fetchFn(`${this.env.apiBase}/store`, { headers, signal: AbortSignal.timeout(8000) });
       if (!response.ok) {
+        // The API failing (a 5xx) or busy (429) says nothing about the store: the last known one stays, asked again in
+        // 15 seconds. A refusal (a revoked key, a disabled storefront) ends it.
+        const outage = response.status >= 500 || response.status === 429;
+        const stale = outage ? (this.cached?.value ?? null) : null;
         console.error(
-          `Loom21 storefront: GET /store answered ${response.status}. Check LOOM21_PUBLISHABLE_KEY and that the storefront is enabled.`,
+          outage
+            ? `Loom21 storefront: GET /store answered ${response.status}${stale ? '; serving the last known store' : ''}.`
+            : `Loom21 storefront: GET /store answered ${response.status}. Check LOOM21_PUBLISHABLE_KEY and that the storefront is enabled.`,
         );
-        this.cached = { value: null, until: this.now() + FAILURE_CACHE_MS };
-        return null;
+        this.cached = { value: stale, until: this.now() + FAILURE_CACHE_MS };
+        return stale;
       }
       const store = (await response.json()) as { language?: string };
       const value: ResolvedTenant = {

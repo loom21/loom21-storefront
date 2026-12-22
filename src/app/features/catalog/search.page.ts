@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { catchError, map, of, startWith, switchMap, tap } from 'rxjs';
+import { loadFailure } from '../../core/api/api-error';
 import { ProductQuery, StorefrontApi } from '../../core/api/storefront-api';
 import type { Paged, ProductFacets, ProductSort, ProductSummary } from '../../core/api/types';
 import { I18n, TPipe } from '../../core/i18n/i18n.service';
@@ -9,6 +10,7 @@ import { SeoService } from '../../core/seo/seo.service';
 import { StoreConfig } from '../../core/store/store-config';
 import { CollectionsBarComponent } from '../../shared/collections-bar.component';
 import { FilteredCatalogComponent } from '../../shared/filters/filtered-catalog.component';
+import { LoadFailedComponent } from '../../shared/load-failed.component';
 import { loadFiltered } from './catalog-loader';
 import { CatalogFilters, NO_FILTERS, isFiltered, readFilters } from './filters';
 import { PAGE_SIZE, ProductListComponent, readPage, readPageSize, readSort } from './product-list.component';
@@ -21,6 +23,8 @@ interface State {
   facets: ProductFacets | null;
   filters: CatalogFilters;
   busy: boolean;
+  /** The products couldn't load: the "couldn't load" notice with a retry (status 503), never an empty page. */
+  failed?: boolean;
 }
 
 /**
@@ -33,7 +37,7 @@ interface State {
 @Component({
   selector: 'app-search-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TPipe, ProductListComponent, CollectionsBarComponent, FilteredCatalogComponent],
+  imports: [TPipe, ProductListComponent, CollectionsBarComponent, FilteredCatalogComponent, LoadFailedComponent],
   template: `
     @let s = state();
     <div class="container" [class]="gallery() ? 'gpage' : 'section'">
@@ -57,7 +61,9 @@ interface State {
         />
         <button type="submit" class="button">{{ 'nav.search' | t }}</button>
       </form>
-      @if (sidebar()) {
+      @if (s.failed) {
+        <app-load-failed />
+      } @else if (sidebar()) {
         @if (s.products; as products) {
           <app-filtered-catalog
             [facets]="s.facets"
@@ -119,7 +125,10 @@ export class SearchPage {
       switchMap(({ q, sort, page, pageSize, filters }) =>
         this.list(q, sort, page, pageSize, filters).pipe(
           map((list): State => ({ q, sort, busy: false, ...list })),
-          catchError(() => of<State>({ q, sort, products: null, facets: null, filters, busy: false })),
+          catchError(e => {
+            loadFailure(e);
+            return of<State>({ q, sort, products: null, facets: null, filters, busy: false, failed: true });
+          }),
           startWith<State>(this.waiting(q, sort, filters)),
         ),
       ),

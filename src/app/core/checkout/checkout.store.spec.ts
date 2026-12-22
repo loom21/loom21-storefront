@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { StorefrontApi } from '../api/storefront-api';
 import type { Checkout, CheckoutStatus, Payment } from '../api/types';
 import { TENANT, Tenant } from '../tenant/tenant';
@@ -201,6 +201,21 @@ describe('a new checkout while one is kept from before', () => {
   });
 });
 
+describe('a payment opened while the checkout ends', () => {
+  it('does not bring back a checkout the poll found paid', async () => {
+    const { store, api } = setup();
+    await store.start(request);
+    const answer = new Subject<Payment>();
+    api.pay.mockReturnValue(answer as never);
+    const paying = store.pay('lightning');
+    store.forget(); // what the poll does once it finds the checkout paid
+    answer.next({ ...confirmed, method: 'lightning' } as Payment);
+    await paying;
+    expect(store.checkout()).toBeNull();
+    expect(sessionStorage.getItem('l21:checkout:cod-shop')).toBeNull();
+  });
+});
+
 describe('the buyer cancels on the pay page', () => {
   const refused = (code: string) => throwError(() => new HttpErrorResponse({ status: 409, error: { code } }));
 
@@ -222,6 +237,18 @@ describe('the buyer cancels on the pay page', () => {
     await expect(store.cancel()).rejects.toMatchObject({ status: 409 });
     expect(store.checkout()).toBeNull();
     expect(store.completed()).toBeNull();
+  });
+
+  it('no answer to the cancel, or still awaiting payment: kept (its invoice may still be paid), and says why', async () => {
+    const { store, api } = setup(status({ status: 'awaiting_payment', method: null, paymentStatus: null }));
+    await store.start(request);
+    api.cancel.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 0 })) as never);
+    await expect(store.cancel()).rejects.toMatchObject({ code: 'network' });
+    expect(store.checkout()?.token).toBe('chk_1');
+
+    api.status.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 0 })) as never);
+    await expect(store.cancel()).rejects.toMatchObject({ code: 'network' });
+    expect(store.checkout()?.token).toBe('chk_1');
   });
 
   it('cancelled: let go', async () => {
