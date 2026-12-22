@@ -203,6 +203,8 @@ test.describe('cart and checkout', () => {
     await addToCart(page, 'raw-honey');
     await page.goto('/checkout');
     await page.getByTestId('email').fill('maria@example.com');
+    // The courier's price as the buyer pays it: 5.00 + 20% VAT.
+    await expect(page.getByTestId('shipping-price-2')).toHaveText('€6.00');
     await page.getByTestId('shipping-2').check();
     await expect(page.getByTestId('address')).toBeVisible();
     await page.getByTestId('pay').click();

@@ -92,7 +92,9 @@
                       <small class="muted choice__note">{{ 'checkout.cod.notWithShipping' | t }}</small>
                     }
                   </span>
-                  <span class="choice__price">{{ m.price > 0 ? config.amount(m.price) : '' }}</span>
+                  <span class="choice__price" [attr.data-testid]="'shipping-price-' + m.id">{{
+                    m.price > 0 ? config.price(m.price, null) : ''
+                  }}</span>
                 </label>
               }
               @if (invalid('shippingMethodId')) {
