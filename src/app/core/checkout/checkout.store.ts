@@ -31,6 +31,8 @@ export interface CompletedOrder {
   amountDueOnDelivery?: number | null;
   codFee?: number | null;
   instructions?: string | null;
+  /** The confirmation page has emptied the cart for this order: opened again later, it leaves the cart alone. */
+  cartCleared?: boolean;
 }
 
 export const POLL_MS = 2000;
@@ -159,14 +161,36 @@ export class CheckoutStore {
     if (current) this.save({ ...current, payment: undefined });
   }
 
+  /**
+   * The buyer cancels the checkout. A cancel the API refuses may come just after the order was paid (or, cash on
+   * delivery, confirmed from another tab): then it is kept as the finished order and this throws OrderAlreadyPlaced,
+   * never "cancelled". Any other failure lets the checkout go as before (it expires on its own) and throws.
+   */
   async cancel(): Promise<void> {
     const current = this.checkout();
     if (!current) return;
     this.stopPolling();
     try {
       this.status.set(await firstValueFrom(this.api.cancel(current.token)));
-    } finally {
+    } catch (e) {
+      const placed = await this.placedStatus(current.token);
+      if (placed) {
+        this.complete(placed, current.token);
+        throw new OrderAlreadyPlaced();
+      }
       this.forget();
+      throw e;
+    }
+    this.forget();
+  }
+
+  /** The checkout's status when it is an order already (paid, or confirmed cash on delivery); null otherwise or unknown. */
+  private async placedStatus(token: string): Promise<CheckoutStatus | null> {
+    try {
+      const status = (await firstValueFrom(this.api.status(token))).status;
+      return status?.status === 'paid' || status?.status === 'confirmed' ? status : null;
+    } catch {
+      return null;
     }
   }
 
@@ -259,9 +283,20 @@ export class CheckoutStore {
     if (this.polling && !document.hidden) this.timer = setTimeout(() => void this.tick(), wait);
   }
 
-  /** The order the confirmation page shows, once. */
+  /** The finished order the confirmation page shows (kept, so a cash-on-delivery order can be looked at again). */
   completed(): CompletedOrder | null {
     return this.read<CompletedOrder>(this.doneKey);
+  }
+
+  /**
+   * True the first time it is asked for the kept order, then never again for it: its items are bought, so the cart is
+   * emptied once. A cart filled after the order (the page opened again later) is the buyer's next one.
+   */
+  takeCartClear(): boolean {
+    const order = this.completed();
+    if (!order || order.cartCleared) return false;
+    this.write(this.doneKey, { ...order, cartCleared: true });
+    return true;
   }
 
   private complete(status: CheckoutStatus, token: string): void {
@@ -281,6 +316,7 @@ export class CheckoutStore {
       amountDueOnDelivery: status.amountDueOnDelivery ?? before?.amountDueOnDelivery ?? null,
       codFee: before?.codFee ?? null,
       instructions: before?.instructions ?? null,
+      cartCleared: before?.cartCleared ?? false,
     };
   }
 

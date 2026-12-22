@@ -136,6 +136,23 @@ describe('cash on delivery in the checkout store', () => {
     expect(fresh).toMatchObject({ paymentStatus: 'paid', instructions: 'Pay the courier.', codFee: 1.5, amountDueOnDelivery: 39.3 });
     expect(store.completed()?.paymentStatus).toBe('paid');
   });
+
+  it('empties the cart once per order: not again when the confirmation page is opened later, nor after asking again', async () => {
+    const { store } = setup();
+    expect(store.takeCartClear()).toBe(false);
+    await store.start(request);
+    await store.confirmCashOnDelivery();
+
+    expect(store.takeCartClear()).toBe(true);
+    expect(store.takeCartClear()).toBe(false);
+    await store.refreshCompleted();
+    expect(store.takeCartClear()).toBe(false);
+
+    // The next order empties the cart again.
+    await store.start(request);
+    await store.confirmCashOnDelivery();
+    expect(store.takeCartClear()).toBe(true);
+  });
 });
 
 describe('a new checkout while one is kept from before', () => {
@@ -181,5 +198,38 @@ describe('a new checkout while one is kept from before', () => {
     await store.start(request);
     expect(api.cancel).toHaveBeenCalledWith('chk_1');
     expect(api.createCheckout).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('the buyer cancels on the pay page', () => {
+  const refused = (code: string) => throwError(() => new HttpErrorResponse({ status: 409, error: { code } }));
+
+  it('paid just before the cancel: kept as the finished order, never "cancelled"', async () => {
+    const { store, api } = setup(status({ status: 'paid', method: 'lightning', paymentStatus: null, amountDueOnDelivery: null }));
+    await store.start(request);
+    api.cancel.mockReturnValue(refused('checkout_paid') as never);
+
+    await expect(store.cancel()).rejects.toBeInstanceOf(OrderAlreadyPlaced);
+    expect(store.checkout()).toBeNull();
+    expect(store.completed()).toMatchObject({ orderNumber: '0000000318', method: 'lightning' });
+  });
+
+  it('any other refusal lets the checkout go and says why', async () => {
+    const { store, api } = setup(status({ status: 'expired', method: null, paymentStatus: null }));
+    await store.start(request);
+    api.cancel.mockReturnValue(refused('checkout_expired') as never);
+
+    await expect(store.cancel()).rejects.toMatchObject({ status: 409 });
+    expect(store.checkout()).toBeNull();
+    expect(store.completed()).toBeNull();
+  });
+
+  it('cancelled: let go', async () => {
+    const { store, api } = setup();
+    await store.start(request);
+    await store.cancel();
+    expect(api.cancel).toHaveBeenCalledWith('chk_1');
+    expect(api.status).not.toHaveBeenCalled();
+    expect(store.checkout()).toBeNull();
   });
 });

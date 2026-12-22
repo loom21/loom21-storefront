@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effec
 import { Router, RouterLink } from '@angular/router';
 import type { CheckoutStatus, PaymentMethodName } from '../../core/api/types';
 import { CartStore } from '../../core/cart/cart.store';
-import { CheckoutStore } from '../../core/checkout/checkout.store';
+import { CheckoutStore, OrderAlreadyPlaced } from '../../core/checkout/checkout.store';
 import { formatCountdown, formatSats, webUrl } from '../../core/format';
 import { I18n, TPipe } from '../../core/i18n/i18n.service';
 import { SeoService } from '../../core/seo/seo.service';
@@ -121,6 +121,11 @@ export class PayPage implements OnInit {
     try {
       await this.store.cancel();
     } catch (e) {
+      // Paid (or placed) just before the cancel: the confirmation page, never "cancelled".
+      if (e instanceof OrderAlreadyPlaced) {
+        void this.router.navigate(['/checkout/complete'], { replaceUrl: true });
+        return;
+      }
       this.error.set(this.i18n.error(e));
     }
     this.ended.set({ status: 'cancelled' } as CheckoutStatus);

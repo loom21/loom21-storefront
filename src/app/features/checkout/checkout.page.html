@@ -173,7 +173,7 @@
                 <span
                   >{{ 'checkout.cod.option' | t }}
                   @if (c.fee > 0) {
-                    <span class="muted">{{ 'checkout.cod.optionFee' | t: { fee: config.amount(c.fee) } }}</span>
+                    <span class="muted">{{ 'checkout.cod.optionFee' | t: { fee: config.price(c.fee, null) } }}</span>
                   }
                   <small id="cod-note" class="muted choice__note" data-testid="cod-note">
                     @if (codUnavailable(); as reason) {

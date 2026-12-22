@@ -312,3 +312,33 @@ describe('cash on delivery on the checkout page', () => {
     expect(q('cod-note')?.textContent).toContain(en['checkout.cod.optionHint']);
   });
 });
+
+describe('quote errors on the checkout page', () => {
+  const offline = () => throwError(() => new HttpErrorResponse({ status: 0 }));
+
+  it('a quote that failed is forgotten once the next one comes back', async () => {
+    const { page, api, render } = setup();
+    api.quote.mockReturnValueOnce(offline() as never);
+    page.form.patchValue({ shippingMethodId: 1 });
+    await render();
+    expect(page.error()).toBe(en['error.network']);
+
+    page.form.patchValue({ shippingMethodId: 2 });
+    await render();
+    expect(page.error()).toBeNull();
+  });
+
+  it('an error from placing the order stays when the quote comes back', async () => {
+    const { page, api, render } = setup();
+    api.createCheckout.mockReturnValueOnce(
+      throwError(() => new HttpErrorResponse({ status: 409, error: { code: 'too_many_open_checkouts' } })) as never,
+    );
+    fill(page, '0888 123 456');
+    await page.submit();
+    expect(page.error()).toBe(en['error.too_many_open_checkouts']);
+
+    TestBed.inject(CartStore).add(1, 1);
+    await render();
+    expect(page.error()).toBe(en['error.too_many_open_checkouts']);
+  });
+});
