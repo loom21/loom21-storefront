@@ -313,6 +313,17 @@ describe('cash on delivery on the checkout page', () => {
   });
 });
 
+describe('delivery prices on the checkout page', () => {
+  it('show with VAT, as the buyer pays them; free delivery shows no price', async () => {
+    const { q, render } = setup();
+    const config = TestBed.inject(StoreConfig);
+    config.store.set({ ...config.store()!, vat: { charged: true, rate: 20 } });
+    await render();
+    expect(q('shipping-price-2')?.textContent).toContain('6.00');
+    expect(q('shipping-price-1')?.textContent?.trim()).toBe('');
+  });
+});
+
 describe('quote errors on the checkout page', () => {
   const offline = () => throwError(() => new HttpErrorResponse({ status: 0 }));
 
