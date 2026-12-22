@@ -4,6 +4,7 @@ import { Subscription } from 'rxjs';
 import { StorefrontApi } from '../../core/api/storefront-api';
 import type { Quote, QuoteLine } from '../../core/api/types';
 import { CartStore } from '../../core/cart/cart.store';
+import { freeDeliveryHint } from '../../core/courier';
 import { clampQuantity } from '../../core/format';
 import { I18n, TPipe, TextKey } from '../../core/i18n/i18n.service';
 import { SeoService } from '../../core/seo/seo.service';
@@ -85,7 +86,7 @@ import { EmptyStateComponent } from '../../shared/empty-state.component';
             <dd>{{ config.amount(q.subtotal) }}</dd>
             @if (config.store()?.shippingMethods?.length) {
               <dt>{{ 'cart.shipping' | t }}</dt>
-              <dd class="muted">{{ 'cart.shippingLater' | t }}</dd>
+              <dd class="muted">{{ (freeDelivery().reached ? 'checkout.free' : 'cart.shippingLater') | t }}</dd>
             }
             @if (q.vat.amount > 0) {
               <dt>{{ 'cart.vat' | t: { rate: q.vat.rate } }}</dt>
@@ -94,6 +95,13 @@ import { EmptyStateComponent } from '../../shared/empty-state.component';
             <dt class="totals__total">{{ 'cart.total' | t }}</dt>
             <dd class="totals__total" data-testid="cart-total">{{ config.amount(q.total, q.totalSats) }}</dd>
           </dl>
+          @if (freeDelivery().missing; as missing) {
+            <p class="notice small" data-testid="free-delivery">
+              {{ 'checkout.addForFreeDelivery' | t: { amount: config.price(missing, null) } }}
+            </p>
+          } @else if (freeDelivery().reached) {
+            <p class="notice small" data-testid="free-delivery">{{ 'checkout.freeDeliveryReached' | t }}</p>
+          }
           <p class="muted small">{{ 'cart.pricesExplained' | t }}</p>
           @if (!config.canOrder()) {
             <p class="notice">{{ 'store.checkoutUnavailable' | t }}</p>
@@ -128,6 +136,8 @@ export class CartPage {
   readonly warnings = signal<string[]>([]);
   readonly error = signal<string | null>(null);
   readonly canCheckout = computed(() => this.config.canOrder() && (this.quote()?.lines.length ?? 0) > 0);
+  /** Free delivery over an amount (loom21 docs/loom21-couriers-plan.md §7), from the store's methods and this quote. */
+  readonly freeDelivery = computed(() => freeDeliveryHint(this.config.store()?.shippingMethods ?? [], this.quote()?.subtotal ?? null));
   private request: Subscription | null = null;
 
   constructor() {

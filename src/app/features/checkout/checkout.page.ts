@@ -1,18 +1,20 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { Subscription, startWith } from 'rxjs';
 import { ApiError } from '../../core/api/api-error';
 import { StorefrontApi } from '../../core/api/storefront-api';
-import type { CheckoutMethod, CheckoutRequest, PaymentMethodName, Quote } from '../../core/api/types';
+import type { CheckoutMethod, CheckoutRequest, PaymentMethodName, Quote, ShippingMethod } from '../../core/api/types';
 import { CartStore } from '../../core/cart/cart.store';
 import { CheckoutStore, OrderAlreadyPlaced } from '../../core/checkout/checkout.store';
+import { DeliveryChoice, courierPhone, isCourierMethod } from '../../core/courier';
 import { webUrl } from '../../core/format';
 import { I18n, TPipe } from '../../core/i18n/i18n.service';
 import { SeoService } from '../../core/seo/seo.service';
 import { StoreConfig } from '../../core/store/store-config';
 import { EmptyStateComponent } from '../../shared/empty-state.component';
+import { CourierDeliveryComponent } from './courier-delivery.component';
 
 /** EU and EEA countries, then a few common others; names in the store's language (Intl.DisplayNames). */
 const COUNTRIES = [
@@ -64,11 +66,16 @@ const COUNTRIES = [
  * choice next to the online methods. Chosen, the quote asks for it (its fee in the total), the phone is required when the
  * store says so, and delivery methods that don't allow it can't be picked; the quote says when the order can't use it,
  * and why. Placing the order confirms it at once (POST …/payments with cash_on_delivery): no pay page, no polling.
+ *
+ * Courier delivery (loom21 docs/loom21-couriers-plan.md §7): an office or address method opens its picker
+ * (CourierDeliveryComponent) instead of the address form, needs the buyer's name and a phone the courier can call, and
+ * sends the destination with the quote (a live method is priced from it) and the checkout. Until the destination is
+ * chosen a live method says its price depends on it; a method over its "free over" threshold says Free.
  */
 @Component({
   selector: 'app-checkout-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, TPipe, EmptyStateComponent],
+  imports: [ReactiveFormsModule, RouterLink, TPipe, EmptyStateComponent, CourierDeliveryComponent],
   templateUrl: './checkout.page.html',
 })
 export class CheckoutPage {
@@ -114,12 +121,26 @@ export class CheckoutPage {
     initialValue: null,
   });
   private readonly method = toSignal(this.form.controls.method.valueChanges, { initialValue: this.form.controls.method.value });
-  readonly needsAddress = computed(() => this.shippingMethods().find(m => m.id === this.shippingId())?.requiresAddress ?? false);
+  readonly selectedShipping = computed(() => this.shippingMethods().find(m => m.id === this.shippingId()) ?? null);
+  readonly needsAddress = computed(() => this.selectedShipping()?.requiresAddress ?? false);
+  /** The chosen method is the merchant's courier (office or address): its picker instead of the address form. */
+  readonly courierMethod = computed(() => {
+    const m = this.selectedShipping();
+    return m && isCourierMethod(m) ? m : null;
+  });
+  /** Where the courier delivers, once the picker has it complete; let go whenever the delivery method changes. */
+  readonly delivery = signal<DeliveryChoice | null>(null);
+  private readonly picker = viewChild(CourierDeliveryComponent);
   /** Cash on delivery is the buyer's choice. */
   readonly isCod = computed(() => this.method() === 'cash_on_delivery');
-  readonly phoneRequired = computed(() => this.isCod() && !!this.cod()?.requiresPhone);
+  /** The courier calls the buyer, so a courier method needs the phone too (and the name). */
+  readonly phoneRequired = computed(() => !!this.courierMethod() || (this.isCod() && !!this.cod()?.requiresPhone));
 
   readonly quote = signal<Quote | null>(null);
+  /** The courier can't price the chosen method now (it has no price of its own): the order can't use it. */
+  readonly courierUnavailable = computed(
+    () => !!this.courierMethod() && !!this.quote()?.warnings.some(w => w.code === 'courier_unavailable'),
+  );
   /**
    * Why this order can't be paid on delivery, as the buyer reads it; null when it can (or before the first quote). A
    * delivery method that doesn't allow it doesn't grey it out: choosing it steers the delivery choice instead.
@@ -170,10 +191,10 @@ export class CheckoutPage {
     const shipping = this.shippingMethods();
     if (shipping.length === 1) this.form.controls.shippingMethodId.setValue(shipping[0].id);
 
-    effect(() => this.price(this.cart.items(), this.shippingId(), this.isCod()));
-    // The phone's rule follows the payment choice at once: paying online again drops a "Required" shown for cash on
-    // delivery, instead of keeping it until the next submit.
-    effect(() => this.phoneRules(this.phoneRequired()));
+    effect(() => this.price(this.cart.items(), this.shippingId(), this.isCod(), this.courierMethod() ? this.delivery() : null));
+    // The phone's rule follows the payment and delivery choice at once: paying online again drops a "Required" shown for
+    // cash on delivery, instead of keeping it until the next submit.
+    effect(() => this.phoneRules(this.phoneRequired(), !!this.courierMethod()));
     // The order stopped qualifying while cash on delivery was chosen (the cart grew past the maximum): back to paying
     // online, where the store has a way; the reason shows under the choice.
     effect(() => {
@@ -197,7 +218,34 @@ export class CheckoutPage {
     });
     this.form.controls.shippingMethodId.valueChanges.subscribe(() => {
       if (!this.steering) this.steeredFrom = null;
+      this.delivery.set(null);
     });
+  }
+
+  /** The picker's choice (or null while it isn't complete). */
+  delivered(choice: DeliveryChoice | null): void {
+    this.delivery.set(choice);
+  }
+
+  /**
+   * What a delivery method costs as the buyer reads it, next to its name: Free over its threshold; a live courier method
+   * its quoted price once the destination is chosen, before that that its price depends on it; else its own price.
+   */
+  shippingPrice(m: ShippingMethod): string {
+    const q = this.quote();
+    if (m.freeOverAmount != null && q && q.subtotal >= m.freeOverAmount) return this.i18n.t('checkout.free');
+    if (m.priceIsLive) {
+      const chosen = m.id === this.shippingId() && q && !q.shippingEstimated && !this.courierUnavailable() && this.delivery();
+      return chosen ? this.config.price(q.shipping, null) : this.i18n.t('checkout.priceOnDestination');
+    }
+    return m.price > 0 ? this.config.price(m.price, null) : '';
+  }
+
+  /** "Free over 50,00 €" under a method with a threshold the cart hasn't reached. */
+  freeOver(m: ShippingMethod): string | null {
+    const q = this.quote();
+    if (m.freeOverAmount == null || (q && q.subtotal >= m.freeOverAmount)) return null;
+    return this.i18n.t('checkout.freeDeliveryOver', { amount: this.config.price(m.freeOverAmount, null) });
   }
 
   /** Changes the delivery method for the buyer (not their own pick). */
@@ -218,10 +266,21 @@ export class CheckoutPage {
     return this.isCod() && !allowsCashOnDelivery;
   }
 
-  private price(items: { productId: number; quantity: number }[], shippingMethodId: number | null, cod: boolean): void {
+  private price(
+    items: { productId: number; quantity: number }[],
+    shippingMethodId: number | null,
+    cod: boolean,
+    delivery: DeliveryChoice | null,
+  ): void {
     this.quoting?.unsubscribe();
     if (!items.length) return this.quote.set(null);
-    this.quoting = this.api.quote({ items, shippingMethodId, ...(cod ? { paymentMethod: 'cash_on_delivery' as const } : {}) }).subscribe({
+    const request = {
+      items,
+      shippingMethodId,
+      ...(cod ? { paymentMethod: 'cash_on_delivery' as const } : {}),
+      ...(delivery ? { delivery: delivery.request } : {}),
+    };
+    this.quoting = this.api.quote(request).subscribe({
       next: quote => {
         this.quote.set(quote);
         // A quote that failed before is over now; an error from placing the order stays.
@@ -241,11 +300,22 @@ export class CheckoutPage {
     return control.invalid && (control.touched || this.submitted());
   }
 
-  /** The phone, required for cash on delivery when the store says so: spaces alone are no phone (the request trims them). */
-  private phoneRules(required: boolean): void {
-    const phone = this.form.controls.phone;
-    phone.setValidators(required ? [Validators.required, Validators.pattern(/\S/), Validators.maxLength(50)] : [Validators.maxLength(50)]);
+  /**
+   * The phone, required for cash on delivery when the store says so and for a courier method: spaces alone are no phone
+   * (the request trims them). For a courier it must be a number the courier can call (courierPhone), and the name is
+   * required too.
+   */
+  private phoneRules(required: boolean, courier: boolean): void {
+    const { phone, name } = this.form.controls;
+    const callable = (c: { value: string }) => (!c.value.trim() || courierPhone(c.value) ? null : { phone: true });
+    phone.setValidators([
+      ...(required ? [Validators.required, Validators.pattern(/\S/)] : []),
+      ...(courier ? [callable] : []),
+      Validators.maxLength(50),
+    ]);
     phone.updateValueAndValidity();
+    name.setValidators(courier ? [Validators.required, Validators.pattern(/\S/), Validators.maxLength(200)] : [Validators.maxLength(200)]);
+    name.updateValueAndValidity();
   }
 
   /** Address fields required only for a delivery that needs one; a delivery choice only when the store offers any. */
@@ -263,16 +333,22 @@ export class CheckoutPage {
     c.shippingMethodId.updateValueAndValidity();
     c.method.setValidators([Validators.required]);
     c.method.updateValueAndValidity();
-    this.phoneRules(this.phoneRequired());
+    this.phoneRules(this.phoneRequired(), !!this.courierMethod());
     this.form.markAllAsTouched();
-    return this.form.valid;
+    // A courier method needs its destination: the address picker's last keystrokes count without waiting.
+    if (this.courierMethod()) this.delivery.set(this.picker()?.flush() ?? null);
+    return this.form.valid && (!this.courierMethod() || !!this.delivery());
   }
 
   async submit(): Promise<void> {
     this.submitted.set(true);
     this.error.set(null);
     if (this.busy() || !this.validate() || !this.cart.items().length) {
-      if (this.form.invalid) this.error.set(this.i18n.t('error.validation_failed'));
+      if (this.form.invalid || (this.courierMethod() && !this.delivery())) this.error.set(this.i18n.t('error.validation_failed'));
+      return;
+    }
+    if (this.courierUnavailable()) {
+      this.error.set(this.i18n.t('checkout.courierUnavailable'));
       return;
     }
     if (this.isCod() && this.codUnavailable()) {
@@ -290,7 +366,7 @@ export class CheckoutPage {
 
     this.busy.set(true);
     try {
-      await this.checkoutStore.start(request);
+      await this.checkoutStore.start(request, this.deliverySummary());
       // The order exists from here on. When its payment can't be opened, the pay page says why and offers the methods
       // again: staying here would make a second order, and hold the stock twice, on the next try.
       let payError: string | null = null;
@@ -330,7 +406,7 @@ export class CheckoutPage {
     let opened = retry;
     this.busy.set(true);
     try {
-      if (!retry) await this.checkoutStore.start(request);
+      if (!retry) await this.checkoutStore.start(request, this.deliverySummary());
       opened = true;
       await this.checkoutStore.confirmCashOnDelivery();
       await this.router.navigate(['/checkout/complete'], { replaceUrl: true });
@@ -358,17 +434,23 @@ export class CheckoutPage {
     if (error.code === 'insufficient_stock') this.applyStock(error);
     // A group of variants can't be ordered: it leaves the cart (as the cart page's quote does), so the next try goes through.
     if (error.code === 'variant_required') for (const id of error.problem?.productIds ?? []) this.cart.remove(id);
-    if (error.code === 'cod_not_available' && error.problem?.reason === 'phone_required') {
+    if ((error.code === 'cod_not_available' && error.problem?.reason === 'phone_required') || error.code === 'phone_required') {
       this.form.controls.phone.setErrors({ required: true });
       this.form.controls.phone.markAsTouched();
+    }
+    if (error.code === 'name_required') {
+      this.form.controls.name.setErrors({ required: true });
+      this.form.controls.name.markAsTouched();
     }
     this.error.set(error.code === 'cod_not_available' ? this.codReason(error.problem?.reason ?? null) : this.i18n.error(error));
   }
 
   private request(v: ReturnType<typeof this.form.getRawValue>): CheckoutRequest {
+    const delivery = this.courierMethod() ? this.delivery() : null;
     return {
       items: this.cart.items(),
       shippingMethodId: v.shippingMethodId,
+      ...(delivery ? { delivery: delivery.request } : {}),
       note: v.note.trim() || null,
       buyer: {
         email: v.email.trim(),
@@ -386,6 +468,11 @@ export class CheckoutPage {
           : null,
       },
     };
+  }
+
+  /** Where a courier delivers, for the confirmation page; null for any other method. */
+  private deliverySummary() {
+    return (this.courierMethod() && this.delivery()?.summary) || null;
   }
 
   /** "Only 2 left": the cart takes what is available, and drops what is gone. */

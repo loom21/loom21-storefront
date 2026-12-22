@@ -4,10 +4,14 @@ import { firstValueFrom } from 'rxjs';
 import { ApiError } from '../api/api-error';
 import { StorefrontApi } from '../api/storefront-api';
 import type { Checkout, CheckoutMethod, CheckoutRequest, CheckoutStatus, CodPaymentStatus, Payment, PaymentMethodName } from '../api/types';
+import type { DeliverySummary } from '../courier';
 import { newIdempotencyKey } from '../format';
 import { TENANT } from '../tenant/tenant';
 
-/** What a reload needs to resume: the checkout and the payment on screen. Never the buyer's details. */
+/**
+ * What a reload needs to resume: the checkout and the payment on screen, and for a courier method where it goes (for the
+ * confirmation page; the API's answers don't say). Never the buyer's contact details.
+ */
 export interface SavedCheckout {
   token: string;
   expiresAt: string;
@@ -15,6 +19,7 @@ export interface SavedCheckout {
   currency: string;
   paymentMethods: PaymentMethodName[];
   payment?: Payment;
+  delivery?: DeliverySummary | null;
 }
 
 /**
@@ -31,6 +36,8 @@ export interface CompletedOrder {
   amountDueOnDelivery?: number | null;
   codFee?: number | null;
   instructions?: string | null;
+  /** A courier method's office or address, as the buyer chose it. */
+  delivery?: DeliverySummary | null;
   /** The confirmation page has emptied the cart for this order: opened again later, it leaves the cart alone. */
   cartCleared?: boolean;
 }
@@ -83,7 +90,7 @@ export class CheckoutStore {
    * from before (the buyer went back and changed something) is let go first, so its stock isn't held twice; when it
    * turns out to be an order already, this throws OrderAlreadyPlaced instead of making a second one.
    */
-  async start(request: CheckoutRequest): Promise<SavedCheckout> {
+  async start(request: CheckoutRequest, delivery: DeliverySummary | null = null): Promise<SavedCheckout> {
     const body = JSON.stringify(request);
     if (this.checkout()) await this.release();
     if (this.attempt?.body !== body) this.attempt = { key: newIdempotencyKey(), body };
@@ -95,6 +102,7 @@ export class CheckoutStore {
       total: created.total,
       currency: created.currency,
       paymentMethods: created.paymentMethods,
+      ...(delivery ? { delivery } : {}),
     };
     this.save(saved);
     this.status.set(null);
@@ -120,6 +128,7 @@ export class CheckoutStore {
       amountDueOnDelivery: payment.amountDueOnDelivery,
       codFee: payment.codFee,
       instructions: payment.instructions,
+      ...(current.delivery ? { delivery: current.delivery } : {}),
     };
     this.write(this.doneKey, order);
     this.forget();
@@ -286,7 +295,8 @@ export class CheckoutStore {
   }
 
   private complete(status: CheckoutStatus, token: string): void {
-    this.write(this.doneKey, this.toCompleted(status, token, null));
+    const delivery = this.checkout()?.delivery;
+    this.write(this.doneKey, { ...this.toCompleted(status, token, null), ...(delivery ? { delivery } : {}) });
     this.forget();
   }
 
@@ -302,6 +312,7 @@ export class CheckoutStore {
       amountDueOnDelivery: status.amountDueOnDelivery ?? before?.amountDueOnDelivery ?? null,
       codFee: before?.codFee ?? null,
       instructions: before?.instructions ?? null,
+      ...(before?.delivery ? { delivery: before.delivery } : {}),
       cartCleared: before?.cartCleared ?? false,
     };
   }

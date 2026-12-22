@@ -8,6 +8,8 @@ import type {
   Checkout,
   CheckoutRequest,
   CheckoutStatus,
+  CourierCity,
+  CourierOffice,
   MessageReceived,
   MessageRequest,
   Page,
@@ -85,9 +87,24 @@ export class StorefrontApi {
     return this.http.post<T>(this.base + path, body, { headers }).pipe(catchError(e => throwError(() => ApiError.from(e))));
   }
 
-  /** The store; with a theme preview token from the page's ?preview= (the admin's Preview button), the previewed look. */
+  /**
+   * The store; with a theme preview token from the page's ?preview= (the admin's Preview button), the previewed look.
+   * features=courier: this store has the office and address pickers, so the API lists its courier shipping methods
+   * (loom21 docs/loom21-couriers-plan.md §5; released Buy buttons don't ask, and never see them).
+   */
   store(preview?: string | null): Observable<Store> {
-    return this.get<Store>('/store', preview ? new HttpParams().set('preview', preview) : undefined);
+    const params = new HttpParams().set('features', 'courier');
+    return this.get<Store>('/store', preview ? params.set('preview', preview) : params);
+  }
+
+  /** The courier's offices and lockers whose name, city or address has `q` (or whose code it is), for the office picker. */
+  courierOffices(courier: string, q: string): Observable<CourierOffice[]> {
+    return this.get<CourierOffice[]>(`/couriers/${encodeURIComponent(courier)}/offices`, new HttpParams().set('q', q));
+  }
+
+  /** The courier's cities matching `q` (a name, part of one, or a postcode), exact matches first, for an address delivery. */
+  courierCities(courier: string, q: string, limit = 10): Observable<CourierCity[]> {
+    return this.get<CourierCity[]>(`/couriers/${encodeURIComponent(courier)}/cities`, new HttpParams().set('q', q).set('limit', limit));
   }
 
   categories(): Observable<Category[]> {

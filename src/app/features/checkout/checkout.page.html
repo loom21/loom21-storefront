@@ -51,8 +51,18 @@
               }
             </label>
             <label class="field">
-              <span>{{ 'checkout.name' | t }}</span>
-              <input type="text" formControlName="name" autocomplete="name" data-testid="name" />
+              <span>{{ 'checkout.name' | t }}{{ courierMethod() ? ' *' : '' }}</span>
+              <input
+                type="text"
+                formControlName="name"
+                autocomplete="name"
+                data-testid="name"
+                [required]="!!courierMethod()"
+                [attr.aria-invalid]="invalid('name')"
+              />
+              @if (invalid('name')) {
+                <small class="field__error" data-testid="name-error">{{ 'checkout.required' | t }}</small>
+              }
             </label>
             <label class="field">
               <span>{{ 'checkout.phone' | t }}{{ phoneRequired() ? ' *' : '' }}</span>
@@ -65,11 +75,15 @@
                 [attr.aria-invalid]="invalid('phone')"
                 [attr.aria-describedby]="phoneRequired() ? 'phone-hint' : null"
               />
-              @if (phoneRequired()) {
-                <small id="phone-hint" class="muted">{{ 'checkout.cod.phoneHint' | t }}</small>
+              @if (courierMethod()) {
+                <small id="phone-hint" class="muted" data-testid="phone-hint">{{ 'checkout.phoneForCourier' | t }}</small>
+              } @else if (phoneRequired()) {
+                <small id="phone-hint" class="muted" data-testid="phone-hint">{{ 'checkout.cod.phoneHint' | t }}</small>
               }
               @if (invalid('phone')) {
-                <small class="field__error" data-testid="phone-error">{{ 'checkout.required' | t }}</small>
+                <small class="field__error" data-testid="phone-error">{{
+                  (form.controls.phone.hasError('phone') ? 'checkout.invalidPhone' : 'checkout.required') | t
+                }}</small>
               }
             </label>
           </fieldset>
@@ -90,17 +104,27 @@
                     >{{ m.name }}
                     @if (shippingBlocked(m.allowsCashOnDelivery)) {
                       <small class="muted choice__note">{{ 'checkout.cod.notWithShipping' | t }}</small>
+                    } @else if (freeOver(m); as free) {
+                      <small class="muted choice__note" [attr.data-testid]="'free-over-' + m.id">{{ free }}</small>
                     }
                   </span>
-                  <span class="choice__price" [attr.data-testid]="'shipping-price-' + m.id">{{
-                    m.price > 0 ? config.price(m.price, null) : ''
-                  }}</span>
+                  <span class="choice__price" [attr.data-testid]="'shipping-price-' + m.id">{{ shippingPrice(m) }}</span>
                 </label>
               }
               @if (invalid('shippingMethodId')) {
                 <small class="field__error">{{ 'checkout.required' | t }}</small>
               }
+              @if (courierUnavailable()) {
+                <p class="notice notice--error small" role="alert" data-testid="courier-unavailable">
+                  {{ 'checkout.courierUnavailable' | t }}
+                </p>
+              }
             </fieldset>
+          }
+
+          <!-- A new picker per courier method (tracked by id), so a choice never carries over to another method. -->
+          @for (m of courierMethod() ? [courierMethod()!] : []; track m.id) {
+            <app-courier-delivery [method]="m" [invalid]="submitted()" (choice)="delivered($event)" />
           }
 
           @if (needsAddress()) {
@@ -209,9 +233,22 @@
             <dl class="totals">
               <dt>{{ 'cart.subtotal' | t }}</dt>
               <dd>{{ config.amount(q.subtotal) }}</dd>
-              @if (q.shipping > 0) {
+              @if (q.shippingEstimated && courierMethod()) {
                 <dt>{{ 'cart.shipping' | t }}</dt>
-                <dd>{{ config.amount(q.shipping) }}</dd>
+                <!-- The method's own price until the courier prices the destination: the total holds it, so it shows. -->
+                <dd data-testid="summary-shipping">
+                  @if (q.shipping > 0) {
+                    {{ config.amount(q.shipping) }} <small class="muted">{{ 'checkout.estimated' | t }}</small>
+                  } @else {
+                    <span class="muted">{{ 'checkout.priceOnDestination' | t }}</span>
+                  }
+                </dd>
+              } @else if (q.shipping > 0) {
+                <dt>{{ 'cart.shipping' | t }}</dt>
+                <dd data-testid="summary-shipping">{{ config.amount(q.shipping) }}</dd>
+              } @else if (selectedShipping()?.freeOverAmount != null && q.subtotal >= selectedShipping()!.freeOverAmount!) {
+                <dt>{{ 'cart.shipping' | t }}</dt>
+                <dd data-testid="summary-shipping">{{ 'checkout.free' | t }}</dd>
               }
               @if (q.codFee) {
                 <dt>{{ 'checkout.cod.fee' | t }}</dt>
@@ -240,7 +277,9 @@
           <button
             type="submit"
             class="button button--primary button--wide"
-            [disabled]="busy() || !config.canOrder() || (!methods().length && !cod()) || (isCod() && !!codUnavailable())"
+            [disabled]="
+              busy() || !config.canOrder() || (!methods().length && !cod()) || (isCod() && !!codUnavailable()) || courierUnavailable()
+            "
             data-testid="pay"
           >
             @if (busy()) {

@@ -44,6 +44,48 @@ export interface ShippingMethod {
   requiresAddress: boolean;
   /** Buyers may pay cash on delivery with this method (false whenever the store doesn't offer it). */
   allowsCashOnDelivery: boolean;
+  /**
+   * flat: today's (requiresAddress says whether it takes buyer.shippingAddress); office: to one of the courier's offices or
+   * lockers; address: to the door. Courier methods take `delivery` instead of an address, and need the buyer's name and phone.
+   */
+  deliveryType: DeliveryType;
+  /** The courier (econt), null for a flat method. */
+  courier: string | null;
+  /** Free when the products' subtotal before VAT is at least this (any method); null = never. */
+  freeOverAmount: number | null;
+  /** The courier prices it once the destination is known; until then `price` is an estimate. */
+  priceIsLive: boolean;
+}
+
+export type DeliveryType = 'flat' | 'office' | 'address';
+
+/** One of the courier's offices or lockers (GET /couriers/{courier}/offices). */
+export interface CourierOffice {
+  code: string;
+  kind: 'office' | 'locker' | string;
+  name: string;
+  city: string;
+  postcode: string | null;
+  address: string;
+  lat: number | null;
+  lng: number | null;
+}
+
+/** One of the courier's cities (GET /couriers/{courier}/cities), for an address delivery. */
+export interface CourierCity {
+  id: string;
+  name: string;
+  region: string | null;
+  postcode: string | null;
+}
+
+/** Where a courier method delivers: { officeCode } for an office method, { cityId, street, number, details } for an address one. */
+export interface DeliveryRequest {
+  officeCode?: string | null;
+  cityId?: string | null;
+  street?: string | null;
+  number?: string | null;
+  details?: string | null;
 }
 
 /** The store's cash on delivery (GET /store), null when it isn't offered. */
@@ -368,6 +410,8 @@ export interface QuoteRequest {
   shippingMethodId?: number | null;
   /** cash_on_delivery adds its fee to the total when the order may use it. */
   paymentMethod?: CheckoutMethod | null;
+  /** A courier method's destination: a live method is priced from it. */
+  delivery?: DeliveryRequest | null;
 }
 
 export interface QuoteLine {
@@ -382,7 +426,16 @@ export interface QuoteLine {
 }
 
 export interface QuoteWarning {
-  code: 'product_unavailable' | 'quantity_over_max' | 'out_of_stock' | 'variant_required' | 'shipping_method_unknown' | string;
+  code:
+    | 'product_unavailable'
+    | 'quantity_over_max'
+    | 'out_of_stock'
+    | 'variant_required'
+    | 'shipping_method_unknown'
+    | 'shipping_method_unavailable'
+    | 'delivery_incomplete'
+    | 'courier_unavailable'
+    | string;
   productId: number | null;
   message: string;
 }
@@ -401,6 +454,8 @@ export interface Quote {
   codFee: number | null;
   /** Whether this order may be paid on delivery; null when the store doesn't offer it. */
   cashOnDelivery: { available: boolean; reason: CodReason | null } | null;
+  /** A live courier method without its destination yet: `shipping` is the method's own price, not the courier's. */
+  shippingEstimated: boolean;
 }
 
 export interface BuyerAddress {
@@ -423,6 +478,8 @@ export interface Buyer {
 export interface CheckoutRequest {
   items: CartItem[];
   shippingMethodId?: number | null;
+  /** A courier method's destination (part of the Idempotency-Key's body). */
+  delivery?: DeliveryRequest | null;
   buyer: Buyer;
   note?: string | null;
 }

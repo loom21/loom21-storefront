@@ -189,6 +189,85 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/storefront/v1/couriers/{courier}/offices': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          q?: string;
+        };
+        header?: never;
+        path: {
+          courier: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Success */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CourierOfficeResponse'][];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/storefront/v1/couriers/{courier}/cities': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          q?: string;
+          limit?: number;
+        };
+        header?: never;
+        path: {
+          courier: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Success */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CourierCityResponse'][];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/storefront/v1/messages': {
     parameters: {
       query?: never;
@@ -500,6 +579,7 @@ export interface paths {
       parameters: {
         query?: {
           preview?: string;
+          features?: string;
         };
         header?: never;
         path?: never;
@@ -724,6 +804,7 @@ export interface components {
       items: components['schemas']['CartItemRequest'][];
       /** Format: int32 */
       shippingMethodId?: number | null;
+      delivery?: components['schemas']['DeliveryRequest'];
       buyer: components['schemas']['BuyerRequest'];
       note?: string | null;
     };
@@ -767,10 +848,35 @@ export interface components {
       help?: string | null;
       options?: string[] | null;
     };
+    CourierCityResponse: {
+      id?: string | null;
+      name?: string | null;
+      region?: string | null;
+      postcode?: string | null;
+    };
+    CourierOfficeResponse: {
+      code?: string | null;
+      kind?: string | null;
+      name?: string | null;
+      city?: string | null;
+      postcode?: string | null;
+      address?: string | null;
+      /** Format: double */
+      lat?: number | null;
+      /** Format: double */
+      lng?: number | null;
+    };
     CustomFieldResponse: {
       name?: string | null;
       label?: string | null;
       value?: unknown;
+    };
+    DeliveryRequest: {
+      officeCode?: string | null;
+      cityId?: string | null;
+      street?: string | null;
+      number?: string | null;
+      details?: string | null;
     };
     FacetAvailabilityResponse: {
       /** Format: int32 */
@@ -1042,6 +1148,7 @@ export interface components {
       items: components['schemas']['CartItemRequest'][];
       /** Format: int32 */
       shippingMethodId?: number | null;
+      delivery?: components['schemas']['DeliveryRequest'];
       paymentMethod?: string | null;
     };
     QuoteResponse: {
@@ -1061,6 +1168,7 @@ export interface components {
       /** Format: double */
       codFee?: number | null;
       cashOnDelivery?: components['schemas']['CashOnDeliveryAvailabilityResponse'];
+      shippingEstimated?: boolean;
     };
     QuoteVatResponse: {
       /** Format: double */
@@ -1082,6 +1190,11 @@ export interface components {
       price?: number;
       requiresAddress?: boolean;
       allowsCashOnDelivery?: boolean;
+      deliveryType?: string | null;
+      courier?: string | null;
+      /** Format: double */
+      freeOverAmount?: number | null;
+      priceIsLive?: boolean;
     };
     SitemapEntryResponse: {
       slug?: string | null;

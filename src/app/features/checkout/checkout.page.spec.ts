@@ -64,6 +64,7 @@ function quoteFor(total: number) {
       warnings: [],
       codFee,
       cashOnDelivery: { available: !reason, reason },
+      shippingEstimated: false,
     } as Quote);
   };
 }

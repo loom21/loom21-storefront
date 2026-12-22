@@ -44,7 +44,11 @@
 //                            photos, and boots in ten sizes; for the artist's store a print in three sizes; stock and
 //                            price above take a variant's id too),
 //                            cod (cash on delivery for every store: { fee, minOrderTotal, maxOrderTotal, requiresPhone,
-//                            instructions, shipping: ids that allow it (the courier when not set), alone: no online methods }) }
+//                            instructions, shipping: ids that allow it (the courier and both Econt methods when not
+//                            set), alone: no online methods }),
+//                            couriers (Econt for every store, loom21 docs/loom21-couriers-plan.md §5: GET /store?features=
+//                            courier adds "Еконт до офис" (3, live: each office its own price) and "Еконт до адрес" (4,
+//                            fixed €6); GET /couriers/econt/offices|cities; { freeOver, officePrice, unavailable }) }
 // GET /products/facets answers like the API's (M1): each facet counted with the other filters (its own left out).
 //   GET  /__test/messages  the messages POST /messages kept (never a filled honeypot's)
 //   POST /__test/pay       pays every open checkout
@@ -541,10 +545,123 @@ const SHIPPING = [
   { id: 1, name: 'Pickup', price: 0, requiresAddress: false },
   { id: 2, name: 'Courier', price: 5, requiresAddress: true },
 ];
-/** The store's shipping methods; with cash on delivery on, the ones in cod.shipping allow it (the courier when not set). */
-const shippingMethodsOf = () => {
+/**
+ * Econt delivery (loom21 docs/loom21-couriers-plan.md §5), for every store when __test/config sets couriers:
+ * { freeOver (both methods' freeOverAmount, before VAT), officePrice (the office method's own price, 4 when not set: what
+ * it costs without a destination, or when the courier fails), unavailable (the courier doesn't answer) }. The office
+ * method prices live (each office its own price), the address method is fixed. Listed only to clients that ask with
+ * GET /store?features=courier, as the real API does.
+ */
+const couriers = () => state.config.couriers ?? null;
+const courierMethods = () => {
+  const c = couriers();
+  if (!c) return [];
+  const flat = { requiresAddress: false, courier: 'econt', freeOverAmount: c.freeOver ?? null };
+  return [
+    { id: 3, name: 'Еконт до офис', price: c.officePrice ?? 4, deliveryType: 'office', priceIsLive: true, ...flat },
+    { id: 4, name: 'Еконт до адрес', price: 6, deliveryType: 'address', priceIsLive: false, ...flat },
+  ];
+};
+/** Econt's offices: Sofia's (a locker among them) and Plovdiv's; a mobile station the API never lists. Price before VAT. */
+const OFFICES = [
+  { code: '1127', kind: 'office', name: 'София Център', city: 'София', postcode: '1000', address: 'ул. Граф Игнатиев 15', price: 4.5 },
+  { code: '1135', kind: 'office', name: 'София Лозенец', city: 'София', postcode: '1164', address: 'бул. Черни връх 32', price: 4.8 },
+  {
+    code: '1290',
+    kind: 'locker',
+    name: 'Еконтомат Mall Sofia',
+    city: 'София',
+    postcode: '1303',
+    address: 'бул. Ал. Стамболийски 101',
+    price: 3.9,
+  },
+  {
+    code: '4001',
+    kind: 'office',
+    name: 'Пловдив Централна гара',
+    city: 'Пловдив',
+    postcode: '4000',
+    address: 'бул. Христо Ботев 47',
+    price: 5.2,
+  },
+  {
+    code: '4017',
+    kind: 'locker',
+    name: 'Еконтомат Пловдив Мол',
+    city: 'Пловдив',
+    postcode: '4003',
+    address: 'бул. Менделеев 3',
+    price: 4.1,
+  },
+].map(o => ({ ...o, lat: null, lng: null }));
+const MOBILE_OFFICE = '9999';
+const CITIES = [
+  { id: '41', name: 'София', region: 'София-град', postcode: '1000' },
+  { id: '64', name: 'Пловдив', region: 'Пловдив', postcode: '4000' },
+  { id: '70', name: 'Варна', region: 'Варна', postcode: '9000' },
+  { id: '412', name: 'Сопот', region: 'Пловдив', postcode: '4330' },
+];
+const publicOffice = ({ price, ...o }) => o;
+const contains = (text, q) => text.toLowerCase().includes(q.toLowerCase());
+
+/**
+ * A courier method's shipping for a quote, as StorefrontDelivery.PriceAsync: free over the threshold; without a checked
+ * destination warning delivery_incomplete (a live method then costs its own price, estimated); a courier that fails costs
+ * the method's own price, or with 0 is unavailable (shipping 0, warning courier_unavailable).
+ */
+function courierShipping(method, delivery, subtotal) {
+  const resolved = resolveDelivery(method, delivery);
+  const incomplete = resolved ? null : { code: 'delivery_incomplete', productId: null, message: 'Choose where to deliver.' };
+  if (method.freeOverAmount != null && subtotal >= method.freeOverAmount) return { price: 0, warning: incomplete };
+  if (!method.priceIsLive) return { price: method.price, warning: incomplete };
+  if (!resolved) return { price: method.price, estimated: true, warning: incomplete };
+  if (!couriers().unavailable) return { price: resolved.office.price };
+  if (method.price > 0) return { price: method.price };
+  return {
+    price: 0,
+    unavailable: true,
+    warning: { code: 'courier_unavailable', productId: null, message: "The courier can't price this delivery right now." },
+  };
+}
+
+/** The destination checked against the courier's lists, null when it isn't complete or one of theirs. */
+function resolveDelivery(method, d) {
+  if (!d) return null;
+  if (method.deliveryType === 'office') {
+    const office = OFFICES.find(o => o.code === d.officeCode?.trim());
+    return office ? { office } : null;
+  }
+  const city = CITIES.find(c => c.id === d.cityId?.trim());
+  return city && d.street?.trim() ? { city } : null;
+}
+
+/** The buyer's phone for a courier (StorefrontPhones.Normalize): +359… for Bulgarian numbers, others 6–20 digits. */
+function courierPhone(phone) {
+  const t = phone?.trim();
+  if (!t || t.length > 40 || !/^\+?[0-9 ()\-./]+$/.test(t)) return null;
+  let plus = t.startsWith('+');
+  let digits = t.replace(/\D/g, '');
+  if (!plus && digits.startsWith('00')) {
+    plus = true;
+    digits = digits.slice(2);
+  }
+  if (!plus && (digits.length === 9 || digits.length === 10) && digits[0] === '0') return '+359' + digits.slice(1);
+  if (digits.startsWith('359') && (digits.length === 11 || digits.length === 12)) return '+' + digits;
+  if (digits.length < 6 || digits.length > 20) return null;
+  return plus ? '+' + digits : digits;
+}
+
+/**
+ * The store's shipping methods; with cash on delivery on, the ones in cod.shipping allow it (the courier and both Econt
+ * methods when not set). `courier`: the client asked for courier methods (?features=courier).
+ */
+const shippingMethodsOf = (courier = true) => {
   const c = cod();
-  return SHIPPING.map(m => ({ ...m, allowsCashOnDelivery: !!c && !state.config.bitcoinOnly && (c.shipping ?? [2]).includes(m.id) }));
+  const flat = SHIPPING.map(m => ({ ...m, deliveryType: 'flat', courier: null, freeOverAmount: null, priceIsLive: false }));
+  return [...flat, ...(courier ? courierMethods() : [])].map(m => ({
+    ...m,
+    allowsCashOnDelivery: !!c && !state.config.bitcoinOnly && (c.shipping ?? [2, 3, 4]).includes(m.id),
+  }));
 };
 
 /**
@@ -896,7 +1013,7 @@ function look(savedTheme, legacyAccent, preview) {
 }
 
 /** The store; `preview` ({ theme, themeSettings }) shows instead of the saved look, as for a good ?preview= token. */
-function store(preview = null) {
+function store(preview = null, courier = false) {
   const c = state.config;
   if (isGallery())
     return {
@@ -906,7 +1023,7 @@ function store(preview = null) {
       currency: 'EUR',
       // bitcoinOnly here only takes the card away (the home page's payment line).
       paymentMethods: onlineMethods(),
-      shippingMethods: shippingMethodsOf(),
+      shippingMethods: shippingMethodsOf(courier),
       bitcoin: { hidePrices: false, bitcoinOnly: false },
       vat: { charged: false, rate: 0 },
       stockDisplay: 'hidden',
@@ -933,7 +1050,7 @@ function store(preview = null) {
     supportEmail: 'help@bees.example',
     currency: 'EUR',
     paymentMethods: onlineMethods(),
-    shippingMethods: shippingMethodsOf(),
+    shippingMethods: shippingMethodsOf(courier),
     bitcoin: { hidePrices: c.hidePrices, bitcoinOnly: c.bitcoinOnly },
     vat: { charged: true, rate: 20 },
     stockDisplay: 'bucket',
@@ -957,7 +1074,10 @@ function store(preview = null) {
   };
 }
 
-function quote(items, shippingMethodId, paymentMethod = null) {
+/** Marks a quote whose courier method the courier can't price (not sent: JSON leaves symbols out). */
+const UNAVAILABLE = Symbol('courier unavailable');
+
+function quote(items, shippingMethodId, paymentMethod = null, delivery = null) {
   const lines = [];
   const warnings = [];
   for (const item of items) {
@@ -995,7 +1115,9 @@ function quote(items, shippingMethodId, paymentMethod = null) {
   const subtotal = +lines.reduce((s, l) => s + l.lineTotal, 0).toFixed(2);
   const method = shippingMethodsOf().find(m => m.id === shippingMethodId);
   if (shippingMethodId != null && !method) warnings.push({ code: 'shipping_method_unknown', productId: null, message: 'Unknown method.' });
-  const shipping = method?.price ?? 0;
+  const courier = method?.courier ? courierShipping(method, delivery, subtotal) : null;
+  if (courier?.warning) warnings.push(courier.warning);
+  const shipping = courier ? courier.price : method?.freeOverAmount != null && subtotal >= method.freeOverAmount ? 0 : (method?.price ?? 0);
   const vat = +((subtotal + shipping) * 0.2).toFixed(2);
   const before = +(subtotal + shipping + vat).toFixed(2);
   // Cash on delivery: whether this order may use it, and with paymentMethod cash_on_delivery its fee (and the fee's VAT).
@@ -1014,6 +1136,9 @@ function quote(items, shippingMethodId, paymentMethod = null) {
     warnings,
     codFee,
     cashOnDelivery: cod() ? { available: !reason, reason } : null,
+    shippingEstimated: !!courier?.estimated,
+    // Not the API's: the checkout refuses a method the courier can't price.
+    [UNAVAILABLE]: !!courier?.unavailable,
   };
 }
 
@@ -1160,8 +1285,31 @@ const server = createServer(async (req, res) => {
     if (state.config.failStore) return problem(res, 500, 'internal_error');
     // Like the real API: a preview is never cached; a token it doesn't know gives the saved look with preview: false.
     const token = url.searchParams.get('preview');
-    if (token === null) return send(res, 200, store());
-    return send(res, 200, store(state.config.previews?.[token] ?? null), 'application/json', { 'Cache-Control': 'no-store' });
+    const courier = (url.searchParams.get('features') ?? '').split(',').some(f => f.trim().toLowerCase() === 'courier');
+    if (token === null) return send(res, 200, store(null, courier));
+    return send(res, 200, store(state.config.previews?.[token] ?? null, courier), 'application/json', { 'Cache-Control': 'no-store' });
+  }
+  // The courier's offices and cities for the pickers: 404 unless one of the store's courier methods uses that courier.
+  if (req.method === 'GET' && (m = route.match(/^\/couriers\/([^/]+)\/(offices|cities)$/))) {
+    if (m[1] !== 'econt' || !couriers()) return problem(res, 404, 'not_found');
+    const q = (url.searchParams.get('q') ?? '').trim();
+    if (m[2] === 'offices')
+      return send(
+        res,
+        200,
+        OFFICES.filter(o => !q || o.code === q || contains(o.name, q) || contains(o.city, q) || contains(o.address, q)).map(publicOffice),
+      );
+    if (!q) return problem(res, 422, 'validation_failed', { errors: { q: ['required'] } });
+    const limit = Math.min(50, Math.max(1, Number(url.searchParams.get('limit')) || 20));
+    const rank = c =>
+      c.name.toLowerCase() === q.toLowerCase() || c.postcode === q ? 0 : c.name.toLowerCase().startsWith(q.toLowerCase()) ? 1 : 2;
+    return send(
+      res,
+      200,
+      CITIES.filter(c => c.postcode === q || contains(c.name, q))
+        .sort((a, b) => rank(a) - rank(b) || a.name.length - b.name.length)
+        .slice(0, limit),
+    );
   }
   if (req.method === 'GET' && route === '/categories') return send(res, 200, catalog().categories);
   if (req.method === 'GET' && route === '/pages')
@@ -1309,7 +1457,7 @@ const server = createServer(async (req, res) => {
     if (!b?.items?.length) return problem(res, 422, 'validation_failed', { errors: { items: ['required'] } });
     if (b.paymentMethod != null && !['lightning', 'onchain', 'card', 'cash_on_delivery'].includes(b.paymentMethod))
       return problem(res, 422, 'validation_failed', { errors: { paymentMethod: ['unknown'] } });
-    return send(res, 200, quote(b.items, b.shippingMethodId ?? null, b.paymentMethod ?? null));
+    return send(res, 200, quote(b.items, b.shippingMethodId ?? null, b.paymentMethod ?? null, b.delivery ?? null));
   }
 
   // A demo store refuses whatever would make an order or a message, first (the real API: StorefrontApiException.DemoStore).
@@ -1350,7 +1498,17 @@ const server = createServer(async (req, res) => {
         short.push({ productId: p.id, requested: item.quantity, available: Math.max(0, stockOf(p)) });
     }
     if (short.length) return problem(res, 409, 'insufficient_stock', { lines: short });
-    const q = quote(b.items, b.shippingMethodId ?? null);
+    // A courier method: a destination from the courier's lists, the buyer's name and a phone the courier can call.
+    const courierMethod = courierMethods().find(m => m.id === b.shippingMethodId);
+    let phone = b.buyer.phone ?? null;
+    if (courierMethod) {
+      if (!resolveDelivery(courierMethod, b.delivery)) return problem(res, 422, 'delivery_invalid', { errors: { delivery: ['invalid'] } });
+      if (!b.buyer.name?.trim()) return problem(res, 422, 'name_required', { errors: { 'buyer.name': ['required'] } });
+      phone = courierPhone(b.buyer.phone);
+      if (!phone) return problem(res, 422, 'phone_required', { errors: { 'buyer.phone': ['required'] } });
+    }
+    const q = quote(b.items, b.shippingMethodId ?? null, null, courierMethod ? b.delivery : null);
+    if (q[UNAVAILABLE]) return problem(res, 422, 'validation_failed', { errors: { shippingMethodId: ['courier_unavailable'] } });
     const token = 'chk_' + randomUUID().replace(/-/g, '');
     const checkout = {
       token,
@@ -1359,9 +1517,10 @@ const server = createServer(async (req, res) => {
       expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
       total: q.total,
       email: b.buyer.email,
-      phone: b.buyer.phone ?? null,
+      phone,
       items: b.items,
       shippingMethodId: b.shippingMethodId ?? null,
+      delivery: courierMethod ? b.delivery : null,
       payment: null,
       payments: 0,
     };
@@ -1390,10 +1549,10 @@ const server = createServer(async (req, res) => {
         if (c.cod) return send(res, 201, c.cod.response);
         if (c.status === 'expired') return problem(res, 409, 'checkout_expired');
         if (c.status !== 'awaiting_payment') return problem(res, 409, 'checkout_not_awaiting');
-        const q = quote(c.items, c.shippingMethodId);
+        const q = quote(c.items, c.shippingMethodId, null, c.delivery);
         const reason = codReason(q.total, c.shippingMethodId, c.phone);
         if (reason) return problem(res, 422, 'cod_not_available', { reason });
-        const priced = quote(c.items, c.shippingMethodId, 'cash_on_delivery');
+        const priced = quote(c.items, c.shippingMethodId, 'cash_on_delivery', c.delivery);
         const response = {
           paymentId: 'cod_' + c.id,
           method,

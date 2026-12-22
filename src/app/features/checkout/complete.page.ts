@@ -12,6 +12,9 @@ import { StoreConfig } from '../../core/store/store-config';
  * A cash-on-delivery order (loom21 docs/loom21-cash-on-delivery-plan.md §7) is placed, not paid: its number, what to
  * pay the courier and the merchant's instructions, no receipt until it is paid. Opened again later, the page asks
  * GET /checkouts/{token} how it stands: still awaiting the cash, paid (with the receipt), or not collected.
+ *
+ * A courier delivery (loom21 docs/loom21-couriers-plan.md §7) says where it goes: the office's name and address, or the
+ * street address, as the buyer chose it at checkout (kept with the checkout in the tab).
  */
 @Component({
   selector: 'app-complete-page',
@@ -65,6 +68,20 @@ import { StoreConfig } from '../../core/store/store-config';
         }
       } @else {
         <h1>{{ 'complete.title' | t }}</h1>
+      }
+      @if (order()?.delivery; as d) {
+        <section class="complete__delivery" data-testid="delivery-to">
+          <h2 class="small muted">{{ (d.kind === 'office' ? 'complete.deliveryToOffice' : 'complete.deliveryTo') | t }}</h2>
+          <p>
+            <strong>{{ d.title }}</strong>
+            @if (d.locker) {
+              <span class="badge">{{ 'checkout.locker' | t }}</span>
+            }
+            @for (line of d.lines; track $index) {
+              <br />{{ line }}
+            }
+          </p>
+        </section>
       }
       <a class="button button--primary" routerLink="/">{{ 'complete.continue' | t }}</a>
     </div>

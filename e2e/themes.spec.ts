@@ -155,7 +155,7 @@ test.describe('theme preview', () => {
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'gallery');
     await expect(page.getByTestId('preview-label')).toHaveText('Preview');
     const log = (await (await request.get(`${MOCK}/__test/log`)).json()) as { path: string; origin: string | null }[];
-    expect(log.some(c => c.path === '/store?preview=good' && c.origin === DEFAULT)).toBe(true);
+    expect(log.some(c => c.path === '/store?features=courier&preview=good' && c.origin === DEFAULT)).toBe(true);
   });
 
   test('an expired token shows the saved look and a notice, on that page view only', async ({ page, request }) => {
