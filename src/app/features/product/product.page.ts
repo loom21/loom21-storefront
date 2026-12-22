@@ -282,7 +282,7 @@ const NO_RELATED: Related = { prints: [], original: null, more: [], shipping: nu
                   </div>
                   @if (added()) {
                     <p class="added" role="status">
-                      {{ 'product.added' | t }} · <a routerLink="/cart">{{ 'product.viewCart' | t }}</a>
+                      {{ (full() ? 'cart.full' : 'product.added') | t }} · <a routerLink="/cart">{{ 'product.viewCart' | t }}</a>
                     </p>
                   }
                 } @else if (pill === 'sold' && commissionLink(); as product) {
@@ -515,7 +515,7 @@ const NO_RELATED: Related = { prints: [], original: null, more: [], shipping: nu
                 </div>
                 @if (added()) {
                   <p class="added" role="status">
-                    {{ 'product.added' | t }} · <a routerLink="/cart">{{ 'product.viewCart' | t }}</a>
+                    {{ (full() ? 'cart.full' : 'product.added') | t }} · <a routerLink="/cart">{{ 'product.viewCart' | t }}</a>
                   </p>
                 }
                 @if (messageLink(); as link) {
@@ -590,6 +590,8 @@ export class ProductPage {
   readonly photo = signal(0);
   readonly quantity = signal(1);
   readonly added = signal(false);
+  /** The last add found the cart full (MAX_CART_LINES): the line under the button says so instead. */
+  readonly full = signal(false);
 
   readonly state = toSignal(
     this.route.paramMap.pipe(
@@ -950,9 +952,10 @@ export class ProductPage {
   }
 
   private add(product: Product): void {
-    this.cart.add(product.id, this.quantity(), product.availability.maxQuantity);
+    const added = this.cart.add(product.id, this.quantity(), product.availability.maxQuantity);
+    this.full.set(!added);
     this.added.set(true);
-    this.quantity.set(1);
+    if (added) this.quantity.set(1);
   }
 
   /** The photo's own proportions from the API; without them 4:5 in the gallery theme, square otherwise (as before). */

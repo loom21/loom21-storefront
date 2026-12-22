@@ -65,7 +65,9 @@ export class SitemapBuilder {
 
   async build(resolved: ResolvedTenant): Promise<string> {
     const { tenant } = resolved;
-    const hit = this.cache.get(tenant.id);
+    // Per store and address: one storefront on two hosts (its subdomain and a custom domain) lists each host's own URLs.
+    const key = `${tenant.id}|${tenant.baseUrl}`;
+    const hit = this.cache.get(key);
     if (hit && hit.until > this.now()) return hit.xml;
 
     const get = apiGetter(resolved, this.fetchFn);
@@ -87,7 +89,7 @@ export class SitemapBuilder {
           ...posts.map(p => ({ path: `/journal/${encodeURIComponent(p.slug)}`, lastmod: p.updatedAt })),
         ];
     const xml = sitemapXml(tenant.baseUrl, entries);
-    this.cache.set(tenant.id, { xml, until: this.now() + CACHE_MS });
+    this.cache.set(key, { xml, until: this.now() + CACHE_MS });
     return xml;
   }
 }

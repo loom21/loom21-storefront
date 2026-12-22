@@ -4,9 +4,12 @@
  * Never the cart, checkout or search. Availability on a cached page may be up to that old; quotes and checkouts are always
  * fresh, so a buyer can never pay a stale price.
  *
- * Made-up query strings can't push real pages out: an address is cached only when every query parameter is one a cached
- * page reads (`cacheableQuery`; anything else, a click id from a social network too, is rendered without the cache), and
- * each store keeps at most `maxPerTenant` pages, so one store's addresses never push out another store's pages.
+ * Made-up query strings can't push real pages out: an address is cached only when each of its query parameters is one
+ * its page reads, given once, with a value that page can show (`cacheQuery`; anything else, a click id from a social
+ * network too, is rendered without the cache), keyed by its parameters in a fixed order. Filtered views, a picked variant
+ * (?v=) and a form's product (?product=) are rendered without the cache: any value renders, so they could fill it. Each
+ * store keeps at most `maxPerTenant` pages, and when the whole cache is full the store with the most pages gives one up,
+ * so one store's addresses never push out another store's pages.
  */
 export interface CachedPage {
   status: number;
@@ -20,17 +23,50 @@ export function isCacheable(method: string, path: string): boolean {
   return method === 'GET' && CATALOG.test(path);
 }
 
-/**
- * The query parameters the cached pages read: a collection's page, page size, sort and filters (readFilters, f.<field>
- * included), a product's picked variant (v) and a message form's product (product). Keep in step with those pages.
- */
-const PAGE_PARAMS = new Set(['page', 'pageSize', 'sort', 'available', 'priceMin', 'priceMax', 'brand', 'v', 'product']);
-const FIELD_PARAM = /^f\.[\w-]{1,64}$/;
+/** The last page number of a list (a collection, the journal) that is cached; later pages are rendered without it. */
+const MAX_CACHED_PAGE = 50;
+const SORTS = new Set(['newest', 'name', 'price_asc', 'price_desc']);
+type Check = (value: string) => boolean;
+const pageNumber: Check = v => /^[1-9]\d?$/.test(v) && Number(v) <= MAX_CACHED_PAGE;
 
-/** Every query parameter of the address is one a cached page reads (no query at all is fine). */
+/**
+ * The query parameters a cached page reads, with the values it can show: a collection's page, page size, sort and
+ * "available only" (category.page.ts, product-list.component.ts), the journal's page. Keep in step with those pages.
+ */
+const COLLECTION_PARAMS: Record<string, Check> = {
+  page: pageNumber,
+  pageSize: v => v === '24' || v === '48',
+  sort: v => SORTS.has(v),
+  available: v => v === '1',
+};
+const JOURNAL_PARAMS: Record<string, Check> = { page: pageNumber };
+
+function paramsFor(path: string): Record<string, Check> {
+  if (/^\/c\/[^/]+\/?$/.test(path)) return COLLECTION_PARAMS;
+  if (/^\/journal\/?$/.test(path)) return JOURNAL_PARAMS;
+  return {};
+}
+
+/**
+ * The address's query as the cache keys it: '' or '?a=1&b=2', its parameters sorted. Null when the page isn't cached
+ * for it: a parameter its page doesn't read, one given twice, or a value the page can't show.
+ */
+export function cacheQuery(url: string): string | null {
+  const parsed = new URL(url, 'http://localhost');
+  const allowed = paramsFor(parsed.pathname);
+  const seen = new Map<string, string>();
+  for (const [key, value] of parsed.searchParams) {
+    const check = Object.hasOwn(allowed, key) ? allowed[key] : null;
+    if (!check || seen.has(key) || !check(value)) return null;
+    seen.set(key, value);
+  }
+  const keys = [...seen.keys()].sort();
+  return keys.length ? `?${keys.map(k => `${k}=${seen.get(k)}`).join('&')}` : '';
+}
+
+/** The address is one its cached page reads (no query at all is fine). */
 export function cacheableQuery(url: string): boolean {
-  for (const key of new URL(url, 'http://localhost').searchParams.keys()) if (!PAGE_PARAMS.has(key) && !FIELD_PARAM.test(key)) return false;
-  return true;
+  return cacheQuery(url) !== null;
 }
 
 /** A theme preview link: the URL has ?preview= (loom21 docs/THEMES_PLAN.md, T4). Never cached, whether the token is good or not. */
@@ -92,7 +128,15 @@ export class HtmlCache {
           break;
         }
     }
-    while (this.pages.size > this.maxEntries) this.drop(this.pages.keys().next().value!);
+    // The whole cache is full: the store with the most pages gives up its least recently used one.
+    while (this.pages.size > this.maxEntries) this.drop(this.oldestOfLargest());
+  }
+
+  /** The least recently used page of the store holding the most pages (of those, the one used least recently). */
+  private oldestOfLargest(): string {
+    const most = Math.max(...this.perTenant.values());
+    for (const [key, entry] of this.pages) if (this.perTenant.get(entry.tenantId) === most) return key;
+    return this.pages.keys().next().value!;
   }
 
   get size(): number {

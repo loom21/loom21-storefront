@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEMO_CACHE_MS, DemoStores, demoRobotsTxt, withDemo } from './demo';
 import { EnvError, readEnv } from './env';
-import { HtmlCache, cacheableQuery, isCacheable, isPreview } from './html-cache';
+import { HtmlCache, cacheQuery, cacheableQuery, isCacheable, isPreview } from './html-cache';
 import { createReadiness } from './readiness';
 import { RssBuilder, rssXml } from './rss';
 import { SitemapBuilder, robotsTxt, sitemapXml } from './sitemap';
@@ -62,6 +62,14 @@ describe('the tenant written into pages', () => {
     expect(html).not.toContain('l21_ss_');
   });
 
+  it("takes a value's $ patterns as text", () => {
+    const html = withTenant('<html lang="en"><head></head><body>rest</body></html>', { ...tenant, baseUrl: "https://x/$'$`" });
+    expect(html).toContain('"baseUrl":"https://x/$\'$`"}</script></head>');
+    expect(html.match(/rest/g)?.length).toBe(1);
+    const demo = withDemo('<head></head><body>rest</body>', { signupUrl: "https://loom21.com/?r=$'" });
+    expect(demo).toContain(`"signupUrl":"https://loom21.com/?r=$'"}</script></head>`);
+  });
+
   it('cannot be broken out of with </script>', () => {
     const html = withTenant('<html lang="en"><head></head></html>', { ...tenant, baseUrl: 'https://x/</script><script>alert(1)</script>' });
     expect(html).not.toContain('</script><script>alert');
@@ -109,6 +117,32 @@ describe('SingleTenantResolver', () => {
     expect(await resolver.resolve()).not.toBeNull();
   });
 
+  it('keeps the last known store while the API fails or is busy, and asks again after 15 seconds', async () => {
+    let t = 0;
+    let status = 200;
+    const calls: number[] = [];
+    const fetchFn = (async () => {
+      calls.push(t);
+      return new Response(JSON.stringify({ language: 'bg' }), { status });
+    }) as unknown as typeof fetch;
+    const resolver = new SingleTenantResolver(env, fetchFn, () => t);
+    const known = await resolver.resolve();
+    expect(known).not.toBeNull();
+
+    for (const failing of [502, 429]) {
+      status = failing;
+      t += 6 * 60_000;
+      expect(await resolver.resolve()).toEqual(known);
+      t += 10_000;
+      expect(await resolver.resolve()).toEqual(known);
+    }
+    expect(calls.length).toBe(3);
+    // A refusal ends it.
+    status = 401;
+    t += 16_000;
+    expect(await resolver.resolve()).toBeNull();
+  });
+
   it('two stores get two different cart ids', () => {
     expect(tenantId('l21_pk_live_a')).not.toBe(tenantId('l21_pk_live_b'));
   });
@@ -141,12 +175,49 @@ describe('HtmlCache', () => {
     expect(cache.get('a', '/404')).toBeNull();
   });
 
-  it('caches only addresses whose query a cached page reads', () => {
-    for (const url of ['/', '/c/honey?page=2&sort=price_asc&pageSize=48', '/c/honey?brand=a&brand=b&f.size=M&priceMin=5', '/p/tee?v=12'])
+  it('caches only addresses whose query a cached page reads, with values it can show', () => {
+    for (const url of ['/', '/p/tee', '/c/honey?page=2&sort=price_asc&pageSize=48', '/c/honey?available=1', '/journal?page=3'])
       expect(cacheableQuery(url)).toBe(true);
-    expect(cacheableQuery('/pages/contact?product=12')).toBe(true);
-    for (const url of ['/p/tee?a=1', '/?fbclid=x', '/c/honey?page=2&utm_source=ig', '/?preview=t', '/c/x?f.=1', '/c/x?f.a.b=1'])
+    for (const url of [
+      '/p/tee?a=1',
+      '/?fbclid=x',
+      '/c/honey?page=2&utm_source=ig',
+      '/?preview=t',
+      // Any value renders: a filtered view, a picked variant, a form's product.
+      '/c/honey?brand=a&f.size=M&priceMin=5',
+      '/c/x?f.a=1',
+      '/p/tee?v=12',
+      '/pages/contact?product=12',
+      // Read by another page, a value the page can't show, a page past the cached ones, a parameter twice.
+      '/?page=2',
+      '/journal?sort=name',
+      '/c/x?sort=cheapest',
+      '/c/x?pageSize=1000',
+      '/c/x?page=0',
+      '/c/x?page=51',
+      '/c/x?page=2&page=3',
+    ])
       expect(cacheableQuery(url)).toBe(false);
+  });
+
+  it('keys an address by its query in a fixed order', () => {
+    expect(cacheQuery('/c/x?sort=name&page=2')).toBe('?page=2&sort=name');
+    expect(cacheQuery('/c/x?page=2&sort=name')).toBe('?page=2&sort=name');
+    expect(cacheQuery('/c/x')).toBe('');
+    expect(cacheQuery('/c/x?f.a=1')).toBeNull();
+  });
+
+  it("a full cache takes a page from the store with the most, never another store's", () => {
+    const cache = new HtmlCache(30, 4, () => 0, 100);
+    const page = { status: 200, headers: [], body: 'x' };
+    cache.set('b', '/', page);
+    cache.set('c', '/', page);
+    for (let i = 0; i < 10; i++) cache.set('a', `/c/x?page=${i}`, page);
+    expect(cache.size).toBe(4);
+    expect(cache.get('b', '/')?.body).toBe('x');
+    expect(cache.get('c', '/')?.body).toBe('x');
+    expect(cache.get('a', '/c/x?page=9')?.body).toBe('x');
+    expect(cache.get('a', '/c/x?page=7')).toBeNull();
   });
 
   it("one store's pages never push out another store's", () => {
@@ -199,6 +270,26 @@ describe('robots.txt and sitemap.xml', () => {
     expect(xml).toContain('<loc>https://shop/journal/older</loc><lastmod>2026-11-01</lastmod>');
     expect(xml).toContain('<loc>https://shop/journal/newer</loc>');
     expect(xml).not.toContain('na-bulgarski');
+  });
+
+  it("one storefront on two hosts: each host's sitemap lists its own URLs", async () => {
+    const fetchFn = (async (url: string) =>
+      new Response(
+        JSON.stringify(
+          url.endsWith('/sitemap')
+            ? { categories: [{ slug: 'honey', updatedAt: '2026-11-01T09:00:00Z' }], products: [], posts: [] }
+            : url.endsWith('/store')
+              ? { language: 'en' }
+              : [],
+        ),
+        { status: 200 },
+      )) as unknown as typeof fetch;
+    const sitemaps = new SitemapBuilder(fetchFn);
+    const other = { ...resolved, tenant: { ...resolved.tenant, baseUrl: 'https://custom.example' } };
+    expect(await sitemaps.build(resolved)).toContain('<loc>https://shop/c/honey</loc>');
+    const custom = await sitemaps.build(other);
+    expect(custom).toContain('<loc>https://custom.example/c/honey</loc>');
+    expect(custom).not.toContain('https://shop/');
   });
 
   it('leaves /journal out when nothing is published', async () => {

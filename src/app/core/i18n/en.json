@@ -89,6 +89,7 @@
   "price.inclVat": "incl. {rate}% VAT",
   "price.sats": "{n} sats",
   "cart.title": "Your cart",
+  "cart.full": "Your cart is full: it holds at most 50 different products.",
   "cart.empty": "Your cart is empty.",
   "cart.continue": "Continue shopping",
   "cart.toShop": "Go to the shop",

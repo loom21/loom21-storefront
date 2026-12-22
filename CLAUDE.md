@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-An open-source Angular 21 storefront rendered on the server (Express + `@angular/ssr`) for Loom21 merchants. It talks to Loom21 **only** through the public Storefront API (`/storefront/v1`). It has no database and no cookies, and the browser stores only the cart (product ids and quantities). The README covers environment variables, pages and deployment.
+An open-source Angular 21 storefront rendered on the server (Express + `@angular/ssr`) for Loom21 merchants. It talks to Loom21 **only** through the public Storefront API (`/storefront/v1`). It has no database and no cookies. The browser keeps the cart (product ids and quantities, localStorage) and, for the tab only (sessionStorage), the open checkout and the last finished order for its confirmation page (`CheckoutStore`: the checkout token, the payment, the order number, the masked email the API gives and the receipt link); nothing else. The README covers environment variables, pages and deployment.
 
 ## Commands
 

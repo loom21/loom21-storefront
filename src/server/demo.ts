@@ -46,5 +46,5 @@ export function demoRobotsTxt(): string {
  */
 export function withDemo(html: string, info: DemoInfo): string {
   const tag = `<script id="${DEMO_TAG_ID}" type="application/json">${scriptJson(info)}</script>`;
-  return html.includes('</head>') ? html.replace('</head>', `${tag}</head>`) : tag + html;
+  return html.includes('</head>') ? html.replace('</head>', () => `${tag}</head>`) : tag + html;
 }

@@ -5,7 +5,7 @@ import type { ServerRequestContext, ThemeStyles } from './app/core/tenant/tenant
 import { DemoStores, demoRobotsTxt, withDemo } from './server/demo';
 import { edgeGuard, resolveRequestHost } from './server/edge';
 import { EnvError, StorefrontEnv, envWarnings, readEnv } from './server/env';
-import { HtmlCache, cacheableQuery, isCacheable, isPreview } from './server/html-cache';
+import { HtmlCache, cacheQuery, isCacheable, isPreview } from './server/html-cache';
 import { createReadiness } from './server/readiness';
 import { RssBuilder } from './server/rss';
 import { SitemapBuilder, robotsTxt, storeUnavailableHtml } from './server/sitemap';
@@ -152,10 +152,11 @@ export function createStoreServer({
       // A theme preview link (?preview=<token>, good or expired) is never cached, here or by anyone else, nor indexed.
       const preview = isPreview(req.originalUrl);
       // Only addresses whose query a cached page reads: a made-up one (?a=1, ?a=2…) is rendered but never stored.
-      const cacheable = htmlCache.enabled && isCacheable(req.method, req.path) && !preview && cacheableQuery(req.originalUrl);
+      const query = htmlCache.enabled && isCacheable(req.method, req.path) && !preview ? cacheQuery(req.originalUrl) : null;
+      const cacheable = query !== null;
       // Keyed by the store's address too: one storefront on two hosts (its subdomain and a custom domain) has one id,
-      // and each host's pages carry their own canonical URLs.
-      const cacheKey = tenant.baseUrl + req.originalUrl;
+      // and each host's pages carry their own canonical URLs. The query in a fixed order: ?a&b and ?b&a are one page.
+      const cacheKey = tenant.baseUrl + req.path + (query ?? '');
       const cached = cacheable ? htmlCache.get(tenant.id, cacheKey) : null;
       if (cached) {
         res.status(cached.status);

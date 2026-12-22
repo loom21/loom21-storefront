@@ -8,7 +8,7 @@ import en from './i18n/en.json';
 import { ApiError } from './api/api-error';
 import { SERVER_API_HEADERS, apiInterceptor } from './api/api.interceptor';
 import { StorefrontApi } from './api/storefront-api';
-import { CartStore } from './cart/cart.store';
+import { CartStore, MAX_CART_LINES } from './cart/cart.store';
 import { StoreConfig, galleryAccentRoles } from './store/store-config';
 import type { PageSummary, Store } from './api/types';
 import { DemoGate, demoCheckoutGuard } from './store/demo';
@@ -102,6 +102,11 @@ describe('Markdown the merchant wrote', () => {
       expect(img(src), src).not.toContain('<img');
       expect(img(src), src).toContain('Frog');
     }
+    // The alt text and title are escaped in their attributes: a quote adds no attribute.
+    const quoted = renderMarkdown('![Frog" onerror="x](https://cdn.test/f.png "a \\"t\\"")');
+    expect(quoted).toContain('alt="Frog&quot; onerror=&quot;x"');
+    expect(quoted).not.toContain(' onerror="');
+    expect(renderMarkdown('![<b>x</b>](https://cdn.test/f.png)')).toContain('alt="&lt;b&gt;x&lt;/b&gt;"');
     expect(isSafeImageUrl('HTTPS://cdn.test/a.png')).toBe(true);
     expect(isSafeImageUrl('\\\\cdn.test/a.png')).toBe(false);
     expect(isSafeImageUrl('')).toBe(false);
@@ -159,6 +164,16 @@ describe('the cart', () => {
     const b = cartFor('shop-b');
     expect(b.items()).toEqual([]); // two stores in one browser never mix
     expect(cartFor('shop-a').items().length).toBe(2); // and it survives a reload
+  });
+
+  it('holds at most 50 different products: a 51st is refused, not dropped later', () => {
+    const cart = cartFor('shop-a');
+    for (let id = 1; id <= MAX_CART_LINES; id++) expect(cart.add(id)).toBe(true);
+    expect(cart.add(999)).toBe(false);
+    expect(cart.add(1)).toBe(true); // more of one already there is fine
+    TestBed.tick();
+    expect(cart.items().length).toBe(MAX_CART_LINES);
+    expect(cartFor('shop-a').items().length).toBe(MAX_CART_LINES);
   });
 
   it('ignores a damaged stored cart', () => {
