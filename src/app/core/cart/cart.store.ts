@@ -3,6 +3,15 @@ import { isPlatformBrowser } from '@angular/common';
 import type { CartItem } from '../api/types';
 import { TENANT } from '../tenant/tenant';
 
+/** The longest promo code kept (the API's codes are shorter): anything longer is no code. */
+export const MAX_PROMO_LENGTH = 50;
+
+/** A promo code as typed, trimmed; null when empty or too long. */
+export function normalizePromo(code: string | null | undefined): string | null {
+  const trimmed = (code ?? '').trim();
+  return trimmed && trimmed.length <= MAX_PROMO_LENGTH ? trimmed : null;
+}
+
 /** The most different products (lines) a cart holds. */
 export const MAX_CART_LINES = 50;
 
@@ -16,7 +25,11 @@ export class CartStore {
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   readonly storageKey = `l21:cart:${inject(TENANT).id}`;
 
+  /** The buyer's promo code, beside the cart (loom21 docs/loom21-storefront-promo-codes-plan.md §6): gone with the cart. */
+  readonly promoKey = `l21:promo:${inject(TENANT).id}`;
+
   readonly items = signal<CartItem[]>(this.load());
+  readonly promo = signal<string | null>(this.items().length ? this.loadPromo() : null);
   readonly count = computed(() => this.items().reduce((n, i) => n + i.quantity, 0));
 
   constructor() {
@@ -29,12 +42,29 @@ export class CartStore {
         // Private mode or storage off: the cart lasts as long as the tab.
       }
     });
+    effect(() => {
+      const promo = this.promo();
+      if (!this.isBrowser) return;
+      try {
+        if (promo) localStorage.setItem(this.promoKey, promo);
+        else localStorage.removeItem(this.promoKey);
+      } catch {
+        // As above.
+      }
+    });
     if (this.isBrowser) {
-      // Another tab changed the cart.
+      // Another tab changed the cart or its code.
       window.addEventListener('storage', e => {
         if (e.key === this.storageKey) this.items.set(this.load());
+        if (e.key === this.promoKey) this.promo.set(this.loadPromo());
       });
     }
+  }
+
+  /** Sets the code as typed, trimmed (the API matches it in any case); empty takes it away. */
+  setPromo(code: string | null): void {
+    const trimmed = normalizePromo(code);
+    this.promo.set(trimmed && this.items().length ? trimmed : null);
   }
 
   quantityOf(productId: number): number {
@@ -61,10 +91,22 @@ export class CartStore {
 
   remove(productId: number): void {
     this.items.update(list => list.filter(i => i.productId !== productId));
+    if (!this.items().length) this.promo.set(null);
   }
 
+  /** Empties the cart, and its promo code with it. */
   clear(): void {
     this.items.set([]);
+    this.promo.set(null);
+  }
+
+  private loadPromo(): string | null {
+    if (!this.isBrowser) return null;
+    try {
+      return normalizePromo(localStorage.getItem(this.promoKey));
+    } catch {
+      return null;
+    }
   }
 
   private load(): CartItem[] {

@@ -898,6 +898,11 @@
             "maxLength": 1000,
             "type": "string",
             "nullable": true
+          },
+          "promoCode": {
+            "maxLength": 50,
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -1871,6 +1876,37 @@
         },
         "additionalProperties": false
       },
+      "PromoResponse": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "amountSats": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "applied": {
+            "type": "boolean"
+          },
+          "minSubtotal": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "QuoteLineResponse": {
         "type": "object",
         "properties": {
@@ -1905,6 +1941,10 @@
           "maxQuantity": {
             "type": "integer",
             "format": "int32"
+          },
+          "discountAmount": {
+            "type": "number",
+            "format": "double"
           }
         },
         "additionalProperties": false
@@ -1930,6 +1970,11 @@
           },
           "paymentMethod": {
             "maxLength": 40,
+            "type": "string",
+            "nullable": true
+          },
+          "promoCode": {
+            "maxLength": 50,
             "type": "string",
             "nullable": true
           }
@@ -1987,6 +2032,9 @@
           },
           "cashOnDelivery": {
             "$ref": "#/components/schemas/CashOnDeliveryAvailabilityResponse"
+          },
+          "promo": {
+            "$ref": "#/components/schemas/PromoResponse"
           }
         },
         "additionalProperties": false

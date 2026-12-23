@@ -48,6 +48,7 @@ export type SchemaCheck = [
   Assert<SameKeys<T.Quote, Schemas['QuoteResponse']>>,
   Assert<SameKeys<T.QuoteLine, Schemas['QuoteLineResponse']>>,
   Assert<SameKeys<T.QuoteWarning, Schemas['QuoteWarningResponse']>>,
+  Assert<SameKeys<T.Promo, Schemas['PromoResponse']>>,
   Assert<SameKeys<T.BuyerAddress, Schemas['BuyerAddressRequest']>>,
   Assert<SameKeys<T.Buyer, Schemas['BuyerRequest']>>,
   Assert<SameKeys<T.CheckoutRequest, Schemas['CheckoutRequest']>>,

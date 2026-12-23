@@ -63,6 +63,15 @@ import { StoreConfig } from '../../core/store/store-config';
             </p>
           }
         }
+        @if (o.paymentStatus !== 'not_collected' ? o.promo : null; as p) {
+          <p class="complete__promo" data-testid="complete-promo">
+            @if (p.type === 'free_delivery') {
+              {{ 'complete.promoFreeDelivery' | t: { code: p.code } }}
+            } @else {
+              {{ 'complete.promo' | t: { code: p.code, amount: config.amount(p.amount) } }}
+            }
+          </p>
+        }
       } @else {
         <h1>{{ 'complete.title' | t }}</h1>
       }

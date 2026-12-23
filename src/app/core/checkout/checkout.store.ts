@@ -3,9 +3,26 @@ import { isPlatformBrowser } from '@angular/common';
 import { firstValueFrom } from 'rxjs';
 import { ApiError } from '../api/api-error';
 import { StorefrontApi } from '../api/storefront-api';
-import type { Checkout, CheckoutMethod, CheckoutRequest, CheckoutStatus, CodPaymentStatus, Payment, PaymentMethodName } from '../api/types';
+import type {
+  Checkout,
+  CheckoutMethod,
+  CheckoutRequest,
+  CheckoutStatus,
+  CodPaymentStatus,
+  Payment,
+  PaymentMethodName,
+  Promo,
+} from '../api/types';
 import { newIdempotencyKey } from '../format';
 import { TENANT } from '../tenant/tenant';
+
+/** The promo code an order was placed with, as its quote applied it (the confirmation page's discount line). */
+export interface OrderPromo {
+  code: string;
+  type: Promo['type'];
+  /** The discount before VAT; 0 for free delivery. */
+  amount: number;
+}
 
 /** What a reload needs to resume: the checkout and the payment on screen. Never the buyer's details. */
 export interface SavedCheckout {
@@ -15,6 +32,7 @@ export interface SavedCheckout {
   currency: string;
   paymentMethods: PaymentMethodName[];
   payment?: Payment;
+  promo?: OrderPromo | null;
 }
 
 /**
@@ -31,6 +49,7 @@ export interface CompletedOrder {
   amountDueOnDelivery?: number | null;
   codFee?: number | null;
   instructions?: string | null;
+  promo?: OrderPromo | null;
   /** The confirmation page has emptied the cart for this order: opened again later, it leaves the cart alone. */
   cartCleared?: boolean;
 }
@@ -83,7 +102,7 @@ export class CheckoutStore {
    * from before (the buyer went back and changed something) is let go first, so its stock isn't held twice; when it
    * turns out to be an order already, this throws OrderAlreadyPlaced instead of making a second one.
    */
-  async start(request: CheckoutRequest): Promise<SavedCheckout> {
+  async start(request: CheckoutRequest, promo: OrderPromo | null = null): Promise<SavedCheckout> {
     const body = JSON.stringify(request);
     if (this.checkout()) await this.release();
     if (this.attempt?.body !== body) this.attempt = { key: newIdempotencyKey(), body };
@@ -95,6 +114,7 @@ export class CheckoutStore {
       total: created.total,
       currency: created.currency,
       paymentMethods: created.paymentMethods,
+      promo,
     };
     this.save(saved);
     this.status.set(null);
@@ -120,6 +140,7 @@ export class CheckoutStore {
       amountDueOnDelivery: payment.amountDueOnDelivery,
       codFee: payment.codFee,
       instructions: payment.instructions,
+      promo: current.promo ?? null,
     };
     this.write(this.doneKey, order);
     this.forget();
@@ -205,7 +226,7 @@ export class CheckoutStore {
         return;
       }
       if (status?.status === 'paid' || status?.status === 'confirmed') {
-        this.complete(status, current.token);
+        this.complete(status, current);
         throw new OrderAlreadyPlaced();
       }
       if (!status || status.status === 'awaiting_payment') throw refused;
@@ -246,7 +267,7 @@ export class CheckoutStore {
           this.stopPolling();
           // Paid, or a cash-on-delivery order confirmed (from another tab, or the Buy button): a finished order, never
           // "expired".
-          if (poll.status.status === 'paid' || poll.status.status === 'confirmed') this.complete(poll.status, current.token);
+          if (poll.status.status === 'paid' || poll.status.status === 'confirmed') this.complete(poll.status, current);
           else this.forget();
           this.onEnd(poll.status);
           return;
@@ -285,8 +306,8 @@ export class CheckoutStore {
     return true;
   }
 
-  private complete(status: CheckoutStatus, token: string): void {
-    this.write(this.doneKey, this.toCompleted(status, token, null));
+  private complete(status: CheckoutStatus, checkout: SavedCheckout): void {
+    this.write(this.doneKey, { ...this.toCompleted(status, checkout.token, null), promo: checkout.promo ?? null });
     this.forget();
   }
 
@@ -302,6 +323,7 @@ export class CheckoutStore {
       amountDueOnDelivery: status.amountDueOnDelivery ?? before?.amountDueOnDelivery ?? null,
       codFee: before?.codFee ?? null,
       instructions: before?.instructions ?? null,
+      promo: before?.promo ?? null,
       cartCleared: before?.cartCleared ?? false,
     };
   }

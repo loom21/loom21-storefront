@@ -2,7 +2,9 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { StorefrontApi } from '../../core/api/storefront-api';
+import type { Store } from '../../core/api/types';
 import { CartStore } from '../../core/cart/cart.store';
+import { StoreConfig } from '../../core/store/store-config';
 import { TENANT, Tenant } from '../../core/tenant/tenant';
 import { CompletePage } from './complete.page';
 
@@ -48,6 +50,24 @@ describe('the confirmation page and the cart', () => {
     cart.add(7, 3);
     TestBed.createComponent(CompletePage);
     expect(cart.items()).toEqual([{ productId: 7, quantity: 3 }]);
+  });
+
+  it('shows the promo code the order was placed with, and empties the code with the cart', () => {
+    const done = { orderNumber: '0000000318', buyerEmail: null, receiptUrl: null, method: 'lightning' };
+    sessionStorage.setItem(
+      `l21:done:${tenant.id}`,
+      JSON.stringify({ ...done, promo: { code: 'SAVE10', type: 'percentage', amount: 3.6 } }),
+    );
+    const cart = open();
+    TestBed.inject(StoreConfig).store.set({ name: 'Bees', currency: 'EUR', bitcoin: { hidePrices: true, bitcoinOnly: false } } as Store);
+    cart.add(1, 1);
+    cart.setPromo('SAVE10');
+    const fixture = TestBed.createComponent(CompletePage);
+    fixture.detectChanges();
+    const line = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="complete-promo"]');
+    expect(line?.textContent).toContain('SAVE10');
+    expect(line?.textContent).toContain('3.60');
+    expect(cart.promo()).toBeNull();
   });
 
   it('opened without an order, the cart stays', () => {

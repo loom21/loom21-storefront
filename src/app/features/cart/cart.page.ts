@@ -9,15 +9,17 @@ import { I18n, TPipe, TextKey } from '../../core/i18n/i18n.service';
 import { SeoService } from '../../core/seo/seo.service';
 import { StoreConfig } from '../../core/store/store-config';
 import { EmptyStateComponent } from '../../shared/empty-state.component';
+import { PromoCodeComponent, appliedPromo } from '../../shared/promo-code.component';
 
 /**
  * /cart (rendered in the browser): the cart priced by POST /quotes every time it changes, so names, prices, VAT and
- * availability are always the server's. Lines the quote leaves out are dropped from the cart with a message.
+ * availability are always the server's. Lines the quote leaves out are dropped from the cart with a message. The promo
+ * code (PromoCodeComponent) is asked with every quote; its discount line comes from the quote's `promo`.
  */
 @Component({
   selector: 'app-cart-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, TPipe, EmptyStateComponent],
+  imports: [RouterLink, TPipe, EmptyStateComponent, PromoCodeComponent],
   template: `
     @if (config.gallery() && cart.items().length === 0) {
       <app-empty-state [title]="'cart.title' | t" [text]="'cart.empty' | t" lineTestId="cart-empty">
@@ -80,12 +82,23 @@ import { EmptyStateComponent } from '../../shared/empty-state.component';
               </li>
             }
           </ul>
+          <app-promo-code [quote]="q" />
           <dl class="totals">
             <dt>{{ 'cart.subtotal' | t }}</dt>
             <dd>{{ config.amount(q.subtotal) }}</dd>
+            @if (promo(); as p) {
+              @if (p.amount > 0) {
+                <dt>{{ 'totals.discount' | t: { code: p.code } }}</dt>
+                <dd data-testid="cart-discount">−{{ config.amount(p.amount) }}</dd>
+              }
+            }
             @if (config.store()?.shippingMethods?.length) {
               <dt>{{ 'cart.shipping' | t }}</dt>
-              <dd class="muted">{{ 'cart.shippingLater' | t }}</dd>
+              @if (promo()?.type === 'free_delivery') {
+                <dd data-testid="cart-free-delivery">{{ 'promo.freeDelivery' | t }}</dd>
+              } @else {
+                <dd class="muted">{{ 'cart.shippingLater' | t }}</dd>
+              }
             }
             @if (q.vat.amount > 0) {
               <dt>{{ 'cart.vat' | t: { rate: q.vat.rate } }}</dt>
@@ -128,11 +141,13 @@ export class CartPage {
   readonly warnings = signal<string[]>([]);
   readonly error = signal<string | null>(null);
   readonly canCheckout = computed(() => this.config.canOrder() && (this.quote()?.lines.length ?? 0) > 0);
+  /** The promo code the quote applied (its discount line), null when none applies. */
+  readonly promo = computed(() => appliedPromo(this.cart.promo(), this.quote()));
   private request: Subscription | null = null;
 
   constructor() {
     inject(SeoService).set({ title: `${this.i18n.t('cart.title')} | ${this.config.store()?.name ?? ''}`, noindex: true });
-    effect(() => this.price(this.cart.items()));
+    effect(() => this.price(this.cart.items(), this.cart.promo()));
   }
 
   set(line: QuoteLine, value: unknown): void {
@@ -145,20 +160,22 @@ export class CartPage {
     this.cart.remove(productId);
   }
 
-  private price(items: { productId: number; quantity: number }[]): void {
+  private price(items: { productId: number; quantity: number }[], promoCode: string | null): void {
     this.request?.unsubscribe();
     if (items.length === 0) {
       this.quote.set(null);
       return;
     }
-    this.request = this.api.quote({ items }).subscribe({
+    this.request = this.api.quote({ items, ...(promoCode ? { promoCode } : {}) }).subscribe({
       next: quote => {
         this.error.set(null);
         this.quote.set(quote);
+        // The promo code's own warnings are the promo field's to show.
+        const warnings = quote.warnings.filter(w => !w.code.startsWith('promo_'));
         // The quote after a reconcile has no warnings left; keep the ones that explained the change.
-        if (quote.warnings.length || !this.reconciled)
+        if (warnings.length || !this.reconciled)
           // Once each: several groups taken out give the same sentence.
-          this.warnings.set([...new Set(quote.warnings.map(w => this.warningText(w.code, w.productId, quote)))]);
+          this.warnings.set([...new Set(warnings.map(w => this.warningText(w.code, w.productId, quote)))]);
         this.reconciled = false;
         this.reconcile(quote);
       },

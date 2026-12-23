@@ -610,6 +610,86 @@ textarea {
 .cart .actions {
   justify-content: flex-end;
 }
+/* Promo code (cart and checkout; loom21 docs/loom21-storefront-promo-codes-plan.md §6) */
+.promo {
+  max-width: 420px;
+  margin: 0 0 12px auto;
+}
+.checkout__summary .promo {
+  max-width: none;
+  margin: 0;
+}
+.promo__have {
+  padding-left: 0;
+  padding-right: 0;
+}
+.promo__form {
+  display: flex;
+  gap: 8px;
+}
+.promo__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+}
+.promo__input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+.promo__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.promo__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.promo__chip--off {
+  border-color: var(--border);
+  color: var(--muted);
+}
+.promo__chip--off .promo__code {
+  text-decoration: line-through;
+}
+.promo__remove {
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.promo__remove:hover {
+  background: var(--surface);
+}
+.promo__state {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.promo__message {
+  margin: 6px 0 0;
+  color: var(--danger);
+  font-size: 0.9rem;
+}
+.complete__promo {
+  color: var(--muted);
+}
 
 /* Checkout */
 .checkout__layout {

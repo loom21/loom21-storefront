@@ -52,18 +52,32 @@ function quoteFor(total: number) {
     const courier = request.shippingMethodId === 2;
     const reason = !courier ? 'shipping_method_not_allowed' : total > 300 ? 'above_maximum' : null;
     const codFee = request.paymentMethod === 'cash_on_delivery' && !reason ? 1.5 : null;
+    // SAVE10 takes 10% off; any other code is unknown.
+    const code = request.promoCode?.trim().toUpperCase();
+    const applied = code === 'SAVE10';
+    const discount = applied ? total / 10 : 0;
     return of({
       currency: 'EUR',
       lines: [],
       subtotal: total,
       shipping: 0,
       vat: { rate: 0, amount: 0 },
-      total: total + (codFee ?? 0),
+      total: total - discount + (codFee ?? 0),
       totalSats: null,
       btcRate: null,
-      warnings: [],
+      warnings: code && !applied ? [{ code: 'promo_invalid', productId: null, message: 'No.' }] : [],
       codFee,
       cashOnDelivery: { available: !reason, reason },
+      promo: code
+        ? {
+            code: applied ? 'SAVE10' : code,
+            type: applied ? 'percentage' : null,
+            amount: discount,
+            amountSats: null,
+            applied,
+            minSubtotal: null,
+          }
+        : null,
     } as Quote);
   };
 }
@@ -351,5 +365,44 @@ describe('quote errors on the checkout page', () => {
     TestBed.inject(CartStore).add(1, 1);
     await render();
     expect(page.error()).toBe(en['error.too_many_open_checkouts']);
+  });
+});
+
+describe('promo codes on the checkout page', () => {
+  it('the order sends the code the quote applied, and keeps it for the confirmation page', async () => {
+    const { page, api, el, render } = setup();
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    TestBed.inject(CartStore).setPromo(' save10 ');
+    await render();
+    expect(api.quote).toHaveBeenLastCalledWith(expect.objectContaining({ promoCode: 'save10' }));
+    expect(el.querySelector('[data-testid="checkout-discount"]')?.textContent).toContain('3.60');
+
+    fill(page, '0888 123 456');
+    await page.submit();
+    expect(api.createCheckout).toHaveBeenCalledWith(expect.objectContaining({ promoCode: 'SAVE10' }), expect.any(String));
+    expect(TestBed.inject(CheckoutStore).completed()?.promo).toEqual({ code: 'SAVE10', type: 'percentage', amount: 3.6 });
+  });
+
+  it('a code the quote refused is not sent: a request without a code is as before promo codes', async () => {
+    const { page, api, render } = setup();
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    TestBed.inject(CartStore).setPromo('NOPE');
+    await render();
+    fill(page, '0888 123 456');
+    await page.submit();
+    expect(api.createCheckout.mock.calls[0]).toEqual([expect.not.objectContaining({ promoCode: expect.anything() }), expect.any(String)]);
+  });
+
+  it('refused at checkout (one use per buyer): the buyer reads why, and nothing is placed', async () => {
+    const { page, api, render } = setup();
+    api.createCheckout.mockReturnValueOnce(
+      throwError(() => new HttpErrorResponse({ status: 422, error: { code: 'promo_invalid', reason: 'promo_used_up' } })) as never,
+    );
+    TestBed.inject(CartStore).setPromo('SAVE10');
+    await render();
+    fill(page, '0888 123 456');
+    await page.submit();
+    expect(page.error()).toBe(en['promo.usedUp']);
+    expect(api.pay).not.toHaveBeenCalled();
   });
 });

@@ -7,12 +7,13 @@ import { ApiError } from '../../core/api/api-error';
 import { StorefrontApi } from '../../core/api/storefront-api';
 import type { CheckoutMethod, CheckoutRequest, PaymentMethodName, Quote } from '../../core/api/types';
 import { CartStore } from '../../core/cart/cart.store';
-import { CheckoutStore, OrderAlreadyPlaced } from '../../core/checkout/checkout.store';
+import { CheckoutStore, OrderAlreadyPlaced, OrderPromo } from '../../core/checkout/checkout.store';
 import { webUrl } from '../../core/format';
 import { I18n, TPipe } from '../../core/i18n/i18n.service';
 import { SeoService } from '../../core/seo/seo.service';
 import { StoreConfig } from '../../core/store/store-config';
 import { EmptyStateComponent } from '../../shared/empty-state.component';
+import { PromoCodeComponent, appliedPromo, promoView } from '../../shared/promo-code.component';
 
 /** EU and EEA countries, then a few common others; names in the store's language (Intl.DisplayNames). */
 const COUNTRIES = [
@@ -68,7 +69,7 @@ const COUNTRIES = [
 @Component({
   selector: 'app-checkout-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, TPipe, EmptyStateComponent],
+  imports: [ReactiveFormsModule, RouterLink, TPipe, EmptyStateComponent, PromoCodeComponent],
   templateUrl: './checkout.page.html',
 })
 export class CheckoutPage {
@@ -121,6 +122,15 @@ export class CheckoutPage {
 
   readonly quote = signal<Quote | null>(null);
   /**
+   * The promo code the quote on screen applied: the only one the order sends (a refused one would only be refused
+   * again), so the order is what the totals show.
+   */
+  readonly promo = computed(() => appliedPromo(this.cart.promo(), this.quote()));
+  /** A code just applied, not priced yet: the order waits for its quote, so it never goes without the discount shown next. */
+  readonly promoPending = computed(() => promoView(this.cart.promo(), this.quote()).kind === 'pending');
+  /** Free delivery from the code, once a delivery method is chosen. */
+  readonly freeDelivery = computed(() => this.promo()?.type === 'free_delivery' && this.shippingId() != null);
+  /**
    * Why this order can't be paid on delivery, as the buyer reads it; null when it can (or before the first quote). A
    * delivery method that doesn't allow it doesn't grey it out: choosing it steers the delivery choice instead.
    */
@@ -170,7 +180,7 @@ export class CheckoutPage {
     const shipping = this.shippingMethods();
     if (shipping.length === 1) this.form.controls.shippingMethodId.setValue(shipping[0].id);
 
-    effect(() => this.price(this.cart.items(), this.shippingId(), this.isCod()));
+    effect(() => this.price(this.cart.items(), this.shippingId(), this.isCod(), this.cart.promo()));
     // The phone's rule follows the payment choice at once: paying online again drops a "Required" shown for cash on
     // delivery, instead of keeping it until the next submit.
     effect(() => this.phoneRules(this.phoneRequired()));
@@ -218,10 +228,21 @@ export class CheckoutPage {
     return this.isCod() && !allowsCashOnDelivery;
   }
 
-  private price(items: { productId: number; quantity: number }[], shippingMethodId: number | null, cod: boolean): void {
+  private price(
+    items: { productId: number; quantity: number }[],
+    shippingMethodId: number | null,
+    cod: boolean,
+    promoCode: string | null,
+  ): void {
     this.quoting?.unsubscribe();
     if (!items.length) return this.quote.set(null);
-    this.quoting = this.api.quote({ items, shippingMethodId, ...(cod ? { paymentMethod: 'cash_on_delivery' as const } : {}) }).subscribe({
+    const request = {
+      items,
+      shippingMethodId,
+      ...(cod ? { paymentMethod: 'cash_on_delivery' as const } : {}),
+      ...(promoCode ? { promoCode } : {}),
+    };
+    this.quoting = this.api.quote(request).subscribe({
       next: quote => {
         this.quote.set(quote);
         // A quote that failed before is over now; an error from placing the order stays.
@@ -290,7 +311,7 @@ export class CheckoutPage {
 
     this.busy.set(true);
     try {
-      await this.checkoutStore.start(request);
+      await this.checkoutStore.start(request, this.orderPromo());
       // The order exists from here on. When its payment can't be opened, the pay page says why and offers the methods
       // again: staying here would make a second order, and hold the stock twice, on the next try.
       let payError: string | null = null;
@@ -330,7 +351,7 @@ export class CheckoutPage {
     let opened = retry;
     this.busy.set(true);
     try {
-      if (!retry) await this.checkoutStore.start(request);
+      if (!retry) await this.checkoutStore.start(request, this.orderPromo());
       opened = true;
       await this.checkoutStore.confirmCashOnDelivery();
       await this.router.navigate(['/checkout/complete'], { replaceUrl: true });
@@ -362,14 +383,29 @@ export class CheckoutPage {
       this.form.controls.phone.setErrors({ required: true });
       this.form.controls.phone.markAsTouched();
     }
+    if (error.code === 'promo_invalid') {
+      // Checked again with the email (one use per buyer): the reason shows, and the buyer removes the code to go on.
+      const min = this.quote()?.promo?.minSubtotal;
+      this.error.set(this.i18n.promoWarning(error.problem?.reason ?? null, min != null ? this.config.amount(min) : ''));
+      return;
+    }
     this.error.set(error.code === 'cod_not_available' ? this.codReason(error.problem?.reason ?? null) : this.i18n.error(error));
   }
 
+  /** The code and its discount, kept with the checkout for the confirmation page. */
+  private orderPromo(): OrderPromo | null {
+    const p = this.promo();
+    return p ? { code: p.code, type: p.type, amount: p.amount } : null;
+  }
+
   private request(v: ReturnType<typeof this.form.getRawValue>): CheckoutRequest {
+    const promo = this.promo();
     return {
       items: this.cart.items(),
       shippingMethodId: v.shippingMethodId,
       note: v.note.trim() || null,
+      // Only with a code: a request without one is hashed (Idempotency-Key) as before promo codes.
+      ...(promo ? { promoCode: promo.code } : {}),
       buyer: {
         email: v.email.trim(),
         name: v.name.trim() || null,
