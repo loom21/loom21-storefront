@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Observable, Subject, catchError, debounceTime, distinctUntilChanged, map, of, switchMap } from 'rxjs';
+import { Observable, Subject, catchError, debounceTime, map, of, switchMap } from 'rxjs';
 import { StorefrontApi } from '../../core/api/storefront-api';
 import type { CourierCity, CourierOffice, ShippingMethod } from '../../core/api/types';
 import { DeliveryChoice, addressChoice, officeCities, officeChoice } from '../../core/courier';
@@ -292,7 +292,8 @@ export class CourierDeliveryComponent {
       .pipe(
         debounceTime(SEARCH_DEBOUNCE_MS),
         map(q => q.trim()),
-        distinctUntilChanged(),
+        // No distinctUntilChanged: search() clears the list at once below 2 letters, so the same text typed again
+        // inside the pause must search again, or the list stays empty.
         switchMap(q => (q.length < 2 ? of(null) : this.lookup(q))),
         takeUntilDestroyed(destroyRef),
       )

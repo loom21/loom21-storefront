@@ -115,6 +115,21 @@ describe('CourierDeliveryComponent, office', () => {
     });
   });
 
+  it('the same text typed again inside the pause, after going back to one letter, searches again', () => {
+    const t = setup('office');
+    t.type('office-city-search', 'Соф');
+    t.wait(SEARCH_DEBOUNCE_MS);
+    expect(t.q('city-София')).not.toBeNull();
+
+    t.type('office-city-search', 'С');
+    expect(t.q('city-София')).toBeNull(); // cleared at once
+    t.wait(SEARCH_DEBOUNCE_MS - 50);
+    t.type('office-city-search', 'Соф');
+    t.wait(SEARCH_DEBOUNCE_MS);
+    expect(t.calls.courierOffices).toHaveBeenCalledTimes(2);
+    expect(t.q('city-София')?.textContent).toContain('(3)');
+  });
+
   it('another city lets the office go', () => {
     const t = setup('office');
     t.type('office-city-search', 'Пловдив');
