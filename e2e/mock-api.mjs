@@ -50,6 +50,7 @@
 //                            unknown codes, which the mock also counts until reset) }
 // GET /products/facets answers like the API's (M1): each facet counted with the other filters (its own left out).
 //   GET  /__test/messages  the messages POST /messages kept (never a filled honeypot's)
+//   GET  /__test/promo     { failures }: the unknown promo codes sent (quotes and checkouts), each a wrong try
 //   POST /__test/pay       pays every open checkout
 //   POST /__test/cod       { paymentStatus: 'paid' | 'not_collected' } for every confirmed cash-on-delivery order
 //   POST /__test/forget    forgets every checkout (their status is then 404, as after a long time)
@@ -618,7 +619,7 @@ const round2 = n => Math.round(n * 100) / 100;
  */
 function promoOf(input, subtotal, shipping, email = null) {
   const sent = String(input ?? '').trim();
-  const refused = (warning, code = sent, type = null, minSubtotal = null) => ({
+  const refused = (warning, code = sent.toUpperCase(), type = null, minSubtotal = null) => ({
     warning,
     promo: { code, type, amount: 0, amountSats: null, applied: false, minSubtotal },
     discount: 0,
@@ -1168,6 +1169,7 @@ const server = createServer(async (req, res) => {
 
   if (path.startsWith('/__test/')) {
     if (path === '/__test/log') return send(res, 200, state.log);
+    if (path === '/__test/promo') return send(res, 200, { failures: state.promoFailures });
     if (path === '/__test/reset') {
       reset();
       return send(res, 204);

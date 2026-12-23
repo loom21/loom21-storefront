@@ -397,7 +397,7 @@ export type PromoWarning =
 
 /** A quote's promo code (loom21 docs/loom21-storefront-promo-codes-plan.md §4, §6). */
 export interface Promo {
-  /** As matched (the merchant's spelling), or as sent for an unknown code. */
+  /** As matched (the merchant's spelling); an unknown code as sent, trimmed and upper-cased. Compare in any case. */
   code: string;
   /** Null for an unknown code. */
   type: 'percentage' | 'fixed' | 'free_delivery' | null;

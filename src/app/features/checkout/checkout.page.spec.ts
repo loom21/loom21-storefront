@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import en from '../../core/i18n/en.json';
 import { StorefrontApi } from '../../core/api/storefront-api';
 import type { Quote, QuoteRequest, Store, StoreCashOnDelivery } from '../../core/api/types';
@@ -404,5 +404,60 @@ describe('promo codes on the checkout page', () => {
     await page.submit();
     expect(page.error()).toBe(en['promo.usedUp']);
     expect(api.pay).not.toHaveBeenCalled();
+  });
+});
+
+describe('promo codes when a quote fails', () => {
+  const offline = () => throwError(() => new HttpErrorResponse({ status: 0 }));
+
+  it('never locks the order: the code still shows with ×, and the order sends it to be checked there', async () => {
+    const { page, api, q, render } = setup();
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    api.quote.mockReturnValue(offline() as never);
+    page.quote.set(null);
+    TestBed.inject(CartStore).setPromo('SAVE10');
+    await render();
+
+    expect(page.error()).toBe(en['error.network']);
+    expect(page.promoPending()).toBe(false);
+    expect(q('promo-chip')?.textContent).toContain('SAVE10');
+    fill(page, '0888 123 456');
+    await render();
+    expect((q('pay') as unknown as HTMLButtonElement).disabled).toBe(false);
+
+    await page.submit();
+    expect(api.createCheckout).toHaveBeenCalledWith(expect.objectContaining({ promoCode: 'SAVE10' }), expect.any(String));
+  });
+
+  it('the checkout refusing it as unknown lets it go, so it is never sent again', async () => {
+    const { page, api, render } = setup();
+    api.quote.mockReturnValue(offline() as never);
+    api.createCheckout.mockReturnValueOnce(
+      throwError(() => new HttpErrorResponse({ status: 422, error: { code: 'promo_invalid', reason: 'promo_invalid' } })) as never,
+    );
+    page.quote.set(null);
+    const cart = TestBed.inject(CartStore);
+    cart.setPromo('NOPE');
+    await render();
+    fill(page, '0888 123 456');
+    await page.submit();
+
+    expect(page.error()).toBe(en['promo.invalid']);
+    expect(cart.promo()).toBeNull();
+    expect(cart.promoRefusal()?.code).toBe('NOPE');
+  });
+
+  it('waits only while the quote for a new code is on its way', async () => {
+    const { page, api, render } = setup();
+    const answer = new Subject<Quote>();
+    api.quote.mockReturnValue(answer as never);
+    TestBed.inject(CartStore).setPromo('SAVE10');
+    await render();
+    expect(page.promoPending()).toBe(true);
+
+    quoteFor(36)({ items: [], promoCode: 'SAVE10' }).subscribe(quote => answer.next(quote));
+    await render();
+    expect(page.promoPending()).toBe(false);
+    expect(page.promo()?.code).toBe('SAVE10');
   });
 });

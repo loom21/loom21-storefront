@@ -5,7 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import { Subscription, startWith } from 'rxjs';
 import { ApiError } from '../../core/api/api-error';
 import { StorefrontApi } from '../../core/api/storefront-api';
-import type { CheckoutMethod, CheckoutRequest, PaymentMethodName, Quote } from '../../core/api/types';
+import type { CheckoutMethod, CheckoutRequest, PaymentMethodName, PromoWarning, Quote } from '../../core/api/types';
 import { CartStore } from '../../core/cart/cart.store';
 import { CheckoutStore, OrderAlreadyPlaced, OrderPromo } from '../../core/checkout/checkout.store';
 import { webUrl } from '../../core/format';
@@ -13,7 +13,8 @@ import { I18n, TPipe } from '../../core/i18n/i18n.service';
 import { SeoService } from '../../core/seo/seo.service';
 import { StoreConfig } from '../../core/store/store-config';
 import { EmptyStateComponent } from '../../shared/empty-state.component';
-import { PromoCodeComponent, appliedPromo, promoView } from '../../shared/promo-code.component';
+import { appliedPromo, promoDropped, promoView } from '../../core/cart/promo';
+import { PromoCodeComponent } from '../../shared/promo-code.component';
 
 /** EU and EEA countries, then a few common others; names in the store's language (Intl.DisplayNames). */
 const COUNTRIES = [
@@ -121,13 +122,15 @@ export class CheckoutPage {
   readonly phoneRequired = computed(() => this.isCod() && !!this.cod()?.requiresPhone);
 
   readonly quote = signal<Quote | null>(null);
-  /**
-   * The promo code the quote on screen applied: the only one the order sends (a refused one would only be refused
-   * again), so the order is what the totals show.
-   */
+  /** The promo code the quote on screen applied: its discount line, and what the confirmation page shows. */
   readonly promo = computed(() => appliedPromo(this.cart.promo(), this.quote()));
-  /** A code just applied, not priced yet: the order waits for its quote, so it never goes without the discount shown next. */
-  readonly promoPending = computed(() => promoView(this.cart.promo(), this.quote()).kind === 'pending');
+  /** A quote is on its way. */
+  private readonly pricing = signal(false);
+  /**
+   * A code just applied whose quote is on its way: the order waits for it, so it never goes without the discount shown
+   * next. Only while it is on its way: a failed quote never locks the order (the code then goes with it, checked there).
+   */
+  readonly promoPending = computed(() => this.pricing() && promoView(this.cart.promo(), this.quote()).kind === 'pending');
   /** Free delivery from the code, once a delivery method is chosen. */
   readonly freeDelivery = computed(() => this.promo()?.type === 'free_delivery' && this.shippingId() != null);
   /**
@@ -242,8 +245,12 @@ export class CheckoutPage {
       ...(cod ? { paymentMethod: 'cash_on_delivery' as const } : {}),
       ...(promoCode ? { promoCode } : {}),
     };
+    this.pricing.set(true);
     this.quoting = this.api.quote(request).subscribe({
       next: quote => {
+        this.pricing.set(false);
+        // First, before anything else can ask again: an unknown code is let go, never sent a second time.
+        this.cart.settlePromo(quote);
         this.quote.set(quote);
         // A quote that failed before is over now; an error from placing the order stays.
         // untracked: price() runs in an effect, which must not follow the error.
@@ -251,6 +258,7 @@ export class CheckoutPage {
         this.quoteError = null;
       },
       error: e => {
+        this.pricing.set(false);
         this.quoteError = this.i18n.error(e);
         this.error.set(this.quoteError);
       },
@@ -384,9 +392,13 @@ export class CheckoutPage {
       this.form.controls.phone.markAsTouched();
     }
     if (error.code === 'promo_invalid') {
-      // Checked again with the email (one use per buyer): the reason shows, and the buyer removes the code to go on.
-      const min = this.quote()?.promo?.minSubtotal;
-      this.error.set(this.i18n.promoWarning(error.problem?.reason ?? null, min != null ? this.config.amount(min) : ''));
+      // Checked again with the email (one use per buyer): the reason shows, and the buyer removes the code to go on. An
+      // unknown code (sent after a failed quote) or too many tries is let go at once, as from a quote.
+      const reason = error.problem?.reason ?? null;
+      const min = this.quote()?.promo?.minSubtotal ?? null;
+      const code = this.cart.promo();
+      if (code && promoDropped(reason)) this.cart.refusePromo({ code, warning: reason as PromoWarning, minSubtotal: min });
+      this.error.set(this.i18n.promoWarning(reason, min != null ? this.config.amount(min) : ''));
       return;
     }
     this.error.set(error.code === 'cod_not_available' ? this.codReason(error.problem?.reason ?? null) : this.i18n.error(error));
@@ -398,14 +410,23 @@ export class CheckoutPage {
     return p ? { code: p.code, type: p.type, amount: p.amount } : null;
   }
 
+  /**
+   * The code the order sends: the one the quote applied, or a kept code no quote has answered for (the quote failed),
+   * which the checkout checks itself. Never one the quote refused: it would only be refused again.
+   */
+  private orderCode(): string | null {
+    const view = promoView(this.cart.promo(), this.quote());
+    return view.kind === 'applied' || view.kind === 'pending' ? view.code : null;
+  }
+
   private request(v: ReturnType<typeof this.form.getRawValue>): CheckoutRequest {
-    const promo = this.promo();
+    const promoCode = this.orderCode();
     return {
       items: this.cart.items(),
       shippingMethodId: v.shippingMethodId,
       note: v.note.trim() || null,
       // Only with a code: a request without one is hashed (Idempotency-Key) as before promo codes.
-      ...(promo ? { promoCode: promo.code } : {}),
+      ...(promoCode ? { promoCode } : {}),
       buyer: {
         email: v.email.trim(),
         name: v.name.trim() || null,

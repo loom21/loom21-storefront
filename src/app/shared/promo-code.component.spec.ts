@@ -5,7 +5,8 @@ import type { Promo, PromoWarning, Quote, Store } from '../core/api/types';
 import { CartStore } from '../core/cart/cart.store';
 import { StoreConfig } from '../core/store/store-config';
 import { TENANT, Tenant } from '../core/tenant/tenant';
-import { PromoCodeComponent, appliedPromo, promoDropped, promoView } from './promo-code.component';
+import { appliedPromo, promoDropped, promoView } from '../core/cart/promo';
+import { PromoCodeComponent } from './promo-code.component';
 
 const tenant: Tenant = {
   id: 'promo-code',
@@ -95,7 +96,14 @@ function setup() {
     fixture.detectChanges();
   };
   render();
-  return { fixture, cart, q, render, host: fixture.componentInstance };
+  const host = fixture.componentInstance;
+  /** A quote arrives, as the pages take it: the cart settles the code first, then it is on screen. */
+  const answer = (quote: Quote) => {
+    cart.settlePromo(quote);
+    host.quote.set(quote);
+    render();
+  };
+  return { fixture, cart, q, render, host, answer };
 }
 
 describe('the promo code field', () => {
@@ -118,28 +126,35 @@ describe('the promo code field', () => {
   });
 
   it('free delivery says so in the chip', () => {
-    const { cart, q, render, host } = setup();
+    const { cart, q, answer } = setup();
     cart.setPromo('SHIPFREE');
-    host.quote.set(quoteWith(promo({ code: 'SHIPFREE', type: 'free_delivery', amount: 0 })));
-    render();
+    answer(quoteWith(promo({ code: 'SHIPFREE', type: 'free_delivery', amount: 0 })));
     expect(q('promo-applied')?.textContent?.trim()).toBe(en['promo.freeDelivery']);
   });
 
   it('an unknown code is dropped (it is not sent again) and stays in the field with the reason', () => {
-    const { cart, q, render, host } = setup();
+    const { cart, q, answer } = setup();
     cart.setPromo('NOPE');
-    host.quote.set(quoteWith(promo({ code: 'NOPE', type: null, applied: false, amount: 0 }), 'promo_invalid'));
-    render();
+    answer(quoteWith(promo({ code: 'NOPE', type: null, applied: false, amount: 0 }), 'promo_invalid'));
     expect(cart.promo()).toBeNull();
     expect((q('promo-input') as HTMLInputElement).value).toBe('NOPE');
     expect(q('promo-message')?.textContent?.trim()).toBe(en['promo.invalid']);
   });
 
-  it('a known code that does not apply stays as a chip with its reason, and × takes it away', () => {
-    const { cart, q, render, host } = setup();
-    cart.setPromo('BIG50');
-    host.quote.set(quoteWith(promo({ code: 'BIG50', applied: false, amount: 0, minSubtotal: 50 }), 'promo_min_subtotal'));
+  it('with no quote (it failed), a kept code still shows as a chip that × takes away', () => {
+    const { cart, q, render } = setup();
+    cart.setPromo('SAVE10');
     render();
+    expect(q('promo-chip')?.textContent).toContain('SAVE10');
+    q('promo-chip')!.querySelector('button')!.click();
+    render();
+    expect(cart.promo()).toBeNull();
+  });
+
+  it('a known code that does not apply stays as a chip with its reason, and × takes it away', () => {
+    const { cart, q, render, answer } = setup();
+    cart.setPromo('BIG50');
+    answer(quoteWith(promo({ code: 'BIG50', applied: false, amount: 0, minSubtotal: 50 }), 'promo_min_subtotal'));
     expect(cart.promo()).toBe('BIG50');
     expect(q('promo-message')?.textContent).toContain('50.00');
 
@@ -151,16 +166,39 @@ describe('the promo code field', () => {
 });
 
 describe('the cart keeps the code beside it', () => {
-  it('in localStorage per store, and drops it with the cart', () => {
+  it('in localStorage per store once a quote knows it, and drops it with the cart', () => {
     const { cart } = setup();
     cart.setPromo(' SAVE10 ');
-    TestBed.tick();
+    // Not checked yet: the store's other tabs don't see it, so they can't spend a wrong try on a typo.
+    expect(localStorage.getItem(cart.promoKey)).toBeNull();
+    cart.settlePromo(quoteWith(promo()));
     expect(localStorage.getItem(cart.promoKey)).toBe('SAVE10');
 
     cart.remove(1);
-    TestBed.tick();
     expect(cart.promo()).toBeNull();
     expect(localStorage.getItem(cart.promoKey)).toBeNull();
+  });
+
+  it('a known code refused for a reason that may pass is stored too; an unknown one never', () => {
+    const { cart } = setup();
+    cart.setPromo('BIG50');
+    cart.settlePromo(quoteWith(promo({ code: 'BIG50', applied: false, amount: 0, minSubtotal: 50 }), 'promo_min_subtotal'));
+    expect(localStorage.getItem(cart.promoKey)).toBe('BIG50');
+
+    cart.setPromo('NOPE');
+    expect(localStorage.getItem(cart.promoKey)).toBe('BIG50');
+    cart.settlePromo(quoteWith(promo({ code: 'NOPE', type: null, applied: false, amount: 0 }), 'promo_invalid'));
+    expect(cart.promo()).toBeNull();
+    expect(cart.promoRefusal()).toEqual({ code: 'NOPE', warning: 'promo_invalid', minSubtotal: null });
+    expect(localStorage.getItem(cart.promoKey)).toBeNull();
+  });
+
+  it('a quote for another code (an older one) settles nothing', () => {
+    const { cart } = setup();
+    cart.setPromo('NEW');
+    cart.settlePromo(quoteWith(promo({ code: 'OLD', type: null, applied: false, amount: 0 }), 'promo_invalid'));
+    expect(cart.promo()).toBe('NEW');
+    expect(cart.promoRefusal()).toBeNull();
   });
 
   it('takes no code for an empty cart, and none longer than the API matches', () => {

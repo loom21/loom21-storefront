@@ -59,14 +59,20 @@ describe('the confirmation page and the cart', () => {
       JSON.stringify({ ...done, promo: { code: 'SAVE10', type: 'percentage', amount: 3.6 } }),
     );
     const cart = open();
-    TestBed.inject(StoreConfig).store.set({ name: 'Bees', currency: 'EUR', bitcoin: { hidePrices: true, bitcoinOnly: false } } as Store);
+    TestBed.inject(StoreConfig).store.set({
+      name: 'Bees',
+      currency: 'EUR',
+      bitcoin: { hidePrices: true, bitcoinOnly: false },
+      vat: { charged: true, rate: 20 },
+    } as Store);
     cart.add(1, 1);
     cart.setPromo('SAVE10');
     const fixture = TestBed.createComponent(CompletePage);
     fixture.detectChanges();
     const line = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="complete-promo"]');
     expect(line?.textContent).toContain('SAVE10');
-    expect(line?.textContent).toContain('3.60');
+    // What the buyer saved, with VAT: 3.60 + 20%.
+    expect(line?.textContent).toContain('4.32');
     expect(cart.promo()).toBeNull();
   });
 

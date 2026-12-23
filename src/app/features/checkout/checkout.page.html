@@ -234,6 +234,9 @@
               <dt class="totals__total">{{ (isCod() ? 'checkout.cod.total' : 'cart.total') | t }}</dt>
               <dd class="totals__total" data-testid="checkout-total">{{ config.amount(q.total, q.totalSats) }}</dd>
             </dl>
+          } @else if (cart.promo() || cart.promoRefusal()) {
+            <!-- No quote (it failed): the code still shows, and can be taken away. -->
+            <app-promo-code [quote]="null" />
           }
           @if (error()) {
             <p class="notice notice--error" role="alert" data-testid="checkout-error">{{ error() }}</p>

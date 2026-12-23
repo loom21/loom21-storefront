@@ -1,6 +1,7 @@
 import { Injectable, PLATFORM_ID, computed, effect, inject, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
-import type { CartItem } from '../api/types';
+import type { CartItem, Quote } from '../api/types';
+import { PromoRefusal, promoDropped, promoView } from './promo';
 import { TENANT } from '../tenant/tenant';
 
 /** The longest promo code kept (the API's codes are shorter): anything longer is no code. */
@@ -29,7 +30,13 @@ export class CartStore {
   readonly promoKey = `l21:promo:${inject(TENANT).id}`;
 
   readonly items = signal<CartItem[]>(this.load());
+  /**
+   * The code every quote is asked with. Stored (and so seen by the store's other tabs) only once a quote knew it:
+   * another tab sending a code not yet checked would spend one more of the IP's wrong tries on a typo.
+   */
   readonly promo = signal<string | null>(this.items().length ? this.loadPromo() : null);
+  /** The last code the API refused and the cart let go (unknown, or too many tries), to say why. */
+  readonly promoRefusal = signal<PromoRefusal | null>(null);
   readonly count = computed(() => this.items().reduce((n, i) => n + i.quantity, 0));
 
   constructor() {
@@ -42,16 +49,6 @@ export class CartStore {
         // Private mode or storage off: the cart lasts as long as the tab.
       }
     });
-    effect(() => {
-      const promo = this.promo();
-      if (!this.isBrowser) return;
-      try {
-        if (promo) localStorage.setItem(this.promoKey, promo);
-        else localStorage.removeItem(this.promoKey);
-      } catch {
-        // As above.
-      }
-    });
     if (this.isBrowser) {
       // Another tab changed the cart or its code.
       window.addEventListener('storage', e => {
@@ -61,10 +58,29 @@ export class CartStore {
     }
   }
 
-  /** Sets the code as typed, trimmed (the API matches it in any case); empty takes it away. */
+  /** Sets the code as typed, trimmed (the API matches it in any case); empty takes it away. Stored once a quote knows it. */
   setPromo(code: string | null): void {
     const trimmed = normalizePromo(code);
-    this.promo.set(trimmed && this.items().length ? trimmed : null);
+    this.promoRefusal.set(null);
+    if (trimmed && this.items().length) this.promo.set(trimmed);
+    else this.forgetPromo();
+  }
+
+  /**
+   * Takes a quote's word on the code, as soon as the quote arrives (before anything else changes the cart, which would
+   * ask again): applied or refused for a reason that may pass (expired, below its minimum…) is kept and stored; unknown
+   * or too many tries is let go at once, so it is never sent again.
+   */
+  settlePromo(quote: Quote): void {
+    const view = promoView(this.promo(), quote);
+    if (view.kind === 'refused' && promoDropped(view.warning)) this.refusePromo(view);
+    else if (view.kind === 'applied' || view.kind === 'refused') this.storePromo(this.promo());
+  }
+
+  /** The API refused the code (a quote, or a 422 promo_invalid at checkout): let go, with the reason to show. */
+  refusePromo(refusal: PromoRefusal): void {
+    this.forgetPromo();
+    this.promoRefusal.set({ code: refusal.code, warning: refusal.warning, minSubtotal: refusal.minSubtotal });
   }
 
   quantityOf(productId: number): number {
@@ -91,13 +107,29 @@ export class CartStore {
 
   remove(productId: number): void {
     this.items.update(list => list.filter(i => i.productId !== productId));
-    if (!this.items().length) this.promo.set(null);
+    if (!this.items().length) this.forgetPromo();
   }
 
   /** Empties the cart, and its promo code with it. */
   clear(): void {
     this.items.set([]);
+    this.forgetPromo();
+    this.promoRefusal.set(null);
+  }
+
+  private forgetPromo(): void {
     this.promo.set(null);
+    this.storePromo(null);
+  }
+
+  private storePromo(code: string | null): void {
+    if (!this.isBrowser) return;
+    try {
+      if (code) localStorage.setItem(this.promoKey, code);
+      else localStorage.removeItem(this.promoKey);
+    } catch {
+      // As for the cart.
+    }
   }
 
   private loadPromo(): string | null {

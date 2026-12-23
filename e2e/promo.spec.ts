@@ -22,6 +22,11 @@ async function log(request: APIRequestContext): Promise<{ method: string; path: 
   return (await request.get(`${MOCK}/__test/log`)).json();
 }
 
+/** The unknown codes the mock was sent: each one of the IP's wrong tries (promo-failure). */
+async function failures(request: APIRequestContext): Promise<number> {
+  return ((await (await request.get(`${MOCK}/__test/promo`)).json()) as { failures: number }).failures;
+}
+
 /** One of the product into the cart, through its page (any theme's Add to cart). */
 async function addToCart(page: Page, base: string, slug: string): Promise<void> {
   await page.goto(`${base}/p/${slug}`);
@@ -112,15 +117,61 @@ test.describe('the bee shop in English', () => {
     await expect(page.getByTestId('cart-total')).toContainText('€24.00');
     expect((await log(request)).filter(c => c.path === '/quotes').length).toBe(before + 1);
     expect(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('l21:promo:')))).toEqual([]);
+    expect(await failures(request)).toBe(1);
 
     // Fixed: applies.
     await applyCode(page, 'SAVE10');
     await expect(page.getByTestId('promo-chip')).toContainText('SAVE10');
   });
 
+  test('an unknown code costs one wrong try, also when the same quote changes the cart', async ({ page, request }) => {
+    await addToCart(page, EN, 'raw-honey');
+    await addToCart(page, EN, 'beeswax-candle');
+    await page.goto(`${EN}/cart`);
+    await expect(page.getByTestId('cart-lines')).toContainText('Beeswax');
+    // Sold out meanwhile: the quote that refuses the code also takes the candle out of the cart.
+    await mock(request, '/__test/config', { stock: { 101: 0 } });
+    await applyCode(page, 'NOPE');
+    await expect(page.getByTestId('promo-message')).toHaveText("This code isn't valid.");
+    await expect(page.getByTestId('cart-lines')).not.toContainText('Beeswax');
+    await page.waitForLoadState('networkidle');
+    expect(await failures(request)).toBe(1);
+  });
+
+  test('at checkout, an unknown code costs one wrong try too', async ({ page, request }) => {
+    await addToCart(page, EN, 'raw-honey');
+    await page.goto(`${EN}/checkout`);
+    await applyCode(page, 'NOPE');
+    await expect(page.getByTestId('promo-message')).toHaveText("This code isn't valid.");
+    await page.getByTestId('shipping-2').check();
+    await expect(page.getByTestId('checkout-total')).toContainText('€18.00');
+    await page.waitForLoadState('networkidle');
+    expect(await failures(request)).toBe(1);
+  });
+
+  test("the store's other tabs take a code only once a quote knows it", async ({ page, context, request }) => {
+    await addToCart(page, EN, 'raw-honey');
+    const other = await context.newPage();
+    await other.goto(`${EN}/cart`);
+    await expect(other.getByTestId('cart-total')).toContainText('€12.00');
+    await page.goto(`${EN}/cart`);
+
+    await applyCode(page, 'NOPE');
+    await expect(page.getByTestId('promo-message')).toBeVisible();
+    await other.waitForLoadState('networkidle');
+    expect(await failures(request)).toBe(1);
+    await expect(other.getByTestId('promo-chip')).toHaveCount(0);
+
+    // A code the quote applied reaches the other tab.
+    await applyCode(page, 'SAVE10');
+    await expect(page.getByTestId('promo-applied')).toBeVisible();
+    await expect(other.getByTestId('promo-chip')).toContainText('SAVE10');
+    await expect(other.getByTestId('cart-total')).toContainText('€10.80');
+  });
+
   for (const [code, text] of [
     ['OLD10', 'This code has expired.'],
-    ['BIG50', 'This code is for orders over €50.00.'],
+    ['BIG50', 'This code is for orders with a subtotal of at least €50.00.'],
     ['GONE', 'This code has been used up.'],
     ['ALL100', "This code can't be used for this order: nothing would be left to pay."],
   ]) {

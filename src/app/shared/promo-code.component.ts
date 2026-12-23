@@ -1,47 +1,9 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import type { Promo, PromoWarning, Quote } from '../core/api/types';
+import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal } from '@angular/core';
+import type { PromoWarning, Quote } from '../core/api/types';
 import { CartStore, MAX_PROMO_LENGTH } from '../core/cart/cart.store';
+import { promoView } from '../core/cart/promo';
 import { I18n, TPipe } from '../core/i18n/i18n.service';
 import { StoreConfig } from '../core/store/store-config';
-
-/**
- * Where the buyer's promo code stands against the quote on screen:
- * - none: no code;
- * - pending: a code the quote on screen wasn't asked for yet (it is being priced);
- * - applied: the quote applied it;
- * - refused: the quote didn't, and its promo_* warning says why.
- */
-export type PromoView =
-  | { kind: 'none' }
-  | { kind: 'pending'; code: string }
-  | { kind: 'applied'; code: string; promo: Promo }
-  | { kind: 'refused'; code: string; warning: PromoWarning; minSubtotal: number | null };
-
-const sameCode = (a: string, b: string) => a.trim().toUpperCase() === b.trim().toUpperCase();
-
-/** The chip's state from the kept code and the quote (codes match in any case, as the API matches them). */
-export function promoView(code: string | null, quote: Quote | null): PromoView {
-  if (!code) return { kind: 'none' };
-  const promo = quote?.promo;
-  if (!promo || !sameCode(promo.code, code)) return { kind: 'pending', code };
-  if (promo.applied) return { kind: 'applied', code: promo.code, promo };
-  const warning = (quote.warnings.find(w => w.code.startsWith('promo_'))?.code ?? 'promo_invalid') as PromoWarning;
-  return { kind: 'refused', code, warning, minSubtotal: promo.minSubtotal };
-}
-
-/**
- * A refused code that isn't kept: sent again with every quote, an unknown code would take one of the IP's few wrong
- * tries each time (promo-failure), and past them every code is refused until the window passes.
- */
-export function promoDropped(warning: PromoWarning): boolean {
-  return warning === 'promo_invalid' || warning === 'promo_rate_limited';
-}
-
-/** The promo code the quote applied, for the checkout request and the confirmation page; null when none applies. */
-export function appliedPromo(code: string | null, quote: Quote | null): Promo | null {
-  const view = promoView(code, quote);
-  return view.kind === 'applied' ? view.promo : null;
-}
 
 /**
  * The cart's and checkout's promo code (loom21 docs/loom21-storefront-promo-codes-plan.md §6): "Have a promo code?",
@@ -123,10 +85,14 @@ export class PromoCodeComponent {
 
   readonly maxLength = MAX_PROMO_LENGTH;
   readonly inputId = `promo-${nextId++}`;
-  readonly open = signal(false);
-  readonly text = signal('');
-  /** Why the last code was dropped (unknown, or too many tries): shown under the field until the next try. */
-  readonly notice = signal<string | null>(null);
+  /** The field shows after "Have a promo code?", or with a code the API refused and the cart let go, to fix. */
+  readonly open = linkedSignal(() => !!this.cart.promoRefusal());
+  readonly text = linkedSignal(() => this.cart.promoRefusal()?.code ?? '');
+  /** Why the last code was let go (unknown, or too many tries): shown under the field until the next try. */
+  readonly notice = computed(() => {
+    const r = this.cart.promoRefusal();
+    return r ? this.message(r.warning, r.minSubtotal) : null;
+  });
 
   readonly view = computed(() => promoView(this.cart.promo(), this.quote()));
   readonly chipCode = computed(() => {
@@ -142,31 +108,15 @@ export class PromoCodeComponent {
     return v.kind === 'refused' ? this.message(v.warning, v.minSubtotal) : null;
   });
 
-  constructor() {
-    effect(() => {
-      const v = this.view();
-      if (v.kind !== 'refused' || !promoDropped(v.warning)) return;
-      untracked(() => {
-        this.notice.set(this.message(v.warning, v.minSubtotal));
-        this.text.set(v.code);
-        this.open.set(true);
-        this.cart.setPromo(null);
-      });
-    });
-  }
-
   apply(): void {
     const code = this.text().trim();
-    if (!code) return;
-    this.notice.set(null);
-    this.cart.setPromo(code);
+    if (code) this.cart.setPromo(code);
   }
 
   remove(): void {
-    this.notice.set(null);
+    this.cart.setPromo(null);
     this.text.set('');
     this.open.set(false);
-    this.cart.setPromo(null);
   }
 
   private message(warning: PromoWarning, minSubtotal: number | null): string {

@@ -115,7 +115,7 @@
   "promo.applied": "Приложен",
   "promo.invalid": "Кодът не е валиден.",
   "promo.expired": "Кодът е изтекъл.",
-  "promo.minSubtotal": "Важи за поръчки над {amount}.",
+  "promo.minSubtotal": "Важи за поръчки с междинна сума поне {amount}.",
   "promo.belowMinimum": "Поръчката е под минималната сума за този код.",
   "promo.usedUp": "Кодът е изчерпан.",
   "promo.zeroTotal": "Кодът не може да се използва за тази поръчка: няма да остане нищо за плащане.",

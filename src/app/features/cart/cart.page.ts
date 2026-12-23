@@ -9,7 +9,8 @@ import { I18n, TPipe, TextKey } from '../../core/i18n/i18n.service';
 import { SeoService } from '../../core/seo/seo.service';
 import { StoreConfig } from '../../core/store/store-config';
 import { EmptyStateComponent } from '../../shared/empty-state.component';
-import { PromoCodeComponent, appliedPromo } from '../../shared/promo-code.component';
+import { appliedPromo } from '../../core/cart/promo';
+import { PromoCodeComponent } from '../../shared/promo-code.component';
 
 /**
  * /cart (rendered in the browser): the cart priced by POST /quotes every time it changes, so names, prices, VAT and
@@ -168,6 +169,9 @@ export class CartPage {
     }
     this.request = this.api.quote({ items, ...(promoCode ? { promoCode } : {}) }).subscribe({
       next: quote => {
+        // First, before the reconcile below changes the cart (and asks again): an unknown code is let go, never sent a
+        // second time.
+        this.cart.settlePromo(quote);
         this.error.set(null);
         this.quote.set(quote);
         // The promo code's own warnings are the promo field's to show.
