@@ -13,6 +13,7 @@ $cyrillic: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
 $serif: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
 $sans:
   Inter,
+  'Inter Fallback',
   system-ui,
   -apple-system,
   'Segoe UI',
@@ -38,10 +39,32 @@ $sans:
   }
 }
 
+/*
+ * Inter's stand-in while it downloads: the system's Arial (or its metric twin, Liberation Sans) sized to Inter's metrics, so the
+ * swap to Inter moves nothing on the page (no layout shift: the market home's hero test). The numbers are Inter's against Arial,
+ * as fontaine and Next.js compute them. Nothing is downloaded for it.
+ * The empty data: URL last is never fetched: it is there because the server's critical-CSS step (beasties) inlines only the
+ * faces whose src has a url(), and the first paint, before the theme stylesheet loads, needs this face most. With none of
+ * the local fonts, it fails and the next family in $sans is used.
+ */
+@mixin inter-fallback {
+  @font-face {
+    font-family: 'Inter Fallback';
+    src: local('Arial'), local('ArialMT'), local('Liberation Sans'), local('Helvetica Neue'), local('Helvetica'), url('data:,');
+    size-adjust: 107.12%;
+    ascent-override: 90.44%;
+    descent-override: 22.52%;
+    line-gap-override: 0%;
+    /* Only what Inter covers: other characters (→) fall through to the system fonts, as before this face. */
+    unicode-range: $latin, $cyrillic;
+  }
+}
+
 /* Inter: the modern pairing, and the classic one's body face. */
 @mixin modern {
   @include face('Inter', 'inter', 400);
   @include face('Inter', 'inter', 500);
+  @include inter-fallback;
 }
 
 /* Cormorant Garamond and Inter (every face the store can need on either pairing). */
