@@ -16,6 +16,17 @@ export function normalizePromo(code: string | null | undefined): string | null {
 /** The most different products (lines) a cart holds. */
 export const MAX_CART_LINES = 50;
 
+/** Items as cart lines: one per product (repeats added up), whole quantities above 0, at most MAX_CART_LINES. */
+function cartLines(items: readonly CartItem[]): CartItem[] {
+  const merged = new Map<number, number>();
+  for (const i of items) {
+    if (!Number.isInteger(i?.productId) || !Number.isInteger(i?.quantity) || i.quantity <= 0) continue;
+    if (!merged.has(i.productId) && merged.size >= MAX_CART_LINES) continue;
+    merged.set(i.productId, (merged.get(i.productId) ?? 0) + i.quantity);
+  }
+  return [...merged].map(([productId, quantity]) => ({ productId, quantity }));
+}
+
 /**
  * The cart: product ids and quantities only, in localStorage per store (two stores in one browser never mix). Names
  * and prices always come from POST /quotes, so a stale cart can never show a wrong price at checkout. On the server
@@ -116,20 +127,15 @@ export class CartStore {
    * prices, stock and variants afresh.
    */
   replace(items: readonly CartItem[]): void {
-    const merged = new Map<number, number>();
-    for (const i of items) {
-      if (!Number.isInteger(i?.productId) || !Number.isInteger(i?.quantity) || i.quantity <= 0) continue;
-      if (!merged.has(i.productId) && merged.size >= MAX_CART_LINES) continue;
-      merged.set(i.productId, (merged.get(i.productId) ?? 0) + i.quantity);
-    }
     this.clear();
-    this.items.set([...merged].map(([productId, quantity]) => ({ productId, quantity })));
+    this.items.set(cartLines(items));
   }
 
-  /** Whether the cart holds exactly these lines (any order). */
+  /** Whether the cart holds exactly what replace(items) would put in it (any order): replacing would change nothing. */
   holds(items: readonly CartItem[]): boolean {
     const mine = this.items();
-    return mine.length === items.length && items.every(i => mine.some(m => m.productId === i.productId && m.quantity === i.quantity));
+    const theirs = cartLines(items);
+    return mine.length === theirs.length && theirs.every(i => mine.some(m => m.productId === i.productId && m.quantity === i.quantity));
   }
 
   /** What /cart/restore tells the cart page to say once: the cart was filled from a link, or the link had expired. */

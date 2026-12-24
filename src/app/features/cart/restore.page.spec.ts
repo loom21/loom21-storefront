@@ -97,6 +97,22 @@ describe('/cart/restore', () => {
     expect(navigate).toHaveBeenCalledWith('/cart', { replaceUrl: true });
   });
 
+  it('does not ask either when the link lists a product twice and the cart holds their sum', () => {
+    const { cart, create, navigate } = setup('tok_1', () =>
+      of({
+        items: [
+          { productId: 7, quantity: 1 },
+          { productId: 7, quantity: 1 },
+        ],
+      }),
+    );
+    cart.add(7, 2);
+    const { q } = create();
+    expect(q('restore-question')).toBeNull();
+    expect(cart.items()).toEqual([{ productId: 7, quantity: 2 }]);
+    expect(navigate).toHaveBeenCalledWith('/cart', { replaceUrl: true });
+  });
+
   it('an expired or unknown link (404) opens the cart with "This link has expired", the cart untouched', () => {
     const { cart, navigate, create } = setup('tok_old', () =>
       throwError(() => ApiError.from(new HttpErrorResponse({ status: 404, error: { code: 'not_found' } }))),
