@@ -10,6 +10,10 @@ import { Page, expect, test } from '@playwright/test';
  */
 test.skip(!process.env['VISUAL'], 'Visual checks run only with VISUAL=1');
 
+// Grayscale text whatever the machine's ClearType setting: a run from a desktop terminal (ClearType on) and one outside the
+// desktop session (font smoothing off, as an agent's or a service's) then draw the same pixels.
+test.use({ launchOptions: { args: ['--disable-lcd-text'] } });
+
 const MOCK = 'http://localhost:5179';
 
 // The bee shop's photos come from picsum.photos: a fixed grey picture instead, so the pages don't depend on the network.
