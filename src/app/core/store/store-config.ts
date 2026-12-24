@@ -9,6 +9,7 @@ import { I18n } from '../i18n/i18n.service';
 import { THEME_STYLES, TENANT } from '../tenant/tenant';
 import { resolveTheme, themeAttributes } from '../../../themes/registry';
 import type { LayoutSwitches, ResolvedTheme, SlotName } from '../../../themes/types';
+import { storeIconHref } from './store-icon';
 
 /**
  * The gallery theme's colour roles, derived from the merchant's accent (a #rrggbb colour) so that any accent works. The
@@ -143,6 +144,7 @@ export class StoreConfig {
         for (const [name, value] of Object.entries(galleryAccentRoles(accent, market ? MARKET_DARK_GROUND : undefined)))
           html.style.setProperty(name, value);
     }
+    this.setIcon(storeIconHref(store.name ?? '', typeof accent === 'string' ? accent : ''));
     if (theme.id !== 'default') {
       // The grid's columns (the grid switch): the gallery's .ggrid and every other theme's .grid--cols read them.
       const { desktop, tablet, phone } = theme.layout.grid;
@@ -151,6 +153,19 @@ export class StoreConfig {
       html.style.setProperty('--grid-phone', String(phone));
     }
     await this.linkStylesheet(theme.stylesheet);
+  }
+
+  /** Points the page's <link rel="icon"> (index.html's, else a new one) at the store's own icon. */
+  private setIcon(href: string): void {
+    const head = this.document.head;
+    let link = head.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (!link) {
+      link = this.document.createElement('link');
+      link.setAttribute('rel', 'icon');
+      head.appendChild(link);
+    }
+    link.setAttribute('type', 'image/svg+xml');
+    link.setAttribute('href', href);
   }
 
   /** The page address's ?preview= token: on the server the request's, in the browser the address bar's. */
