@@ -206,10 +206,20 @@
                 </li>
               }
             </ul>
+            <app-promo-code [quote]="q" />
             <dl class="totals">
               <dt>{{ 'cart.subtotal' | t }}</dt>
               <dd>{{ config.amount(q.subtotal) }}</dd>
-              @if (q.shipping > 0) {
+              @if (promo(); as p) {
+                @if (p.amount > 0) {
+                  <dt>{{ 'totals.discount' | t: { code: p.code } }}</dt>
+                  <dd data-testid="checkout-discount">−{{ config.amount(p.amount) }}</dd>
+                }
+              }
+              @if (freeDelivery()) {
+                <dt>{{ 'cart.shipping' | t }}</dt>
+                <dd data-testid="checkout-free-delivery">{{ 'promo.freeDelivery' | t }}</dd>
+              } @else if (q.shipping > 0) {
                 <dt>{{ 'cart.shipping' | t }}</dt>
                 <dd>{{ config.amount(q.shipping) }}</dd>
               }
@@ -224,6 +234,9 @@
               <dt class="totals__total">{{ (isCod() ? 'checkout.cod.total' : 'cart.total') | t }}</dt>
               <dd class="totals__total" data-testid="checkout-total">{{ config.amount(q.total, q.totalSats) }}</dd>
             </dl>
+          } @else if (cart.promo() || cart.promoRefusal()) {
+            <!-- No quote (it failed): the code still shows, and can be taken away. -->
+            <app-promo-code [quote]="null" />
           }
           @if (error()) {
             <p class="notice notice--error" role="alert" data-testid="checkout-error">{{ error() }}</p>
@@ -240,7 +253,7 @@
           <button
             type="submit"
             class="button button--primary button--wide"
-            [disabled]="busy() || !config.canOrder() || (!methods().length && !cod()) || (isCod() && !!codUnavailable())"
+            [disabled]="busy() || promoPending() || !config.canOrder() || (!methods().length && !cod()) || (isCod() && !!codUnavailable())"
             data-testid="pay"
           >
             @if (busy()) {

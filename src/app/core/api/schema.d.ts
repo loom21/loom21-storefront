@@ -726,6 +726,7 @@ export interface components {
       shippingMethodId?: number | null;
       buyer: components['schemas']['BuyerRequest'];
       note?: string | null;
+      promoCode?: string | null;
     };
     CheckoutResponse: {
       checkoutToken?: string | null;
@@ -1023,6 +1024,17 @@ export interface components {
       availability?: components['schemas']['AvailabilityResponse'];
       images?: components['schemas']['ProductImageResponse'][] | null;
     };
+    PromoResponse: {
+      code?: string | null;
+      type?: string | null;
+      /** Format: double */
+      amount?: number;
+      /** Format: int64 */
+      amountSats?: number | null;
+      applied?: boolean;
+      /** Format: double */
+      minSubtotal?: number | null;
+    };
     QuoteLineResponse: {
       /** Format: int32 */
       productId?: number;
@@ -1037,12 +1049,15 @@ export interface components {
       availability?: string | null;
       /** Format: int32 */
       maxQuantity?: number;
+      /** Format: double */
+      discountAmount?: number;
     };
     QuoteRequest: {
       items: components['schemas']['CartItemRequest'][];
       /** Format: int32 */
       shippingMethodId?: number | null;
       paymentMethod?: string | null;
+      promoCode?: string | null;
     };
     QuoteResponse: {
       currency?: string | null;
@@ -1061,6 +1076,7 @@ export interface components {
       /** Format: double */
       codFee?: number | null;
       cashOnDelivery?: components['schemas']['CashOnDeliveryAvailabilityResponse'];
+      promo?: components['schemas']['PromoResponse'];
     };
     QuoteVatResponse: {
       /** Format: double */
