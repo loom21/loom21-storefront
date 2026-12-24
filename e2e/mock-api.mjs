@@ -20,6 +20,7 @@
 //                            preview: true; any other token is expired: the saved look, preview: false),
 //                            paymentSeconds (how long a payment lives, 600 when not set),
 //                            failPayments (that many POST …/payments answer 502 payment_provider_error),
+//                            failProducts (GET /products answers 500; the facets and single products still answer),
 //                            failStore (GET /store answers 500, as when the API is down; storeDisabled is a refusal),
 //                            forms: { contact, commission } (both stores; both off when not set),
 //                            commissionQuestions (both stores' commission questions; null = as not set: the artist's
@@ -1374,6 +1375,7 @@ const server = createServer(async (req, res) => {
     });
   }
   if (req.method === 'GET' && route === '/products') {
+    if (state.config.failProducts) return problem(res, 500, 'internal_error');
     const { list, error, byName } = filtered(url.searchParams);
     if (error) return problem(res, 422, 'validation_failed', { errors: error });
     const q = (url.searchParams.get('q') ?? '').trim();

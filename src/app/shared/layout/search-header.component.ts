@@ -3,7 +3,7 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationEnd, Router, RouterLink } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { CartStore } from '../../core/cart/cart.store';
-import { TPipe } from '../../core/i18n/i18n.service';
+import { PluralPipe, TPipe } from '../../core/i18n/i18n.service';
 import { StoreConfig } from '../../core/store/store-config';
 
 /**
@@ -16,7 +16,7 @@ import { StoreConfig } from '../../core/store/store-config';
 @Component({
   selector: 'app-search-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, TPipe],
+  imports: [RouterLink, TPipe, PluralPipe],
   template: `
     <header class="sheader" data-testid="search-header">
       <div class="sheader__bar container">
@@ -91,7 +91,7 @@ import { StoreConfig } from '../../core/store/store-config';
           routerLink="/cart"
           class="sheader__icon sheader__cart"
           data-testid="cart-link"
-          [attr.aria-label]="ready() ? ('nav.cartCount' | t: { n: cart.count() }) : ('nav.cart' | t)"
+          [attr.aria-label]="ready() ? ('nav.cartCount' | plural: cart.count()) : ('nav.cart' | t)"
         >
           <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
             <path

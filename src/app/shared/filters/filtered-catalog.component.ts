@@ -9,12 +9,13 @@ import {
   input,
   signal,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Params, Router } from '@angular/router';
 import type { ProductFacets } from '../../core/api/types';
 import { formatFiat } from '../../core/format';
-import { I18n, TPipe } from '../../core/i18n/i18n.service';
+import { I18n, PluralPipe, TPipe } from '../../core/i18n/i18n.service';
 import { StoreConfig } from '../../core/store/store-config';
 import { CatalogFilters, NO_FILTERS, filterChips, filterCount, filterParams, isFilterParam } from '../../features/catalog/filters';
 import { CollectionFiltersComponent } from './collection-filters.component';
@@ -30,7 +31,7 @@ import { CollectionFiltersComponent } from './collection-filters.component';
 @Component({
   selector: 'app-filtered-catalog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TPipe, CollectionFiltersComponent],
+  imports: [TPipe, PluralPipe, CollectionFiltersComponent],
   template: `
     @let fc = facets();
     <div class="fcat" [class.fcat--js]="ready()" data-testid="filtered-catalog">
@@ -87,7 +88,7 @@ import { CollectionFiltersComponent } from './collection-filters.component';
             }}</a>
           </div>
         }
-        <p class="visually-hidden" role="status">{{ total() === null ? '' : ('catalog.count' | t: { n: total() }) }}</p>
+        <p class="visually-hidden" role="status">{{ total() === null ? '' : ('catalog.count' | plural: total()!) }}</p>
         <ng-content />
       </div>
     </div>
@@ -265,6 +266,8 @@ export class FilteredCatalogComponent {
   private readonly main = viewChild<ElementRef<HTMLElement>>('main');
   private readonly opener = viewChild<ElementRef<HTMLButtonElement>>('opener');
 
+  private readonly forms = viewChildren(CollectionFiltersComponent);
+
   /** After hydration: the sheet and the instant checkboxes need JavaScript. */
   readonly ready = signal(false);
   readonly sheetOpen = signal(false);
@@ -317,6 +320,7 @@ export class FilteredCatalogComponent {
   }
 
   go(filters: CatalogFilters): void {
+    if (filters === this.none()) for (const form of this.forms()) form.clearPrices();
     void this.router.navigate([], {
       relativeTo: this.route,
       queryParams: this.params(filters),

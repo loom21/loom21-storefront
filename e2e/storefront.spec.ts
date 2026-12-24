@@ -87,6 +87,69 @@ test.describe('server rendering', () => {
     expect((await page.request.get('/nowhere/at/all')).status()).toBe(404);
   });
 
+  test('an address with a broken % or extra slashes is the store page or its 404, never "not available"', async ({ page, request }) => {
+    const response = await page.goto('/c/100%');
+    expect(response?.status()).toBe(404);
+    await expect(page.getByTestId('not-found')).toBeVisible();
+    for (const path of ['/%E0%A4%A', '/p/%D0%BC%D0']) expect((await request.get(`http://localhost:4100${path}`)).status()).toBe(404);
+    const slashes = await request.get('http://localhost:4100//', { maxRedirects: 0 });
+    expect(slashes.status()).toBe(302);
+    expect(slashes.headers()['location']).toBe('/');
+    const other = await request.get('http://localhost:4100//evil.example/%', { maxRedirects: 0 });
+    expect(other.headers()['location']).toBe('/evil.example/%25');
+    await page.goto('/search?q=honey%');
+    await expect(page.locator('input[name="q"]').last()).toHaveValue('honey%');
+  });
+
+  test('a collection page past the last one, however far, is a 404', async ({ request }) => {
+    expect((await request.get('/c/honey')).status()).toBe(200);
+    for (const n of ['2', '999', '99999999999']) expect((await request.get(`/c/honey?page=${n}`)).status()).toBe(404);
+  });
+
+  test("products that can't load: the home page says so with a 503, never that nothing is for sale", async ({ request }) => {
+    await mock(request, '/__test/config', { failProducts: true });
+    for (const port of [4100, 4103, 4106]) {
+      const response = await request.get(`http://localhost:${port}/`);
+      expect(response.status()).toBe(503);
+      const html = await response.text();
+      expect(html).toContain('data-testid="load-failed"');
+      expect(html).not.toContain('Nothing is for sale');
+    }
+  });
+
+  test('structured data: plain text, and no offer without a price', async ({ request }) => {
+    const product = async (slug: string) => {
+      const html = await (await request.get(`/p/${slug}`)).text();
+      const json = /<script[^>]*data-l21-ld[^>]*>(.*?)<\/script>/s.exec(html)![1];
+      return (JSON.parse(json) as Record<string, unknown>[]).find(x => x['@type'] === 'Product')!;
+    };
+    const honey = await product('raw-honey');
+    expect(honey['offers']).toBeTruthy();
+    expect(String(honey['description'] ?? '')).not.toMatch(/\*\*|\]\(/);
+    await mock(request, '/__test/config', { price: { 100: 0 } });
+    expect((await product('raw-honey'))['offers']).toBeUndefined();
+  });
+
+  test('one product is "1 product", one item "Cart, 1 item"', async ({ page }) => {
+    await page.goto('/c/candles');
+    await expect(page.getByTestId('count')).toHaveText('1 product');
+    await addToCart(page, 'raw-honey');
+    await expect(page.getByTestId('cart-link')).toHaveAttribute('aria-label', 'Cart, 1 item');
+  });
+
+  test('a Bulgarian store names its breadcrumb in Bulgarian', async ({ page }) => {
+    await page.goto(`${BG}/p/raw-honey`);
+    await expect(page.getByRole('navigation', { name: 'Път до страницата' })).toBeVisible();
+  });
+
+  test("the unavailable page speaks the visitor's language", async ({ request }) => {
+    const text = async (language: string) =>
+      (await request.get('http://localhost:4102/', { headers: { 'Accept-Language': language } })).text();
+    expect(await text('bg-BG,bg;q=0.9,en;q=0.8')).toContain('Магазинът не е достъпен');
+    expect(await text('en-GB,en;q=0.9,bg;q=0.5')).toContain('lang="en"');
+    expect(await text('de')).toContain('lang="en"');
+  });
+
   test('a disabled store answers 503 with a neutral page', async ({ request }) => {
     await mock(request, '/__test/config', { storeDisabled: true });
     const response = await request.get('/');

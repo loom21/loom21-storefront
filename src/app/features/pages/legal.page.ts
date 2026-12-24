@@ -5,7 +5,7 @@ import { catchError, combineLatest, distinctUntilChanged, map, of, startWith, sw
 import { loadFailure } from '../../core/api/api-error';
 import { StorefrontApi } from '../../core/api/storefront-api';
 import type { MessageType, Page } from '../../core/api/types';
-import { SeoService } from '../../core/seo/seo.service';
+import { SeoService, inlineText } from '../../core/seo/seo.service';
 import { StoreConfig } from '../../core/store/store-config';
 import { MarkdownPipe } from '../../shared/markdown.pipe';
 import { MessageFormComponent, MessageProduct } from '../../shared/message-form.component';
@@ -148,11 +148,12 @@ export interface PageHeading {
 
 /**
  * A page's title and the rest of its Markdown, for the gallery's title block: the Markdown's leading `# heading` when
- * it starts with one (taken out of the body, so it isn't there twice), otherwise the page's title.
+ * it starts with one (taken out of the body, so it isn't there twice), otherwise the page's title. The title is
+ * shown as text, so its formatting goes; closing #s go too when a space is before them ("# Learn C#" keeps its own).
  */
 export function pageHeading(title: string, markdown: string): PageHeading {
-  const match = /^\s*#[ \t]+(.+?)[ \t#]*(?:\r?\n|$)/.exec(markdown);
-  const heading = match?.[1].trim();
+  const match = /^\s*#[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*(?:\r?\n|$)/.exec(markdown);
+  const heading = inlineText(match?.[1] ?? '');
   if (!match || !heading) return { title, body: markdown };
   return { title: heading, body: markdown.slice(match[0].length).replace(/^\s+/, '') };
 }

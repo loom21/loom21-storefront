@@ -53,7 +53,8 @@ const newest = (dates: string[]) => dates.reduce<string | undefined>((a, b) => (
 
 /**
  * sitemap.xml per store, from GET /store, /sitemap and /pages, cached for 10 minutes. Journal posts only in the store's
- * language: this site has no address for the others yet (B4), and /journal is listed once there is a post.
+ * language: this site has no address for the others yet (B4). When none is in it (a store switched to another language)
+ * all of them, as the API then shows them on /journal, which is listed once there is a post.
  */
 export class SitemapBuilder {
   private readonly cache = new Map<string, { xml: string; until: number }>();
@@ -76,7 +77,9 @@ export class SitemapBuilder {
       get<Sitemap>('/sitemap'),
       get<{ type: string; updatedAt: string }[]>('/pages'),
     ]);
-    const posts = (sitemap.posts ?? []).filter(p => p.language === store.language);
+    const all = sitemap.posts ?? [];
+    const own = all.filter(p => p.language === store.language);
+    const posts = own.length ? own : all;
     // A demo store (GET /store's isDemo, loom21 D2) lists nothing: it isn't meant to be found.
     const entries: Entry[] = store.isDemo
       ? []

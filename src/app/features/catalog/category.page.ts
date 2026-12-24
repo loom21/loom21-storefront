@@ -35,7 +35,8 @@ type State =
     };
 
 /**
- * /c/:slug: one category's products, 24 a page, sorted. An unknown category is a 404. Gallery theme: the title block,
+ * /c/:slug: one category's products, 24 a page, sorted. An unknown category is a 404, and so is a page
+ * past the last one. Gallery theme: the title block,
  * the collections bar, a toolbar (count · Available only · sort), sold work after the rest; Available only is kept in
  * the URL (?available=1), so it's shareable and rendered on the server. The collectionFilters switch's sidebar (loom21
  * docs/MARKET_PLAN.md, M4): the filters in the URL too, the facets with the products, the old list kept (dimmed) while a
@@ -80,7 +81,7 @@ type State =
           </div>
         } @else {
           <div class="container section">
-            <nav class="crumbs" aria-label="breadcrumb">
+            <nav class="crumbs" [attr.aria-label]="'nav.breadcrumb' | t">
               <a routerLink="/">{{ 'nav.home' | t }}</a> / <span aria-current="page">{{ s.category.name }}</span>
             </nav>
             <h1>{{ s.category.name }}</h1>
@@ -146,6 +147,8 @@ export class CategoryPage {
         combineLatest([this.api.categories(), this.list(slug, sort, page, pageSize, available, filters)]).pipe(
           map(([categories, list]): State => {
             const category = categories.find(c => c.slug === slug);
+            // Not with filters on: that view is never indexed, and its sidebar is the way back.
+            if (page > 1 && !list.products.items.length && !isFiltered(list.filters)) return { kind: 'missing' };
             return category ? { kind: 'ready', category, sort, available, busy: false, ...list } : { kind: 'missing' };
           }),
           catchError(e => of<State>(loadFailure(e))),

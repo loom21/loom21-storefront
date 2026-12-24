@@ -453,7 +453,10 @@ test.describe('gallery theme', () => {
     await expect(page.getByTestId('commission-link')).toHaveText('Commission something similar');
   });
 
-  test('made to order (kind field) never shows a stock state and keeps the cart (F1)', async ({ page, request }) => {
+  test('made to order (kind field) never shows a stock state; without stock it is asked about, not a dead button (F1)', async ({
+    page,
+    request,
+  }) => {
     await page.goto(`${GALLERY}/p/eschscholzia-californica`);
     await expect(page.getByTestId('status')).toHaveText('Made to order');
     await expect(page.getByTestId('product-price')).toContainText('€120.00');
@@ -467,8 +470,17 @@ test.describe('gallery theme', () => {
     await page.goto(`${GALLERY}/p/eschscholzia-californica`);
     await expect(page.getByTestId('status')).toHaveText('Made to order');
     await expect(page.getByTestId('product-price')).toContainText('€120.00');
-    await expect(page.getByTestId('add-to-cart')).toBeVisible();
     await expect(page.locator('.gbuy')).not.toContainText(/Sold|Out of stock/);
+    // The API takes no order for goods without stock: no cart, and without the forms the page says so.
+    await expect(page.getByTestId('add-to-cart')).toHaveCount(0);
+    await expect(page.getByTestId('not-for-sale')).toBeVisible();
+    await request.post(`${MOCK}/__test/config`, { data: { stock: { 202: 0 }, forms: { commission: true } } });
+    await page.reload();
+    await expect(page.getByTestId('commission-link')).toBeVisible();
+    await request.post(`${MOCK}/__test/config`, { data: { stock: { 202: 0 }, forms: { contact: true, commission: true } } });
+    await page.reload();
+    await expect(page.getByTestId('ask-link')).toHaveText('Ask about this piece');
+    await expect(page.getByTestId('commission-link')).toHaveCount(0);
   });
 
   test('the collections bar marks the current collection in --accent-ink, 600, aria-current (F3)', async ({ page }) => {

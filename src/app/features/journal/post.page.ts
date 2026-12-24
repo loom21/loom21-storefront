@@ -59,7 +59,7 @@ export function shareLinks(url: string, title: string, image: string | null): { 
                   <time class="post__date" [attr.datetime]="p.publishedAt" data-testid="post-date">{{ date(p.publishedAt) }}</time>
                 </header>
               } @else {
-                <nav class="crumbs" aria-label="breadcrumb">
+                <nav class="crumbs" [attr.aria-label]="'nav.breadcrumb' | t">
                   <a routerLink="/">{{ 'nav.home' | t }}</a> / <a routerLink="/journal">{{ 'journal.title' | t }}</a>
                 </nav>
                 <h1 class="post__title">{{ p.title }}</h1>

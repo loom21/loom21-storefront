@@ -4,7 +4,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/ro
 import { filter, map } from 'rxjs';
 import { CartStore } from '../../core/cart/cart.store';
 import { pagesIn } from '../../core/gallery';
-import { TPipe } from '../../core/i18n/i18n.service';
+import { PluralPipe, TPipe } from '../../core/i18n/i18n.service';
 import { StoreConfig } from '../../core/store/store-config';
 import { SearchHeaderComponent } from './search-header.component';
 
@@ -17,7 +17,7 @@ import { SearchHeaderComponent } from './search-header.component';
 @Component({
   selector: 'app-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, RouterLinkActive, TPipe, SearchHeaderComponent],
+  imports: [RouterLink, RouterLinkActive, TPipe, PluralPipe, SearchHeaderComponent],
   template: `
     <a class="skip" href="#main">{{ 'nav.skip' | t }}</a>
     @if (config.layout().header === 'centered') {
@@ -64,7 +64,7 @@ import { SearchHeaderComponent } from './search-header.component';
               routerLink="/cart"
               class="gheader__icon"
               data-testid="cart-link"
-              [attr.aria-label]="ready() ? ('nav.cartCount' | t: { n: cart.count() }) : ('nav.cart' | t)"
+              [attr.aria-label]="ready() ? ('nav.cartCount' | plural: cart.count()) : ('nav.cart' | t)"
             >
               <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
                 <path
@@ -145,7 +145,7 @@ import { SearchHeaderComponent } from './search-header.component';
             routerLink="/cart"
             class="cart-link"
             data-testid="cart-link"
-            [attr.aria-label]="ready() ? ('nav.cartCount' | t: { n: cart.count() }) : ('nav.cart' | t)"
+            [attr.aria-label]="ready() ? ('nav.cartCount' | plural: cart.count()) : ('nav.cart' | t)"
           >
             <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
               <path

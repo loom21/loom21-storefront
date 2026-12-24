@@ -81,7 +81,7 @@ type State = { kind: 'loading' } | { kind: 'missing' } | { kind: 'failed' } | { 
           </div>
         } @else {
           <div class="container section journal" data-testid="journal">
-            <nav class="crumbs" aria-label="breadcrumb">
+            <nav class="crumbs" [attr.aria-label]="'nav.breadcrumb' | t">
               <a routerLink="/">{{ 'nav.home' | t }}</a> / <span aria-current="page">{{ 'journal.title' | t }}</span>
             </nav>
             <h1>{{ 'journal.title' | t }}</h1>
@@ -106,7 +106,7 @@ type State = { kind: 'loading' } | { kind: 'missing' } | { kind: 'failed' } | { 
           </div>
         }
         @if (pages() > 1) {
-          <nav class="container pager" aria-label="pagination" data-testid="journal-pager">
+          <nav class="container pager" [attr.aria-label]="'catalog.pages' | t" data-testid="journal-pager">
             @if (p.page > 1) {
               <a routerLink="/journal" [queryParams]="{ page: p.page - 1 === 1 ? null : p.page - 1 }" rel="prev"
                 >← {{ 'catalog.prev' | t }}</a

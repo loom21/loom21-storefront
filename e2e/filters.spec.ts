@@ -119,6 +119,22 @@ test.describe('filters sidebar', () => {
     expect(sitemap).not.toMatch(/<loc>[^<]*\?/);
   });
 
+  test('Clear all empties a price that was typed but not applied', async ({ page }) => {
+    await page.goto(`${STORE}/c/honey`);
+    await page.waitForLoadState('networkidle');
+    const side = sidebar(page);
+    await side.getByLabel('From').fill('50');
+    await side.getByLabel('To', { exact: true }).fill('60');
+    await side.getByRole('checkbox', { name: 'Acme' }).check();
+    await expect(chips(page)).toHaveText(['Acme ×']);
+    // Another filter leaves what is being typed.
+    await expect(side.getByLabel('From')).toHaveValue('50');
+    await page.getByTestId('clear-all').click();
+    await expect(chips(page)).toHaveCount(0);
+    await expect(side.getByLabel('From')).toHaveValue('');
+    await expect(side.getByLabel('To', { exact: true })).toHaveValue('');
+  });
+
   test('without JavaScript the form is a GET that the server renders, and the chips are links', async ({ browser }) => {
     const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1280, height: 900 } });
     const page = await context.newPage();

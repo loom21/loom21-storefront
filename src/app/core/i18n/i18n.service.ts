@@ -90,7 +90,7 @@ export class I18n {
 }
 
 /**
- * {{ 'cart.title' | t }} or {{ 'catalog.count' | t: { n: 3 } }}. Takes any string so templates can build a key
+ * {{ 'cart.title' | t }} or {{ 'filters.showMore' | t: { n: 3 } }}. Takes any string so templates can build a key
  * ('checkout.method.' + m); a missing key shows as itself, and check-i18n.mjs keeps the two files in step.
  */
 @Pipe({ name: 't' })
@@ -99,5 +99,15 @@ export class TPipe implements PipeTransform {
 
   transform(key: TextKey | (string & {}), params?: TextParams): string {
     return this.i18n.t(key as TextKey, params);
+  }
+}
+
+/** {{ 'catalog.count' | plural: 3 }}: a count in the language's plural form (I18n.plural). */
+@Pipe({ name: 'plural' })
+export class PluralPipe implements PipeTransform {
+  private readonly i18n = inject(I18n);
+
+  transform(key: string, n: number): string {
+    return this.i18n.plural(key, n);
   }
 }

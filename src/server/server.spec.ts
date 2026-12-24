@@ -37,6 +37,12 @@ describe('readEnv', () => {
     expect(readEnv({ ...single }).trustProxy).toBe(false);
   });
 
+  it('caches pages for 30 seconds unless told otherwise, and refuses a number it cannot read', () => {
+    for (const value of [undefined, '', '  ']) expect(readEnv({ ...single, HTML_CACHE_SECONDS: value }).htmlCacheSeconds).toBe(30);
+    expect(readEnv({ ...single, HTML_CACHE_SECONDS: ' 5 ' }).htmlCacheSeconds).toBe(5);
+    for (const value of ['30s', 'off', '-1']) expect(() => readEnv({ ...single, HTML_CACHE_SECONDS: value })).toThrow(/HTML_CACHE_SECONDS/);
+  });
+
   it('refuses a single mode without a key or base URL, and a secret that is not one', () => {
     expect(() => readEnv({ PUBLIC_BASE_URL: 'https://x.example' })).toThrow(EnvError);
     expect(() => readEnv({ LOOM21_PUBLISHABLE_KEY: 'l21_pk_live_abc' })).toThrow(/PUBLIC_BASE_URL/);
@@ -143,6 +149,30 @@ describe('SingleTenantResolver', () => {
     expect(await resolver.resolve()).toBeNull();
   });
 
+  it('asks an unreachable API once in 15 seconds, so an outage slows few requests', async () => {
+    let t = 0;
+    let down = false;
+    let calls = 0;
+    const fetchFn = (async () => {
+      calls++;
+      if (down) throw new TypeError('fetch failed');
+      return new Response(JSON.stringify({ language: 'bg' }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const resolver = new SingleTenantResolver(env, fetchFn, () => t);
+    const known = await resolver.resolve();
+    down = true;
+    t = 6 * 60_000;
+    for (let i = 0; i < 3; i++) expect(await resolver.resolve()).toEqual(known);
+    expect(calls).toBe(2);
+    t += 16_000;
+    expect(await resolver.resolve()).toEqual(known);
+    expect(calls).toBe(3);
+    down = false;
+    t += 16_000;
+    expect(await resolver.resolve()).toEqual(known);
+    expect(calls).toBe(4);
+  });
+
   it('two stores get two different cart ids', () => {
     expect(tenantId('l21_pk_live_a')).not.toBe(tenantId('l21_pk_live_b'));
   });
@@ -198,6 +228,14 @@ describe('HtmlCache', () => {
       '/c/x?page=2&page=3',
     ])
       expect(cacheableQuery(url)).toBe(false);
+  });
+
+  it('reads any address a request can have without throwing', () => {
+    for (const url of ['//', '///', '//[', '/c/100%']) {
+      expect(isPreview(url)).toBe(false);
+      expect(cacheQuery(url)).toBe('');
+    }
+    expect(isPreview('//?preview=x')).toBe(true);
   });
 
   it('keys an address by its query in a fixed order', () => {
@@ -270,6 +308,23 @@ describe('robots.txt and sitemap.xml', () => {
     expect(xml).toContain('<loc>https://shop/journal/older</loc><lastmod>2026-11-01</lastmod>');
     expect(xml).toContain('<loc>https://shop/journal/newer</loc>');
     expect(xml).not.toContain('na-bulgarski');
+  });
+
+  it('lists every post when none is in the store language, as /journal then shows them', async () => {
+    const fetchFn = (async (url: string) =>
+      new Response(
+        JSON.stringify(
+          url.endsWith('/sitemap')
+            ? { categories: [], products: [], posts: [{ slug: 'older', language: 'en', updatedAt: '2026-11-01T09:00:00Z' }] }
+            : url.endsWith('/store')
+              ? { language: 'bg' }
+              : [],
+        ),
+        { status: 200 },
+      )) as unknown as typeof fetch;
+    const xml = await new SitemapBuilder(fetchFn).build(resolved);
+    expect(xml).toContain('<loc>https://shop/journal</loc>');
+    expect(xml).toContain('<loc>https://shop/journal/older</loc>');
   });
 
   it("one storefront on two hosts: each host's sitemap lists its own URLs", async () => {
@@ -510,13 +565,20 @@ describe('HostedTenantResolver', () => {
   it('keeps serving a known store when loom21 is unreachable', async () => {
     let t = 0;
     const answers: Record<string, { status: number; body?: object } | 'down'> = { 'shop.bees.example': bees };
-    const { fetchFn } = lookups(answers);
+    const { calls, fetchFn } = lookups(answers);
     const resolver = new HostedTenantResolver(hosted, fetchFn, () => t);
     await resolver.resolve('shop.bees.example');
 
     answers['shop.bees.example'] = 'down';
     t = 6 * 60_000;
     expect((await resolver.resolve('shop.bees.example'))?.tenant.publishableKey).toBe('l21_pk_live_bees');
+    // Down or answering 5xx, it is asked once in 15 seconds, not by every request.
+    await resolver.resolve('shop.bees.example');
+    expect(calls.length).toBe(2);
+    answers['shop.bees.example'] = { status: 502 };
+    t += 16_000;
+    for (let i = 0; i < 2; i++) expect(await resolver.resolve('shop.bees.example')).not.toBeNull();
+    expect(calls.length).toBe(3);
     await expect(resolver.resolve('new.example')).resolves.toBeNull(); // 404 from the fake
   });
 });
