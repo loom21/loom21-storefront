@@ -106,6 +106,8 @@ export interface Store {
   isDemo: boolean;
   /** Cash on delivery, when the store offers it (never in paymentMethods; a store may offer it alone). */
   cashOnDelivery: StoreCashOnDelivery | null;
+  /** The checkout shows the reminder tick box: reminders are on and the plan has them (loom21 docs/loom21-abandoned-cart-plan.md §5). */
+  remindersOffered: boolean;
 }
 
 /** GET /store's heroLink. `href` is a store path starting with "/" or an https:// address; `text` may be null. */
@@ -459,6 +461,12 @@ export interface CheckoutRequest {
   note?: string | null;
   /** Checked again with the buyer's email: any problem is 422 promo_invalid with its reason. */
   promoCode?: string | null;
+  /** The buyer ticked the reminder box; the API ignores it unless the store offers reminders. */
+  reminderConsent?: boolean | null;
+  /** The language the buyer used, for the reminder email. */
+  language?: string | null;
+  /** Who made the checkout: "store" here, "buy-button" from the Buy button. */
+  source?: string | null;
 }
 
 export interface Checkout {
@@ -560,4 +568,14 @@ export interface MessageRequest {
 
 export interface MessageReceived {
   received: boolean;
+}
+
+/** GET /cart-restore/{token}: what goes back in the cart (variant ids where the product has variants). Never buyer details. */
+export interface CartRestoreItem {
+  productId: number;
+  quantity: number;
+}
+
+export interface CartRestore {
+  items: CartRestoreItem[];
 }

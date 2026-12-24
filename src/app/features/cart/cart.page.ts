@@ -24,6 +24,9 @@ import { PromoCodeComponent } from '../../shared/promo-code.component';
   template: `
     @if (config.gallery() && cart.items().length === 0) {
       <app-empty-state [title]="'cart.title' | t" [text]="'cart.empty' | t" lineTestId="cart-empty">
+        @if (restoreNotice(); as n) {
+          <p class="notice" role="status" data-testid="restore-notice">{{ 'restore.' + n | t }}</p>
+        }
         @for (w of warnings(); track w) {
           <p class="notice" role="status">{{ w }}</p>
         }
@@ -36,6 +39,9 @@ import { PromoCodeComponent } from '../../shared/promo-code.component';
           </header>
         } @else {
           <h1>{{ 'cart.title' | t }}</h1>
+        }
+        @if (restoreNotice(); as n) {
+          <p class="notice" role="status" data-testid="restore-notice">{{ 'restore.' + n | t }}</p>
         }
         @for (w of warnings(); track w) {
           <p class="notice" role="status">{{ w }}</p>
@@ -145,8 +151,11 @@ export class CartPage {
   /** The promo code the quote applied (its discount line), null when none applies. */
   readonly promo = computed(() => appliedPromo(this.cart.promo(), this.quote()));
   private request: Subscription | null = null;
+  /** Said once, on the visit /cart/restore opened: "Your cart is back" or "This link has expired". */
+  readonly restoreNotice = signal(this.cart.restoreNotice());
 
   constructor() {
+    this.cart.restoreNotice.set(null);
     inject(SeoService).set({ title: `${this.i18n.t('cart.title')} | ${this.config.store()?.name ?? ''}`, noindex: true });
     effect(() => this.price(this.cart.items(), this.cart.promo()));
   }

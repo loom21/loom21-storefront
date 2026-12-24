@@ -786,6 +786,14 @@ legend {
   cursor: not-allowed;
   opacity: 0.6;
 }
+/* The checkout's reminder tick box (loom21 docs/loom21-abandoned-cart-plan.md §7), above the Pay button. */
+.checkout__reminder {
+  align-items: flex-start;
+  font-size: 0.9375em;
+}
+.checkout__reminder input {
+  margin-top: 3px;
+}
 
 /* Contact and commission forms (MessageFormComponent), under the contact and commissions pages */
 .mform-section {

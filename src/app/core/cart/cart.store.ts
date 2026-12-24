@@ -110,6 +110,31 @@ export class CartStore {
     if (!this.items().length) this.forgetPromo();
   }
 
+  /**
+   * Puts these items in place of the cart (a reminder email's cart link, /cart/restore): one line per product, whole
+   * quantities above 0, at most MAX_CART_LINES. The promo code goes with the old cart. The cart page's quote then checks
+   * prices, stock and variants afresh.
+   */
+  replace(items: readonly CartItem[]): void {
+    const merged = new Map<number, number>();
+    for (const i of items) {
+      if (!Number.isInteger(i?.productId) || !Number.isInteger(i?.quantity) || i.quantity <= 0) continue;
+      if (!merged.has(i.productId) && merged.size >= MAX_CART_LINES) continue;
+      merged.set(i.productId, (merged.get(i.productId) ?? 0) + i.quantity);
+    }
+    this.clear();
+    this.items.set([...merged].map(([productId, quantity]) => ({ productId, quantity })));
+  }
+
+  /** Whether the cart holds exactly these lines (any order). */
+  holds(items: readonly CartItem[]): boolean {
+    const mine = this.items();
+    return mine.length === items.length && items.every(i => mine.some(m => m.productId === i.productId && m.quantity === i.quantity));
+  }
+
+  /** What /cart/restore tells the cart page to say once: the cart was filled from a link, or the link had expired. */
+  readonly restoreNotice = signal<'done' | 'expired' | null>(null);
+
   /** Empties the cart, and its promo code with it. */
   clear(): void {
     this.items.set([]);

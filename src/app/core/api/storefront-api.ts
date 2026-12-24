@@ -4,6 +4,7 @@ import { Observable, catchError, map, of, throwError } from 'rxjs';
 import { TENANT } from '../tenant/tenant';
 import { ApiError } from './api-error';
 import type {
+  CartRestore,
   Category,
   Checkout,
   CheckoutRequest,
@@ -128,6 +129,11 @@ export class StorefrontApi {
   /** One published journal post; a draft or a scheduled one is a 404 (not_found). */
   journalPost(slug: string): Observable<Post> {
     return this.get<Post>(`/posts/${encodeURIComponent(slug)}`);
+  }
+
+  /** A reminder email's cart link: product ids and quantities only. An unknown or expired token is a 404 (not_found). */
+  cartRestore(token: string): Observable<CartRestore> {
+    return this.get<CartRestore>(`/cart-restore/${encodeURIComponent(token)}`);
   }
 
   quote(request: QuoteRequest): Observable<Quote> {

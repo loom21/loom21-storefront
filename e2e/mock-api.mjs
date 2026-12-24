@@ -47,10 +47,14 @@
 //                            instructions, shipping: ids that allow it (the courier when not set), alone: no online methods }),
 //                            promoCodes (replaces PROMO_CODES below: { code, type, value, minSubtotal, ended, usedUp,
 //                            usedBy: emails }), promoRateLimited (every code answers promo_rate_limited, as after 10
-//                            unknown codes, which the mock also counts until reset) }
+//                            unknown codes, which the mock also counts until reset),
+//                            remindersOffered (every store's GET /store says so: the checkout shows the reminder box),
+//                            cartLinks ({ [token]: [{ productId, quantity }] }: GET /cart-restore/{token} answers them;
+//                            any other token is 404 not_found, as an expired or unknown link) }
 // GET /products/facets answers like the API's (M1): each facet counted with the other filters (its own left out).
 //   GET  /__test/messages  the messages POST /messages kept (never a filled honeypot's)
 //   GET  /__test/promo     { failures }: the unknown promo codes sent (quotes and checkouts), each a wrong try
+//   GET  /__test/checkouts what each checkout was created with: { email, items, reminderConsent, language, source }
 //   POST /__test/pay       pays every open checkout
 //   POST /__test/cod       { paymentStatus: 'paid' | 'not_collected' } for every confirmed cash-on-delivery order
 //   POST /__test/forget    forgets every checkout (their status is then 404, as after a long time)
@@ -490,6 +494,8 @@ const isGallery = () => state.key === GALLERY_KEY || state.key === ROSHA_KEY;
 /** The market store (MARKET_KEY): the bee shop's catalogue, set up as a catalogue shop. */
 const isMarket = () => state.key === MARKET_KEY || state.key === DEMO_KEY;
 const isDemo = () => state.key === DEMO_KEY;
+// GET /store's remindersOffered (config.remindersOffered, every store): the checkout shows the reminder box.
+const remindersOffered = () => state.config.remindersOffered === true;
 const MARKET = {
   theme: 'market',
   extraProducts: 116,
@@ -1005,6 +1011,7 @@ function store(preview = null) {
       spotlights: spotlightsOf(GALLERY_SPOTLIGHTS),
       isDemo: false,
       cashOnDelivery: codOfStore(),
+      remindersOffered: remindersOffered(),
     };
   return {
     name: isMarket() ? 'Hive Supply' : 'Bee shop',
@@ -1033,6 +1040,7 @@ function store(preview = null) {
     spotlights: spotlightsOf([]),
     isDemo: isDemo(),
     cashOnDelivery: codOfStore(),
+    remindersOffered: remindersOffered(),
   };
 }
 
@@ -1179,6 +1187,18 @@ const server = createServer(async (req, res) => {
       return send(res, 204);
     }
     if (path === '/__test/messages') return send(res, 200, state.messages);
+    if (path === '/__test/checkouts')
+      return send(
+        res,
+        200,
+        [...state.checkouts.values()].map(c => ({
+          email: c.email,
+          items: c.items,
+          reminderConsent: c.reminderConsent,
+          language: c.language,
+          source: c.source,
+        })),
+      );
     if (path === '/__test/pay') {
       for (const c of state.checkouts.values()) if (c.status === 'awaiting_payment') c.status = 'paid';
       return send(res, 204);
@@ -1420,6 +1440,13 @@ const server = createServer(async (req, res) => {
     return send(res, 202, { received: true });
   }
 
+  // A reminder email's cart link (loom21 docs/loom21-abandoned-cart-plan.md §5): product ids and quantities, nothing else.
+  if (req.method === 'GET' && (m = route.match(/^\/cart-restore\/([^/]+)$/))) {
+    const items = state.config.cartLinks?.[decodeURIComponent(m[1])];
+    if (!items) return problem(res, 404, 'not_found');
+    return send(res, 200, { items });
+  }
+
   if (req.method === 'POST' && route === '/checkouts') {
     if (!state.config.checkoutAvailable) return problem(res, 409, 'storefront_unavailable');
     const idem = req.headers['idempotency-key'];
@@ -1453,6 +1480,10 @@ const server = createServer(async (req, res) => {
       items: b.items,
       shippingMethodId: b.shippingMethodId ?? null,
       promoCode: q.promo?.applied ? q.promo.code : null,
+      // Kept only when the store offers reminders (the real API ignores the box otherwise, without an error).
+      reminderConsent: remindersOffered() && b.reminderConsent === true,
+      language: b.language ?? null,
+      source: b.source ?? null,
       payment: null,
       payments: 0,
     };

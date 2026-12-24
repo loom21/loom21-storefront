@@ -244,6 +244,12 @@
           @if (!config.canOrder()) {
             <p class="notice">{{ 'store.checkoutUnavailable' | t }}</p>
           }
+          @if (config.store()?.remindersOffered) {
+            <label class="choice checkout__reminder">
+              <input type="checkbox" formControlName="reminder" data-testid="reminder-consent" />
+              <span>{{ 'checkout.reminderConsent' | t }}</span>
+            </label>
+          }
           @if (termsPage()) {
             <p class="small muted">
               {{ 'checkout.termsBefore' | t }} <a routerLink="/pages/terms" target="_blank">{{ 'checkout.termsLink' | t }}</a

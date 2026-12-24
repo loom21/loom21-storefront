@@ -110,6 +110,8 @@ export class CheckoutPage {
     country: [this.i18n.language === 'bg' ? 'BG' : ''],
     note: ['', [Validators.maxLength(1000)]],
     method: ['' as CheckoutMethod | ''],
+    /** "Email me a reminder…": unticked, shown only when GET /store's remindersOffered (loom21 docs/loom21-abandoned-cart-plan.md D1). */
+    reminder: [false],
   });
 
   private readonly shippingId = toSignal(this.form.controls.shippingMethodId.valueChanges.pipe(startWith(null as number | null)), {
@@ -427,6 +429,10 @@ export class CheckoutPage {
       note: v.note.trim() || null,
       // Only with a code: a request without one is hashed (Idempotency-Key) as before promo codes.
       ...(promoCode ? { promoCode } : {}),
+      // Consent only when the box was shown and ticked; the language is the one the buyer reads the store in.
+      ...(this.config.store()?.remindersOffered && v.reminder ? { reminderConsent: true } : {}),
+      language: this.i18n.language,
+      source: 'store',
       buyer: {
         email: v.email.trim(),
         name: v.name.trim() || null,

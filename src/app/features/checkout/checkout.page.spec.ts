@@ -4,7 +4,7 @@ import { Router, provideRouter } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
 import en from '../../core/i18n/en.json';
 import { StorefrontApi } from '../../core/api/storefront-api';
-import type { Quote, QuoteRequest, Store, StoreCashOnDelivery } from '../../core/api/types';
+import type { CheckoutRequest, Quote, QuoteRequest, Store, StoreCashOnDelivery } from '../../core/api/types';
 import { CartStore } from '../../core/cart/cart.store';
 import { CheckoutStore } from '../../core/checkout/checkout.store';
 import { StoreConfig } from '../../core/store/store-config';
@@ -82,7 +82,7 @@ function quoteFor(total: number) {
   };
 }
 
-function setup(options: { cod?: StoreCashOnDelivery | null; total?: number; methods?: Store['paymentMethods'] } = {}) {
+function setup(options: { cod?: StoreCashOnDelivery | null; total?: number; methods?: Store['paymentMethods']; reminders?: boolean } = {}) {
   sessionStorage.clear();
   localStorage.clear();
   const api = {
@@ -117,7 +117,10 @@ function setup(options: { cod?: StoreCashOnDelivery | null; total?: number; meth
   TestBed.configureTestingModule({
     providers: [{ provide: TENANT, useValue: tenant }, { provide: StorefrontApi, useValue: api }, provideRouter([])],
   });
-  TestBed.inject(StoreConfig).store.set(storeWith(options.cod === undefined ? COD : options.cod, options.methods));
+  TestBed.inject(StoreConfig).store.set({
+    ...storeWith(options.cod === undefined ? COD : options.cod, options.methods),
+    remindersOffered: options.reminders ?? false,
+  });
   TestBed.inject(CartStore).add(1, 1);
   const fixture = TestBed.createComponent(CheckoutPage);
   fixture.detectChanges();
@@ -459,5 +462,54 @@ describe('promo codes when a quote fails', () => {
     await render();
     expect(page.promoPending()).toBe(false);
     expect(page.promo()?.code).toBe('SAVE10');
+  });
+});
+
+/** The body of the first POST /checkouts. */
+const sentRequest = (api: ReturnType<typeof setup>['api']) => (api.createCheckout.mock.calls[0] as unknown as [CheckoutRequest])[0];
+
+describe('the reminder tick box on the checkout page', () => {
+  it('is not shown when the store does not offer reminders, and no consent is sent', async () => {
+    const { page, q, api, render } = setup();
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    await render();
+    expect(q('reminder-consent')).toBeNull();
+
+    page.form.patchValue({ reminder: true });
+    fill(page, '0888');
+    await page.submit();
+    const request = sentRequest(api);
+    expect(request.reminderConsent).toBeUndefined();
+    expect(request).toMatchObject({ language: 'en', source: 'store' });
+  });
+
+  it('offered, it is shown unticked; left so, the order sends no consent', async () => {
+    const { page, q, api, render } = setup({ reminders: true });
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    await render();
+    expect(q('reminder-consent')).not.toBeNull();
+    expect(q('reminder-consent')?.checked).toBe(false);
+    expect(q('reminder-consent')?.closest('label')?.textContent).toContain(en['checkout.reminderConsent']);
+
+    fill(page, '0888');
+    await page.submit();
+    const request = sentRequest(api);
+    expect(request.reminderConsent).toBeUndefined();
+    expect(request.source).toBe('store');
+  });
+
+  it('ticked, the order sends the consent with the language and the source', async () => {
+    const { page, q, api, render } = setup({ reminders: true });
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    await render();
+    q('reminder-consent')!.click();
+    await render();
+
+    fill(page, '0888');
+    await page.submit();
+    expect(api.createCheckout).toHaveBeenCalledWith(
+      expect.objectContaining({ reminderConsent: true, language: 'en', source: 'store' }),
+      expect.any(String),
+    );
   });
 });

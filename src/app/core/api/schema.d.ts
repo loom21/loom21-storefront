@@ -4,6 +4,52 @@
  */
 
 export interface paths {
+  '/storefront/v1/cart-restore/{token}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          token: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Success */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CartRestoreResponse'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/storefront/v1/checkouts': {
     parameters: {
       query?: never;
@@ -707,6 +753,15 @@ export interface components {
       /** Format: int32 */
       quantity?: number;
     };
+    CartRestoreItem: {
+      /** Format: int32 */
+      productId?: number;
+      /** Format: int32 */
+      quantity?: number;
+    };
+    CartRestoreResponse: {
+      items?: components['schemas']['CartRestoreItem'][] | null;
+    };
     CashOnDeliveryAvailabilityResponse: {
       available?: boolean;
       reason?: string | null;
@@ -727,6 +782,9 @@ export interface components {
       buyer: components['schemas']['BuyerRequest'];
       note?: string | null;
       promoCode?: string | null;
+      reminderConsent?: boolean | null;
+      language?: string | null;
+      source?: string | null;
     };
     CheckoutResponse: {
       checkoutToken?: string | null;
@@ -1181,6 +1239,7 @@ export interface components {
       /** @description A demo store (a theme showcase): show a demo notice. POST /checkouts, POST /checkouts/{token}/payments and POST /messages answer 409 demo_store; quotes work. */
       isDemo?: boolean;
       cashOnDelivery?: components['schemas']['StoreCashOnDeliveryResponse'];
+      remindersOffered?: boolean;
     };
     StoreVatResponse: {
       charged?: boolean;
