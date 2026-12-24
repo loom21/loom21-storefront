@@ -122,6 +122,25 @@ export class CartStore {
   }
 
   /**
+   * The cart follows a quote of `asked`: lines it left out or that can't be bought now (maxQuantity 0) go, quantities over
+   * the most that can be bought come down. The API prices the quantity it was asked for and gives the most in maxQuantity.
+   * A line changed since it was asked is left for its own quote. True when the cart changed (and is asked about again).
+   */
+  reconcile(quote: Quote, asked: readonly CartItem[]): boolean {
+    const priced = new Map(quote.lines.map(l => [l.productId, l]));
+    let changed = false;
+    for (const item of asked) {
+      if (this.quantityOf(item.productId) !== item.quantity) continue;
+      const line = priced.get(item.productId);
+      const allowed = line ? Math.min(line.quantity, line.maxQuantity) : 0;
+      if (allowed === item.quantity) continue;
+      this.set(item.productId, allowed);
+      changed = true;
+    }
+    return changed;
+  }
+
+  /**
    * Puts these items in place of the cart (a reminder email's cart link, /cart/restore): one line per product, whole
    * quantities above 0, at most MAX_CART_LINES. The promo code goes with the old cart. The cart page's quote then checks
    * prices, stock and variants afresh.

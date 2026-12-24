@@ -1,10 +1,12 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { ApiError } from '../../core/api/api-error';
 import type { CheckoutStatus, PaymentMethodName } from '../../core/api/types';
 import { CartStore } from '../../core/cart/cart.store';
 import { CheckoutStore, OrderAlreadyPlaced } from '../../core/checkout/checkout.store';
 import { formatCountdown, formatSats, webUrl } from '../../core/format';
 import { I18n, TPipe } from '../../core/i18n/i18n.service';
+import { ServerClock } from '../../core/server-clock';
 import { SeoService } from '../../core/seo/seo.service';
 import { StoreConfig } from '../../core/store/store-config';
 import { QrComponent } from '../../shared/qr.component';
@@ -38,11 +40,26 @@ export class PayPage implements OnInit {
   readonly confirmCancel = signal(false);
   /** The checkout page says so (navigation state) when the card payment's tab was blocked. */
   readonly popupBlocked = signal(!!(history.state as { popupBlocked?: boolean } | null)?.popupBlocked);
-  private readonly now = signal(Date.now());
+  /**
+   * A Bitcoin payment was received and waits for its confirmation: no way to pay again is offered. It stays so when the
+   * checkout runs out meanwhile (the payment still counts), instead of "expired, start again".
+   */
+  readonly processing = signal(!!this.checkout()?.processing);
+  private readonly clock = inject(ServerClock);
+  private readonly now = signal(this.clock.now());
 
-  readonly countdown = computed(() => {
+  private readonly left = computed(() => {
     const at = this.payment()?.expiresAt ?? this.checkout()?.expiresAt;
-    return at ? formatCountdown(new Date(at).getTime() - this.now()) : '';
+    return at ? Date.parse(at) - this.now() : null;
+  });
+  readonly countdown = computed(() => {
+    const left = this.left();
+    return left === null ? '' : formatCountdown(left);
+  });
+  /** Told to screen readers once: the countdown itself, changing every second, is outside the live region. */
+  readonly lastMinute = computed(() => {
+    const left = this.left();
+    return left !== null && left > 0 && left <= 60_000;
   });
   readonly sats = computed(() => {
     const amount = this.payment()?.amountSats;
@@ -51,11 +68,15 @@ export class PayPage implements OnInit {
 
   constructor() {
     inject(SeoService).set({ title: `${this.i18n.t('pay.title')} | ${this.config.store()?.name ?? ''}`, noindex: true });
-    const tick = setInterval(() => this.now.set(Date.now()), 1000);
+    this.forgetNavigationState();
+    const tick = setInterval(() => this.now.set(this.clock.now()), 1000);
+    void this.clock.sync().then(() => this.now.set(this.clock.now()));
     // A payment (a Lightning invoice) can run out before its checkout does: it is dropped then, and the buyer chooses
     // how to pay again, instead of looking at a dead invoice at 0:00.
+    // Only once the real time is known: a device's clock running ahead would drop a good invoice.
     effect(() => {
       const now = this.now();
+      if (this.clock.offset() === null) return;
       const c = this.checkout();
       const ends = c?.payment?.expiresAt;
       if (c && ends && Date.parse(ends) <= now && Date.parse(c.expiresAt) - now > 5000) this.store.clearPayment();
@@ -64,6 +85,13 @@ export class PayPage implements OnInit {
       clearInterval(tick);
       this.store.stopPolling();
     });
+  }
+
+  /** Shown once: the browser keeps the navigation state over a reload, when the error may be long over. */
+  private forgetNavigationState(): void {
+    const state = history.state as Record<string, unknown> | null;
+    if (!state || (!state['payError'] && !state['popupBlocked'])) return;
+    history.replaceState({ ...state, payError: null, popupBlocked: false }, '');
   }
 
   ngOnInit(): void {
@@ -95,7 +123,8 @@ export class PayPage implements OnInit {
       this.popupBlocked.set(method === 'card' && !popup);
     } catch (e) {
       popup?.close();
-      this.error.set(this.i18n.error(e));
+      if (ApiError.from(e).code === 'payment_processing') this.processing.set(true);
+      else this.error.set(this.i18n.error(e));
     } finally {
       this.busy.set(false);
     }

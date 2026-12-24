@@ -260,7 +260,7 @@ const NO_RELATED: Related = { prints: [], original: null, more: [], shipping: nu
                           min="1"
                           [max]="max()"
                           [value]="quantity()"
-                          (change)="setQuantity($any($event.target).value)"
+                          (change)="typed($any($event.target))"
                           [attr.aria-label]="'product.quantity' | t"
                         />
                         <button
@@ -473,6 +473,8 @@ const NO_RELATED: Related = { prints: [], original: null, more: [], shipping: nu
 
                 @if (!config.canOrder()) {
                   <p class="notice" data-testid="checkout-unavailable">{{ 'store.checkoutUnavailable' | t }}</p>
+                } @else if (notForSale()) {
+                  <p class="notice" data-testid="not-for-sale">{{ 'product.notForSale' | t }}</p>
                 }
                 <div class="buy__row">
                   <div class="stepper" role="group" [attr.aria-label]="'product.quantity' | t">
@@ -490,7 +492,7 @@ const NO_RELATED: Related = { prints: [], original: null, more: [], shipping: nu
                       min="1"
                       [max]="max()"
                       [value]="quantity()"
-                      (change)="setQuantity($any($event.target).value)"
+                      (change)="typed($any($event.target))"
                       [attr.aria-label]="'product.quantity' | t"
                     />
                     <button
@@ -937,9 +939,25 @@ export class ProductPage {
     const p = this.product();
     if (this.options().length && !this.variant()) return false;
     return (
-      !!p && this.config.canOrder() && p.availability.status !== 'out_of_stock' && p.availability.maxQuantity > this.cart.quantityOf(p.id)
+      !!p &&
+      p.price > 0 &&
+      this.config.canOrder() &&
+      p.availability.status !== 'out_of_stock' &&
+      p.availability.maxQuantity > this.cart.quantityOf(p.id)
     );
   });
+
+  /** Without a price (0) it isn't sold online: never put in the cart, where it would be sold for nothing. */
+  readonly notForSale = computed(() => {
+    const p = this.product();
+    return !!p && !(p.price > 0) && p.availability.status !== 'out_of_stock';
+  });
+
+  /** A quantity typed: the field then shows what was taken (the binding doesn't write one that stayed the same). */
+  typed(input: HTMLInputElement): void {
+    this.setQuantity(input.value);
+    input.value = String(this.quantity());
+  }
 
   setQuantity(value: unknown): void {
     this.quantity.set(clampQuantity(value, this.max()));

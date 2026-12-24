@@ -5,17 +5,20 @@ import { StorefrontApi } from '../../core/api/storefront-api';
 import type { Quote, QuoteLine } from '../../core/api/types';
 import { CartStore } from '../../core/cart/cart.store';
 import { clampQuantity } from '../../core/format';
-import { I18n, TPipe, TextKey } from '../../core/i18n/i18n.service';
+import { I18n, TPipe } from '../../core/i18n/i18n.service';
 import { SeoService } from '../../core/seo/seo.service';
 import { StoreConfig } from '../../core/store/store-config';
 import { EmptyStateComponent } from '../../shared/empty-state.component';
 import { appliedPromo } from '../../core/cart/promo';
+import { cartWarnings } from '../../core/cart/warnings';
 import { PromoCodeComponent } from '../../shared/promo-code.component';
 
 /**
  * /cart (rendered in the browser): the cart priced by POST /quotes every time it changes, so names, prices, VAT and
- * availability are always the server's. Lines the quote leaves out are dropped from the cart with a message. The promo
- * code (PromoCodeComponent) is asked with every quote; its discount line comes from the quote's `promo`.
+ * availability are always the server's. Lines the quote leaves out or finds sold out are dropped from the cart, and
+ * quantities over the most that can be bought come down (CartStore.reconcile), with a message. The quantities shown are
+ * the cart's own, so quick changes never start from an old quote. The promo code (PromoCodeComponent) is asked with
+ * every quote; its discount line comes from the quote's `promo`.
  */
 @Component({
   selector: 'app-cart-page',
@@ -48,30 +51,40 @@ import { PromoCodeComponent } from '../../shared/promo-code.component';
         }
         @if (error()) {
           <p class="notice notice--error" role="alert">{{ error() }}</p>
+          @if (cart.items().length) {
+            @if (quote()) {
+              <p class="muted small" data-testid="cart-outdated">{{ 'cart.outdated' | t }}</p>
+            }
+            <p>
+              <button type="button" class="button" (click)="retry()" [disabled]="pricing()" data-testid="cart-retry">
+                {{ 'loadFailed.retry' | t }}
+              </button>
+            </p>
+          }
         }
         @if (cart.items().length === 0) {
           <p class="muted" data-testid="cart-empty">{{ 'cart.empty' | t }}</p>
           <a class="button" routerLink="/">{{ 'cart.continue' | t }}</a>
         } @else if (quote(); as q) {
           <ul class="lines" data-testid="cart-lines">
-            @for (line of q.lines; track line.productId) {
+            @for (line of lines(); track line.productId) {
               <li class="line">
                 <span class="line__name">{{ line.name }}</span>
                 <div class="stepper" role="group" [attr.aria-label]="'product.quantity' | t">
-                  <button type="button" (click)="set(line, line.quantity - 1)" [attr.aria-label]="'product.less' | t">−</button>
+                  <button type="button" (click)="step(line, -1)" [attr.aria-label]="'product.less' | t">−</button>
                   <input
                     type="number"
                     inputmode="numeric"
                     min="1"
                     [max]="line.maxQuantity"
-                    [value]="line.quantity"
-                    (change)="set(line, $any($event.target).value)"
+                    [value]="cart.quantityOf(line.productId)"
+                    (change)="typed(line, $any($event.target))"
                     [attr.aria-label]="'product.quantity' | t"
                   />
                   <button
                     type="button"
-                    (click)="set(line, line.quantity + 1)"
-                    [disabled]="line.quantity >= line.maxQuantity"
+                    (click)="step(line, 1)"
+                    [disabled]="cart.quantityOf(line.productId) >= line.maxQuantity"
                     [attr.aria-label]="'product.more' | t"
                   >
                     +
@@ -131,7 +144,7 @@ import { PromoCodeComponent } from '../../shared/promo-code.component';
               {{ 'cart.checkout' | t }}
             </a>
           </div>
-        } @else {
+        } @else if (!error()) {
           <p class="muted" aria-busy="true">{{ 'cart.updating' | t }}</p>
         }
       </div>
@@ -147,7 +160,11 @@ export class CartPage {
   readonly quote = signal<Quote | null>(null);
   readonly warnings = signal<string[]>([]);
   readonly error = signal<string | null>(null);
-  readonly canCheckout = computed(() => this.config.canOrder() && (this.quote()?.lines.length ?? 0) > 0);
+  /** A quote is on its way. */
+  readonly pricing = signal(false);
+  /** The quote's lines still in the cart: one taken out goes at once, before the next quote. */
+  readonly lines = computed(() => (this.quote()?.lines ?? []).filter(l => this.cart.quantityOf(l.productId) > 0));
+  readonly canCheckout = computed(() => this.config.canOrder() && this.lines().length > 0);
   /** The promo code the quote applied (its discount line), null when none applies. */
   readonly promo = computed(() => appliedPromo(this.cart.promo(), this.quote()));
   private request: Subscription | null = null;
@@ -160,10 +177,25 @@ export class CartPage {
     effect(() => this.price(this.cart.items(), this.cart.promo()));
   }
 
-  set(line: QuoteLine, value: unknown): void {
-    const n = Math.floor(Number(value));
+  /** − and +: from what the cart holds now, not from the quote, which is one answer behind after quick clicks. */
+  step(line: QuoteLine, by: number): void {
+    const n = this.cart.quantityOf(line.productId) + by;
     if (n <= 0) return this.remove(line.productId);
     this.cart.set(line.productId, clampQuantity(n, line.maxQuantity));
+  }
+
+  /** A quantity typed: 0 takes the line out; an empty field or no number changes nothing. The field shows what was taken. */
+  typed(line: QuoteLine, input: HTMLInputElement): void {
+    const n = input.value.trim() === '' ? NaN : Number(input.value);
+    if (n === 0) return this.remove(line.productId);
+    if (n >= 1) this.cart.set(line.productId, clampQuantity(n, line.maxQuantity));
+    // The binding doesn't write a quantity that stayed the same.
+    input.value = String(this.cart.quantityOf(line.productId));
+  }
+
+  /** Asks for the prices again after a failed quote. */
+  retry(): void {
+    this.price(this.cart.items(), this.cart.promo());
   }
 
   remove(productId: number): void {
@@ -174,46 +206,30 @@ export class CartPage {
     this.request?.unsubscribe();
     if (items.length === 0) {
       this.quote.set(null);
+      this.error.set(null);
+      this.pricing.set(false);
       return;
     }
+    this.pricing.set(true);
     this.request = this.api.quote({ items, ...(promoCode ? { promoCode } : {}) }).subscribe({
       next: quote => {
+        this.pricing.set(false);
         // First, before the reconcile below changes the cart (and asks again): an unknown code is let go, never sent a
         // second time.
         this.cart.settlePromo(quote);
         this.error.set(null);
         this.quote.set(quote);
-        // The promo code's own warnings are the promo field's to show.
-        const warnings = quote.warnings.filter(w => !w.code.startsWith('promo_'));
         // The quote after a reconcile has no warnings left; keep the ones that explained the change.
-        if (warnings.length || !this.reconciled)
-          // Once each: several groups taken out give the same sentence.
-          this.warnings.set([...new Set(warnings.map(w => this.warningText(w.code, w.productId, quote)))]);
-        this.reconciled = false;
-        this.reconcile(quote);
+        const warnings = cartWarnings(this.i18n, quote);
+        if (warnings.length || !this.reconciled) this.warnings.set(warnings);
+        this.reconciled = this.cart.reconcile(quote, items);
       },
-      error: e => this.error.set(this.i18n.error(e)),
+      error: e => {
+        this.pricing.set(false);
+        this.error.set(this.i18n.error(e));
+      },
     });
   }
 
-  /** The cart follows the quote: lines it left out go, quantities over the line maximum come down. */
-  private reconcile(quote: Quote): void {
-    const priced = new Map(quote.lines.map(l => [l.productId, l]));
-    for (const item of this.cart.items()) {
-      const line = priced.get(item.productId);
-      if (!line) this.cart.remove(item.productId);
-      else if (line.quantity !== item.quantity) this.cart.set(item.productId, line.quantity);
-      else continue;
-      this.reconciled = true;
-    }
-  }
-
   private reconciled = false;
-
-  private warningText(code: string, productId: number | null, quote: Quote): string {
-    if (code === 'variant_required') return this.i18n.t('cart.variantRequired');
-    const line = quote.lines.find(l => l.productId === productId);
-    const key = `cart.warning.${code}` as TextKey;
-    return this.i18n.t(key, { name: line?.name ?? '', n: line?.maxQuantity ?? '' }) || this.i18n.t('error.unknown');
-  }
 }

@@ -58,7 +58,7 @@ function quoteFor(total: number) {
     const discount = applied ? total / 10 : 0;
     return of({
       currency: 'EUR',
-      lines: [],
+      lines: request.items.map(i => ({ ...i, name: 'Item ' + i.productId, lineTotal: total, maxQuantity: 10 })),
       subtotal: total,
       shipping: 0,
       vat: { rate: 0, amount: 0 },
@@ -80,6 +80,12 @@ function quoteFor(total: number) {
         : null,
     } as Quote);
   };
+}
+
+function quoteOf(request: QuoteRequest): Quote {
+  let quote: Quote | undefined;
+  quoteFor(36)(request).subscribe(q => (quote = q));
+  return quote!;
 }
 
 function setup(options: { cod?: StoreCashOnDelivery | null; total?: number; methods?: Store['paymentMethods']; reminders?: boolean } = {}) {
@@ -371,6 +377,142 @@ describe('quote errors on the checkout page', () => {
   });
 });
 
+describe('the total the buyer agrees to', () => {
+  const offline = () => throwError(() => new HttpErrorResponse({ status: 0 }));
+  const pay = (q: ReturnType<typeof setup>['q']) => q('pay') as unknown as HTMLButtonElement;
+
+  it('the order waits for any quote on its way', async () => {
+    const { page, api, q, render } = setup();
+    fill(page, '0888 123 456');
+    await render();
+    expect(pay(q).disabled).toBe(false);
+
+    const answer = new Subject<Quote>();
+    api.quote.mockReturnValue(answer as never);
+    TestBed.inject(CartStore).add(1, 1);
+    await render();
+    expect(pay(q).disabled).toBe(true);
+    await page.submit();
+    expect(api.createCheckout).not.toHaveBeenCalled();
+
+    quoteFor(72)({ items: [{ productId: 1, quantity: 2 }], shippingMethodId: 2, paymentMethod: 'cash_on_delivery' }).subscribe(quote =>
+      answer.next(quote),
+    );
+    await render();
+    expect(pay(q).disabled).toBe(false);
+  });
+
+  it('cash on delivery after a failed quote: the click asks for the total again, the next one places the order', async () => {
+    const { page, api, q, render } = setup();
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    api.quote.mockReturnValue(offline() as never);
+    fill(page, '0888 123 456');
+    await render();
+    expect(q('checkout-total')).toBeNull(); // never the total of another choice
+    expect(q('quote-retry')).not.toBeNull();
+
+    api.quote.mockImplementation(quoteFor(36));
+    await page.submit();
+    await render();
+    expect(api.createCheckout).not.toHaveBeenCalled();
+    expect(q('checkout-total')?.textContent).toContain('37.50');
+    expect(q('quote-retry')).toBeNull();
+    expect(page.error()).toBeNull();
+
+    await page.submit();
+    expect(api.createCheckout).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('what the API refuses about the cart', () => {
+  const refuse = (api: ReturnType<typeof setup>['api'], status: number, error: object) =>
+    api.createCheckout.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status, error })) as never);
+
+  it('an item gone off sale leaves the cart, and the buyer reads why', async () => {
+    const { page, api } = setup();
+    const cart = TestBed.inject(CartStore);
+    cart.add(7, 2);
+    refuse(api, 422, { code: 'validation_failed', errors: { 'items[1].productId': ["This product isn't available."] } });
+    fill(page, '0888 123 456');
+    await page.submit();
+    expect(cart.items()).toEqual([{ productId: 1, quantity: 1 }]);
+    expect(page.error()).toBe(en['cart.warning.product_unavailable']);
+  });
+
+  it("a quantity over the line's maximum asks for a new quote; the form's own errors still point at the form", async () => {
+    const { page, api } = setup();
+    fill(page, '0888 123 456');
+    refuse(api, 422, { code: 'validation_failed', errors: { 'items[0].quantity': ['At most 1 per line.'] } });
+    const quotes = api.quote.mock.calls.length;
+    await page.submit();
+    expect(page.error()).toBe(en['checkout.cartProblem']);
+    expect(api.quote.mock.calls.length).toBeGreaterThan(quotes);
+
+    refuse(api, 422, { code: 'validation_failed', errors: { shippingMethodId: ['Unknown shipping method.'] } });
+    await page.submit();
+    expect(page.error()).toBe(en['error.validation_failed']);
+  });
+
+  it('a sold-out item is never "Only 0 left"', async () => {
+    const { page, api, el, render } = setup();
+    refuse(api, 409, { code: 'insufficient_stock', lines: [{ productId: 1, requested: 1, available: 0 }] });
+    fill(page, '0888 123 456');
+    await page.submit();
+    await render();
+    expect(TestBed.inject(CartStore).items()).toEqual([]);
+    // The cart is empty now: the reason still shows.
+    expect(el.textContent).toContain('Item 1 is sold out, so it was taken out of your cart.');
+  });
+
+  it("a quote's warnings show, and bring the cart to what can be bought", async () => {
+    const { page, api, el, render } = setup();
+    const cart = TestBed.inject(CartStore);
+    const line = (productId: number, name: string, quantity: number, maxQuantity: number) => ({ productId, name, quantity, maxQuantity });
+    api.quote.mockImplementationOnce(request =>
+      of({
+        ...quoteOf(request),
+        lines: [line(1, 'Honey', 5, 2), line(2, 'Candle', 1, 0)],
+        warnings: [
+          { code: 'quantity_over_max', productId: 1, message: '' },
+          { code: 'out_of_stock', productId: 2, message: '' },
+          { code: 'product_unavailable', productId: 3, message: '' },
+          { code: 'some_new_code', productId: 1, message: '' },
+        ],
+      } as Quote),
+    );
+    cart.replace([
+      { productId: 1, quantity: 5 },
+      { productId: 2, quantity: 1 },
+      { productId: 3, quantity: 1 },
+    ]);
+    await render();
+    expect(cart.items()).toEqual([{ productId: 1, quantity: 2 }]);
+    expect(page.warnings()).toEqual([
+      "You can order at most 2 of Honey. We've updated your quantity.",
+      'Candle is sold out, so it was taken out of your cart.',
+      en['cart.warning.product_unavailable'],
+      en['error.unknown'],
+    ]);
+    expect(el.querySelectorAll('[data-testid="checkout-warning"]').length).toBe(4);
+  });
+});
+
+describe('address fields', () => {
+  it('spaces alone, or too long for the API, are said at the field; nothing is sent', async () => {
+    const { page, api } = setup();
+    const config = TestBed.inject(StoreConfig);
+    config.store.update(s => ({ ...s!, shippingMethods: s!.shippingMethods.map(m => ({ ...m, requiresAddress: true })) }));
+    page.form.patchValue({ line1: '   ', city: 'x'.repeat(101), country: 'BG', postcode: 'x'.repeat(21) });
+    fill(page, '0888 123 456');
+    await page.submit();
+    expect(page.fieldError('line1')).toBe(en['checkout.required']);
+    expect(page.fieldError('city')).toBe('At most 100 characters');
+    expect(page.fieldError('postcode')).toBe('At most 20 characters');
+    expect(page.fieldError('email')).toBeNull();
+    expect(api.createCheckout).not.toHaveBeenCalled();
+  });
+});
+
 describe('promo codes on the checkout page', () => {
   it('the order sends the code the quote applied, and keeps it for the confirmation page', async () => {
     const { page, api, el, render } = setup();
@@ -422,9 +564,10 @@ describe('promo codes when a quote fails', () => {
     await render();
 
     expect(page.error()).toBe(en['error.network']);
-    expect(page.promoPending()).toBe(false);
+    expect(page.pricing()).toBe(false);
     expect(q('promo-chip')?.textContent).toContain('SAVE10');
-    fill(page, '0888 123 456');
+    // Paid online: the pay page shows the total before anything is paid.
+    page.form.patchValue({ email: 'buyer@example.com', shippingMethodId: 2, method: 'lightning' });
     await render();
     expect((q('pay') as unknown as HTMLButtonElement).disabled).toBe(false);
 
@@ -442,7 +585,7 @@ describe('promo codes when a quote fails', () => {
     const cart = TestBed.inject(CartStore);
     cart.setPromo('NOPE');
     await render();
-    fill(page, '0888 123 456');
+    page.form.patchValue({ email: 'buyer@example.com', shippingMethodId: 2, method: 'lightning' });
     await page.submit();
 
     expect(page.error()).toBe(en['promo.invalid']);
@@ -456,11 +599,11 @@ describe('promo codes when a quote fails', () => {
     api.quote.mockReturnValue(answer as never);
     TestBed.inject(CartStore).setPromo('SAVE10');
     await render();
-    expect(page.promoPending()).toBe(true);
+    expect(page.pricing()).toBe(true);
 
-    quoteFor(36)({ items: [], promoCode: 'SAVE10' }).subscribe(quote => answer.next(quote));
+    quoteFor(36)({ items: [{ productId: 1, quantity: 1 }], promoCode: 'SAVE10' }).subscribe(quote => answer.next(quote));
     await render();
-    expect(page.promoPending()).toBe(false);
+    expect(page.pricing()).toBe(false);
     expect(page.promo()?.code).toBe('SAVE10');
   });
 });

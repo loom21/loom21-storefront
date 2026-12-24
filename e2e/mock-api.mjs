@@ -12,6 +12,7 @@
 //   GET  /__test/log       every API request seen, with the headers that matter
 //   POST /__test/reset     forget requests, checkouts and overrides
 //   POST /__test/config    { storeDisabled, checkoutAvailable, language, bitcoinOnly, hidePrices, stock: { [id]: n },
+//                            unpublished: [ids] (products gone off sale: 404, left out of lists, quotes and checkouts),
 //                            price: { [id]: before VAT } (0 = price on request),
 //                            theme (the bee shop's; the artist's store is "gallery" or "rosha" by its key),
 //                            themeSettings (every store's saved settings; GET /store merges the theme's defaults),
@@ -518,7 +519,12 @@ const MARKET = {
  * which config.market changes (the tests' other settings, as stock or themeSettings, apply to it too).
  */
 const conf = () => (isMarket() ? { ...state.config, ...MARKET, ...(state.config.market ?? {}) } : state.config);
-const catalog = () =>
+const catalog = () => {
+  const all = wholeCatalog();
+  const gone = state.config.unpublished ?? [];
+  return gone.length ? { ...all, products: all.products.filter(p => !gone.includes(p.id)) } : all;
+};
+const wholeCatalog = () =>
   isGallery()
     ? {
         categories: galleryCategories,
@@ -1057,16 +1063,12 @@ function quote(items, shippingMethodId, paymentMethod = null, promoCode = null, 
       warnings.push({ code: 'variant_required', productId: p.id, message: 'Choose an option for this product first.' });
       continue;
     }
+    // Like the real API (StorefrontPricing.PriceAsync): the line keeps the quantity asked for, also when sold out, and
+    // maxQuantity says how many can be bought. Bringing the cart down is the store's.
     const a = availability(p);
-    if (a.status === 'out_of_stock') {
-      warnings.push({ code: 'out_of_stock', productId: p.id, message: 'Sold out.' });
-      continue;
-    }
-    let quantity = item.quantity;
-    if (quantity > a.maxQuantity) {
-      quantity = a.maxQuantity;
-      warnings.push({ code: 'quantity_over_max', productId: p.id, message: 'Over the maximum.' });
-    }
+    const quantity = item.quantity;
+    if (a.maxQuantity === 0) warnings.push({ code: 'out_of_stock', productId: p.id, message: 'Sold out.' });
+    else if (quantity > a.maxQuantity) warnings.push({ code: 'quantity_over_max', productId: p.id, message: 'Over the maximum.' });
     const u = unitPrice(p, quantity);
     lines.push({
       productId: p.id,
@@ -1457,6 +1459,15 @@ const server = createServer(async (req, res) => {
     if (known) return send(res, 201, known);
     const groups = b.items.filter(i => sellable(i.productId)?.variants).map(i => i.productId);
     if (groups.length) return problem(res, 422, 'variant_required', { productIds: groups });
+    // The cart's own errors come before the stock (StorefrontCheckouts.Validate).
+    const errors = {};
+    b.items.forEach((item, i) => {
+      if (!sellable(item.productId)) errors[`items[${i}].productId`] = ["This product isn't available."];
+      else if (item.quantity > MAX_LINE) errors[`items[${i}].quantity`] = [`At most ${MAX_LINE} per line.`];
+    });
+    if (!Object.keys(errors).length && quote(b.items, b.shippingMethodId ?? null).total <= 0)
+      errors.items = ['The order total must be more than zero.'];
+    if (Object.keys(errors).length) return problem(res, 422, 'validation_failed', { errors });
     const short = [];
     for (const item of b.items) {
       const p = sellable(item.productId);

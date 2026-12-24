@@ -1,7 +1,9 @@
 <div class="container section pay">
   <h1>{{ 'pay.title' | t }}</h1>
 
-  @if (ended(); as end) {
+  @if (processing()) {
+    <p class="notice" role="status" data-testid="pay-processing">{{ 'error.payment_processing' | t }}</p>
+  } @else if (ended(); as end) {
     <div class="pay__end" data-testid="pay-ended">
       <h2>{{ (end.status === 'expired' ? 'pay.expiredTitle' : 'pay.cancelledTitle') | t }}</h2>
       @if (end.status === 'expired') {
@@ -64,7 +66,11 @@
           }
         </div>
       }
-      <p class="pay__status" role="status" aria-live="polite">{{ 'pay.waiting' | t }} · {{ 'pay.expiresIn' | t: { time: countdown() } }}</p>
+      <p class="pay__status">
+        <span role="status">{{ 'pay.waiting' | t }}</span> ·
+        <span data-testid="countdown">{{ 'pay.expiresIn' | t: { time: countdown() } }}</span>
+      </p>
+      <p class="visually-hidden" role="status">{{ lastMinute() ? ('pay.lastMinute' | t) : '' }}</p>
       <div class="actions actions--center">
         @if (c.paymentMethods.length > 1) {
           <button type="button" class="link-button" (click)="otherWay()" data-testid="other-way">{{ 'pay.otherWay' | t }}</button>

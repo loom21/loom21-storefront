@@ -33,6 +33,8 @@ export interface SavedCheckout {
   paymentMethods: PaymentMethodName[];
   payment?: Payment;
   promo?: OrderPromo | null;
+  /** The API said a Bitcoin payment is seen, not confirmed yet (payment_processing): never offered to be paid again. */
+  processing?: boolean;
 }
 
 /**
@@ -81,6 +83,7 @@ export class CheckoutStore {
 
   readonly checkout = signal<SavedCheckout | null>(this.read<SavedCheckout>(this.key));
   readonly status = signal<CheckoutStatus | null>(null);
+  private done: CompletedOrder | null = null;
 
   /** The key of the attempt in progress, kept until it succeeds, so a retry is the same attempt. */
   private attempt: { key: string; body: string } | null = null;
@@ -142,7 +145,7 @@ export class CheckoutStore {
       instructions: payment.instructions,
       promo: current.promo ?? null,
     };
-    this.write(this.doneKey, order);
+    this.saveDone(order);
     this.forget();
     return order;
   }
@@ -158,7 +161,7 @@ export class CheckoutStore {
       const poll = await firstValueFrom(this.api.status(order.token));
       if (!poll.status) return null;
       const fresh = this.toCompleted(poll.status, order.token, order);
-      this.write(this.doneKey, fresh);
+      this.saveDone(fresh);
       return fresh;
     } catch {
       return null;
@@ -168,7 +171,14 @@ export class CheckoutStore {
   async pay(method: PaymentMethodName): Promise<Payment> {
     const current = this.checkout();
     if (!current) throw new Error('No checkout');
-    const payment = await firstValueFrom(this.api.pay(current.token, method));
+    let payment: Payment;
+    try {
+      payment = await firstValueFrom(this.api.pay(current.token, method));
+    } catch (e) {
+      const open = this.checkout();
+      if (ApiError.from(e).code === 'payment_processing' && open?.token === current.token) this.save({ ...open, processing: true });
+      throw e;
+    }
     // The checkout may have ended meanwhile (the poll found it paid, or expired): it isn't brought back.
     const now = this.checkout();
     if (now?.token !== current.token) return payment;
@@ -292,7 +302,7 @@ export class CheckoutStore {
 
   /** The finished order the confirmation page shows (kept, so a cash-on-delivery order can be looked at again). */
   completed(): CompletedOrder | null {
-    return this.read<CompletedOrder>(this.doneKey);
+    return this.done ?? this.read<CompletedOrder>(this.doneKey);
   }
 
   /**
@@ -302,13 +312,19 @@ export class CheckoutStore {
   takeCartClear(): boolean {
     const order = this.completed();
     if (!order || order.cartCleared) return false;
-    this.write(this.doneKey, { ...order, cartCleared: true });
+    this.saveDone({ ...order, cartCleared: true });
     return true;
   }
 
   private complete(status: CheckoutStatus, checkout: SavedCheckout): void {
-    this.write(this.doneKey, { ...this.toCompleted(status, checkout.token, null), promo: checkout.promo ?? null });
+    this.saveDone({ ...this.toCompleted(status, checkout.token, null), promo: checkout.promo ?? null });
     this.forget();
+  }
+
+  /** In memory too: with the browser's storage blocked, the confirmation page still shows the order. */
+  private saveDone(order: CompletedOrder): void {
+    this.done = order;
+    this.write(this.doneKey, order);
   }
 
   private toCompleted(status: CheckoutStatus, token: string, before: CompletedOrder | null): CompletedOrder {

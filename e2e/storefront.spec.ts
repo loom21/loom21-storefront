@@ -216,12 +216,145 @@ test.describe('cart and checkout', () => {
     await addToCart(page, 'raw-honey', 3);
     await page.goto('/checkout');
     await page.getByTestId('email').fill('maria@example.com');
+    const priced = page.waitForResponse(/\/quotes$/);
     await page.getByTestId('shipping-1').check();
+    await priced;
+    // Priced with the old stock: only the order finds out.
+    await expect(page.getByTestId('pay')).toBeEnabled();
     await mock(request, '/__test/config', { stock: { 100: 2 } });
     await page.getByTestId('pay').click();
-    await expect(page.getByTestId('checkout-error')).toHaveText("Only 2 left. We've updated your quantity.");
+    await expect(page.getByTestId('checkout-error')).toHaveText("Only 2 of Raw Honey 500g left. We've updated your quantity.");
     await page.goto('/cart');
     await expect(page.getByTestId('cart-count')).toHaveText('2');
+  });
+
+  test('stock that dropped while in the cart: the quantity and the total come down with it', async ({ page, request }) => {
+    await addToCart(page, 'raw-honey', 3);
+    await addToCart(page, 'beeswax-candle');
+    await mock(request, '/__test/config', { stock: { 100: 2, 101: 0 } });
+    await page.goto('/cart');
+    await expect(page.getByText('You can order at most 2 of Raw Honey 500g')).toBeVisible();
+    await expect(page.getByText(/is sold out, so it was taken out of your cart/)).toBeVisible();
+    await expect(page.locator('.stepper input')).toHaveCount(1);
+    await expect(page.locator('.stepper input')).toHaveValue('2');
+    // 2 jars at 10.00 + 20% VAT.
+    await expect(page.getByTestId('cart-total')).toContainText('€24.00');
+    await expect(page.getByTestId('cart-count')).toHaveText('2');
+  });
+
+  test('quick clicks on + all count, and the quantity field shows only what was taken', async ({ page }) => {
+    await addToCart(page, 'raw-honey');
+    await page.goto('/cart');
+    const field = page.locator('.stepper input');
+    await expect(field).toHaveValue('1');
+    // Every quote takes half a second: the clicks come before the first answer.
+    await page.route('**/storefront/v1/quotes', async route => {
+      await new Promise(resolve => setTimeout(resolve, 500));
+      await route.continue().catch(() => undefined); // replaced by a newer quote meanwhile
+    });
+    const more = page.getByRole('button', { name: 'More' });
+    for (let i = 0; i < 3; i++) await more.click();
+    await expect(field).toHaveValue('4');
+    await expect(page.getByTestId('cart-total')).toContainText('€38.40'); // 4 at the 3-jar tier, 8.00 + VAT
+
+    await field.fill('');
+    await field.blur();
+    await expect(field).toHaveValue('4');
+    const max = await field.getAttribute('max');
+    for (let i = 0; i < 2; i++) {
+      await field.fill('99');
+      await field.blur();
+      await expect(field).toHaveValue(max!);
+    }
+  });
+
+  test('prices that could not load can be asked for again', async ({ page }) => {
+    await addToCart(page, 'raw-honey');
+    await page.route('**/storefront/v1/quotes', route => route.abort());
+    await page.goto('/cart');
+    await expect(page.getByRole('alert')).toContainText('Connection problem');
+    await expect(page.getByText('Updating prices')).toHaveCount(0);
+    await page.unroute('**/storefront/v1/quotes');
+    await page.getByTestId('cart-retry').click();
+    await expect(page.getByTestId('cart-total')).toContainText('€12.00');
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  });
+
+  test('an item taken off sale during checkout leaves the order with a message, and the next try goes through', async ({
+    page,
+    request,
+  }) => {
+    await addToCart(page, 'raw-honey');
+    await addToCart(page, 'beeswax-candle');
+    await page.goto('/checkout');
+    await page.getByTestId('email').fill('maria@example.com');
+    const priced = page.waitForResponse(/\/quotes$/);
+    await page.getByTestId('shipping-1').check();
+    await priced;
+    await page.getByTestId('method-lightning').check();
+    await expect(page.getByTestId('pay')).toBeEnabled();
+    await mock(request, '/__test/config', { unpublished: [101] });
+    await page.getByTestId('pay').click();
+    await expect(page.getByTestId('checkout-error')).toHaveText('An item in your cart is no longer available, so it was left out.');
+    await expect(page.getByTestId('checkout-total')).toContainText('€12.00');
+    await page.getByTestId('pay').click();
+    await expect(page.getByTestId('lightning')).toBeVisible();
+  });
+
+  test('a product without a price cannot be put in the cart', async ({ page, request }) => {
+    await mock(request, '/__test/config', { price: { 100: 0 } });
+    await page.goto('/p/raw-honey');
+    await expect(page.getByTestId('not-for-sale')).toBeVisible();
+    await expect(page.getByTestId('add-to-cart')).toBeDisabled();
+  });
+
+  test('a Bitcoin payment waiting for confirmation: nothing offers to pay again, also after a reload', async ({ page }) => {
+    await toPayment(page);
+    await page.getByTestId('other-way').click();
+    await page.route('**/storefront/v1/checkouts/*/payments', route =>
+      route.fulfill({
+        status: 409,
+        contentType: 'application/problem+json',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        json: { status: 409, code: 'payment_processing' },
+      }),
+    );
+    await page.getByTestId('pay-onchain').click();
+    await expect(page.getByTestId('pay-processing')).toContainText("Don't pay again");
+    await expect(page.getByTestId('pay-lightning')).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId('pay-processing')).toBeVisible();
+  });
+
+  test('a phone whose clock is 20 minutes ahead still gets its invoice', async ({ page }) => {
+    await page.clock.install({ time: Date.now() + 20 * 60_000 });
+    await toPayment(page);
+    await expect(page.getByTestId('lightning')).toBeVisible();
+    await expect(page.getByTestId('countdown')).toContainText(/Expires in (10:00|9:\d\d)/);
+    await page.clock.runFor(3000);
+    await expect(page.getByTestId('lightning')).toBeVisible();
+  });
+
+  test('with session storage blocked, a cash-on-delivery order still shows its number and empties the cart', async ({ page, request }) => {
+    await mock(request, '/__test/config', { cod: { fee: 0, requiresPhone: false } });
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'sessionStorage', {
+        get: () => {
+          throw new DOMException('blocked', 'SecurityError');
+        },
+      });
+    });
+    await addToCart(page, 'raw-honey');
+    await page.goto('/checkout');
+    await page.getByTestId('email').fill('maria@example.com');
+    await page.getByTestId('shipping-2').check();
+    await page.locator('input[autocomplete="address-line1"]').fill('ul. Rakovski 1');
+    await page.locator('input[autocomplete="address-level2"]').fill('Sofia');
+    await page.locator('select[autocomplete="country"]').selectOption('BG');
+    await page.getByTestId('method-cash_on_delivery').check();
+    await page.getByTestId('pay').click();
+    await expect(page.getByTestId('order-number')).toContainText('0000000042');
+    await expect(page.getByTestId('cart-count')).toHaveCount(0);
   });
 
   test('on-chain shows the address QR; paying another way and cancelling work', async ({ page }) => {
@@ -276,6 +409,10 @@ test.describe('cart and checkout', () => {
     await expect(page.getByRole('alert')).toBeVisible();
     await page.getByTestId('pay-lightning').click();
     await expect(page.getByTestId('lightning')).toBeVisible();
+    // The old error doesn't come back with a reload.
+    await page.reload();
+    await expect(page.getByTestId('lightning')).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveCount(0);
     expect(await posts(request, /^\/checkouts$/)).toBe(1);
   });
 

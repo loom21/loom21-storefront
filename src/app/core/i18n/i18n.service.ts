@@ -39,6 +39,11 @@ export class I18n {
     return format(TEXTS[this.language][key] ?? TEXTS.en[key] ?? key, params);
   }
 
+  /** Whether the store has this text (a key built from a code the API sent). */
+  has(key: string): boolean {
+    return key in TEXTS[this.language];
+  }
+
   private readonly plurals = new Intl.PluralRules(this.locale);
 
   /**
@@ -54,7 +59,10 @@ export class I18n {
   /** What the buyer reads for a failed call: never the API's code or its English detail. */
   error(error: unknown): string {
     const e = ApiError.from(error);
-    if (e.code === 'insufficient_stock') return this.t('error.insufficient_stock', { n: e.problem?.lines?.[0]?.available ?? 0 });
+    if (e.code === 'insufficient_stock') {
+      const n = Math.floor(e.problem?.lines?.[0]?.available ?? 0);
+      return n > 0 ? this.t('error.insufficient_stock', { n }) : this.t('error.sold_out');
+    }
     if (e.code === 'cod_not_available') return this.codReason(e.problem?.reason ?? null);
     if (e.code === 'variant_required') return this.t('cart.variantRequired');
     if (e.code === 'promo_invalid') return this.promoWarning(e.problem?.reason ?? null);
@@ -77,7 +85,7 @@ export class I18n {
   codReason(reason: string | null, limits?: { min: string; max: string }): string {
     if (!limits && (reason === 'below_minimum' || reason === 'above_maximum')) return this.t(`error.cod.${reason}`);
     const key = `checkout.cod.reason.${reason}`;
-    return key in TEXTS[this.language] ? this.t(key as TextKey, limits) : this.t('error.cod_not_available');
+    return this.has(key) ? this.t(key as TextKey, limits) : this.t('error.cod_not_available');
   }
 }
 
