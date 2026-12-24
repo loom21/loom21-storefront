@@ -7,6 +7,7 @@ import { RenderMode, ServerRoute } from '@angular/ssr';
  */
 export const serverRoutes: ServerRoute[] = [
   { path: 'cart', renderMode: RenderMode.Client },
+  { path: 'cart/**', renderMode: RenderMode.Client },
   { path: 'checkout', renderMode: RenderMode.Client },
   { path: 'checkout/**', renderMode: RenderMode.Client },
   // The journal, like the catalog: for search engines and link previews (and in the page cache, html-cache.ts).

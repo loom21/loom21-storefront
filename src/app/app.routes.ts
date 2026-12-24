@@ -13,6 +13,7 @@ export const routes: Routes = [
   { path: 'pages/:type', loadComponent: () => import('./features/pages/legal.page').then(m => m.LegalPage) },
   { path: 'journal', loadComponent: () => import('./features/journal/journal.page').then(m => m.JournalPage) },
   { path: 'journal/:slug', loadComponent: () => import('./features/journal/post.page').then(m => m.PostPage) },
+  { path: 'cart/restore', loadComponent: () => import('./features/cart/restore.page').then(m => m.RestorePage) },
   { path: 'cart', loadComponent: () => import('./features/cart/cart.page').then(m => m.CartPage) },
   // A demo store opens its demo dialog instead (core/store/demo.ts).
   {

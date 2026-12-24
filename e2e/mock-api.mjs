@@ -44,9 +44,17 @@
 //                            photos, and boots in ten sizes; for the artist's store a print in three sizes; stock and
 //                            price above take a variant's id too),
 //                            cod (cash on delivery for every store: { fee, minOrderTotal, maxOrderTotal, requiresPhone,
-//                            instructions, shipping: ids that allow it (the courier when not set), alone: no online methods }) }
+//                            instructions, shipping: ids that allow it (the courier when not set), alone: no online methods }),
+//                            promoCodes (replaces PROMO_CODES below: { code, type, value, minSubtotal, ended, usedUp,
+//                            usedBy: emails }), promoRateLimited (every code answers promo_rate_limited, as after 10
+//                            unknown codes, which the mock also counts until reset),
+//                            remindersOffered (every store's GET /store says so: the checkout shows the reminder box),
+//                            cartLinks ({ [token]: [{ productId, quantity }] }: GET /cart-restore/{token} answers them;
+//                            any other token is 404 not_found, as an expired or unknown link) }
 // GET /products/facets answers like the API's (M1): each facet counted with the other filters (its own left out).
 //   GET  /__test/messages  the messages POST /messages kept (never a filled honeypot's)
+//   GET  /__test/promo     { failures }: the unknown promo codes sent (quotes and checkouts), each a wrong try
+//   GET  /__test/checkouts what each checkout was created with: { email, items, reminderConsent, language, source }
 //   POST /__test/pay       pays every open checkout
 //   POST /__test/cod       { paymentStatus: 'paid' | 'not_collected' } for every confirmed cash-on-delivery order
 //   POST /__test/forget    forgets every checkout (their status is then 404, as after a long time)
@@ -486,6 +494,8 @@ const isGallery = () => state.key === GALLERY_KEY || state.key === ROSHA_KEY;
 /** The market store (MARKET_KEY): the bee shop's catalogue, set up as a catalogue shop. */
 const isMarket = () => state.key === MARKET_KEY || state.key === DEMO_KEY;
 const isDemo = () => state.key === DEMO_KEY;
+// GET /store's remindersOffered (config.remindersOffered, every store): the checkout shows the reminder box.
+const remindersOffered = () => state.config.remindersOffered === true;
 const MARKET = {
   theme: 'market',
   extraProducts: 116,
@@ -588,6 +598,80 @@ function codReason(total, shippingMethodId, phone) {
 const BTC_RATE = 100_000; // EUR per BTC
 const sats = eur => Math.round((eur / BTC_RATE) * 1e8);
 
+/**
+ * Promo codes (loom21 docs/loom21-storefront-promo-codes-plan.md §4), every store's (config.promoCodes replaces them),
+ * one for each answer: SAVE10 10% off, MINUS5 5 € off (before VAT), SHIPFREE free delivery, BIG50 10% off orders of 50 €
+ * or more (before VAT), OLD10 ended, GONE used up, ALL100 100% off (nothing left to pay without delivery), ЛЯТО 15% off
+ * (Cyrillic: any case matches), ONCE 10% off, already used by used@example.com (refused at checkout for that email).
+ */
+const PROMO_CODES = [
+  { code: 'SAVE10', type: 'percentage', value: 10 },
+  { code: 'MINUS5', type: 'fixed', value: 5 },
+  { code: 'SHIPFREE', type: 'free_delivery' },
+  { code: 'BIG50', type: 'percentage', value: 10, minSubtotal: 50 },
+  { code: 'OLD10', type: 'percentage', value: 10, ended: true },
+  { code: 'GONE', type: 'percentage', value: 10, usedUp: true },
+  { code: 'ALL100', type: 'percentage', value: 100 },
+  { code: 'ЛЯТО', type: 'percentage', value: 15 },
+  { code: 'ONCE', type: 'percentage', value: 10, usedBy: ['used@example.com'] },
+];
+/** Unknown codes an IP may send in the window before every code is refused (promo-failure: 10 per 10 minutes). */
+const PROMO_FAILURES = 10;
+const round2 = n => Math.round(n * 100) / 100;
+
+/**
+ * A promo code against the products' subtotal and the delivery (both before VAT), with the buyer's email at checkout:
+ * the quote's `promo`, the warning when it doesn't apply, the discount and free delivery. Checks in the API's order.
+ */
+function promoOf(input, subtotal, shipping, email = null) {
+  const sent = String(input ?? '').trim();
+  const refused = (warning, code = sent.toUpperCase(), type = null, minSubtotal = null) => ({
+    warning,
+    promo: { code, type, amount: 0, amountSats: null, applied: false, minSubtotal },
+    discount: 0,
+    freeDelivery: false,
+  });
+  if (state.config.promoRateLimited || state.promoFailures >= PROMO_FAILURES) return refused('promo_rate_limited');
+  const found = (state.config.promoCodes ?? PROMO_CODES).find(p => p.code.toUpperCase() === sent.toUpperCase());
+  if (!found) {
+    state.promoFailures++;
+    return refused('promo_invalid');
+  }
+  if (found.ended) return refused('promo_expired', found.code, found.type);
+  if (found.minSubtotal && subtotal < found.minSubtotal) return refused('promo_min_subtotal', found.code, found.type, found.minSubtotal);
+  if (found.usedUp || (email && found.usedBy?.includes(email.trim().toLowerCase())))
+    return refused('promo_used_up', found.code, found.type);
+  const freeDelivery = found.type === 'free_delivery';
+  const discount =
+    found.type === 'percentage' ? round2((subtotal * found.value) / 100) : found.type === 'fixed' ? Math.min(found.value, subtotal) : 0;
+  if (round2(subtotal - discount + (freeDelivery ? 0 : shipping)) <= 0) return refused('promo_zero_total', found.code, found.type);
+  return {
+    warning: null,
+    promo: {
+      code: found.code,
+      type: found.type,
+      amount: discount,
+      amountSats: discount ? sats(discount * 1.2) : null,
+      applied: true,
+      minSubtotal: null,
+    },
+    discount,
+    freeDelivery,
+  };
+}
+
+/** The discount spread over the lines in whole cents, in proportion to each line's total (the API's DiscountAllocator). */
+function allocate(lines, discount) {
+  const cents = Math.round(discount * 100);
+  const total = lines.reduce((s, l) => s + l.lineTotal, 0);
+  let left = cents;
+  lines.forEach((l, i) => {
+    const share = i === lines.length - 1 ? left : Math.min(left, Math.round((cents * l.lineTotal) / (total || 1)));
+    left -= share;
+    l.discountAmount = share / 100;
+  });
+}
+
 let state;
 function reset() {
   state = {
@@ -595,6 +679,7 @@ function reset() {
     checkouts: new Map(),
     idempotency: new Map(),
     messages: [],
+    promoFailures: 0,
     config: { storeDisabled: false, checkoutAvailable: true, language: 'en', bitcoinOnly: false, hidePrices: false, stock: {}, price: {} },
   };
 }
@@ -926,6 +1011,7 @@ function store(preview = null) {
       spotlights: spotlightsOf(GALLERY_SPOTLIGHTS),
       isDemo: false,
       cashOnDelivery: codOfStore(),
+      remindersOffered: remindersOffered(),
     };
   return {
     name: isMarket() ? 'Hive Supply' : 'Bee shop',
@@ -954,10 +1040,11 @@ function store(preview = null) {
     spotlights: spotlightsOf([]),
     isDemo: isDemo(),
     cashOnDelivery: codOfStore(),
+    remindersOffered: remindersOffered(),
   };
 }
 
-function quote(items, shippingMethodId, paymentMethod = null) {
+function quote(items, shippingMethodId, paymentMethod = null, promoCode = null, email = null) {
   const lines = [];
   const warnings = [];
   for (const item of items) {
@@ -990,14 +1077,20 @@ function quote(items, shippingMethodId, paymentMethod = null) {
       priceSource: 'base',
       availability: a.status,
       maxQuantity: a.maxQuantity,
+      discountAmount: 0,
     });
   }
   const subtotal = +lines.reduce((s, l) => s + l.lineTotal, 0).toFixed(2);
   const method = shippingMethodsOf().find(m => m.id === shippingMethodId);
   if (shippingMethodId != null && !method) warnings.push({ code: 'shipping_method_unknown', productId: null, message: 'Unknown method.' });
-  const shipping = method?.price ?? 0;
-  const vat = +((subtotal + shipping) * 0.2).toFixed(2);
-  const before = +(subtotal + shipping + vat).toFixed(2);
+  // The promo code: after the prices, products only (free delivery makes the delivery 0); its warning when it doesn't apply.
+  const promo = promoCode != null && String(promoCode).trim() ? promoOf(promoCode, subtotal, method?.price ?? 0, email) : null;
+  if (promo?.warning) warnings.push({ code: promo.warning, productId: null, message: 'The promo code does not apply.' });
+  const discount = promo?.discount ?? 0;
+  if (discount) allocate(lines, discount);
+  const shipping = promo?.freeDelivery ? 0 : (method?.price ?? 0);
+  const vat = +((subtotal - discount + shipping) * 0.2).toFixed(2);
+  const before = +(subtotal - discount + shipping + vat).toFixed(2);
   // Cash on delivery: whether this order may use it, and with paymentMethod cash_on_delivery its fee (and the fee's VAT).
   const reason = cod() ? codReason(before, shippingMethodId) : null;
   const codFee = paymentMethod === 'cash_on_delivery' && cod() && !reason ? codSettings().fee || null : null;
@@ -1014,6 +1107,7 @@ function quote(items, shippingMethodId, paymentMethod = null) {
     warnings,
     codFee,
     cashOnDelivery: cod() ? { available: !reason, reason } : null,
+    promo: promo?.promo ?? null,
   };
 }
 
@@ -1083,6 +1177,7 @@ const server = createServer(async (req, res) => {
 
   if (path.startsWith('/__test/')) {
     if (path === '/__test/log') return send(res, 200, state.log);
+    if (path === '/__test/promo') return send(res, 200, { failures: state.promoFailures });
     if (path === '/__test/reset') {
       reset();
       return send(res, 204);
@@ -1092,6 +1187,18 @@ const server = createServer(async (req, res) => {
       return send(res, 204);
     }
     if (path === '/__test/messages') return send(res, 200, state.messages);
+    if (path === '/__test/checkouts')
+      return send(
+        res,
+        200,
+        [...state.checkouts.values()].map(c => ({
+          email: c.email,
+          items: c.items,
+          reminderConsent: c.reminderConsent,
+          language: c.language,
+          source: c.source,
+        })),
+      );
     if (path === '/__test/pay') {
       for (const c of state.checkouts.values()) if (c.status === 'awaiting_payment') c.status = 'paid';
       return send(res, 204);
@@ -1309,7 +1416,7 @@ const server = createServer(async (req, res) => {
     if (!b?.items?.length) return problem(res, 422, 'validation_failed', { errors: { items: ['required'] } });
     if (b.paymentMethod != null && !['lightning', 'onchain', 'card', 'cash_on_delivery'].includes(b.paymentMethod))
       return problem(res, 422, 'validation_failed', { errors: { paymentMethod: ['unknown'] } });
-    return send(res, 200, quote(b.items, b.shippingMethodId ?? null, b.paymentMethod ?? null));
+    return send(res, 200, quote(b.items, b.shippingMethodId ?? null, b.paymentMethod ?? null, b.promoCode ?? null));
   }
 
   // A demo store refuses whatever would make an order or a message, first (the real API: StorefrontApiException.DemoStore).
@@ -1333,6 +1440,13 @@ const server = createServer(async (req, res) => {
     return send(res, 202, { received: true });
   }
 
+  // A reminder email's cart link (loom21 docs/loom21-abandoned-cart-plan.md §5): product ids and quantities, nothing else.
+  if (req.method === 'GET' && (m = route.match(/^\/cart-restore\/([^/]+)$/))) {
+    const items = state.config.cartLinks?.[decodeURIComponent(m[1])];
+    if (!items) return problem(res, 404, 'not_found');
+    return send(res, 200, { items });
+  }
+
   if (req.method === 'POST' && route === '/checkouts') {
     if (!state.config.checkoutAvailable) return problem(res, 409, 'storefront_unavailable');
     const idem = req.headers['idempotency-key'];
@@ -1350,7 +1464,10 @@ const server = createServer(async (req, res) => {
         short.push({ productId: p.id, requested: item.quantity, available: Math.max(0, stockOf(p)) });
     }
     if (short.length) return problem(res, 409, 'insufficient_stock', { lines: short });
-    const q = quote(b.items, b.shippingMethodId ?? null);
+    // The code is checked again, with the buyer's email: any problem refuses the checkout, nothing is created.
+    const q = quote(b.items, b.shippingMethodId ?? null, null, b.promoCode ?? null, b.buyer.email);
+    const promoWarning = q.warnings.find(w => w.code.startsWith('promo_'));
+    if (promoWarning) return problem(res, 422, 'promo_invalid', { reason: promoWarning.code });
     const token = 'chk_' + randomUUID().replace(/-/g, '');
     const checkout = {
       token,
@@ -1362,6 +1479,11 @@ const server = createServer(async (req, res) => {
       phone: b.buyer.phone ?? null,
       items: b.items,
       shippingMethodId: b.shippingMethodId ?? null,
+      promoCode: q.promo?.applied ? q.promo.code : null,
+      // Kept only when the store offers reminders (the real API ignores the box otherwise, without an error).
+      reminderConsent: remindersOffered() && b.reminderConsent === true,
+      language: b.language ?? null,
+      source: b.source ?? null,
       payment: null,
       payments: 0,
     };
@@ -1390,10 +1512,10 @@ const server = createServer(async (req, res) => {
         if (c.cod) return send(res, 201, c.cod.response);
         if (c.status === 'expired') return problem(res, 409, 'checkout_expired');
         if (c.status !== 'awaiting_payment') return problem(res, 409, 'checkout_not_awaiting');
-        const q = quote(c.items, c.shippingMethodId);
+        const q = quote(c.items, c.shippingMethodId, null, c.promoCode);
         const reason = codReason(q.total, c.shippingMethodId, c.phone);
         if (reason) return problem(res, 422, 'cod_not_available', { reason });
-        const priced = quote(c.items, c.shippingMethodId, 'cash_on_delivery');
+        const priced = quote(c.items, c.shippingMethodId, 'cash_on_delivery', c.promoCode);
         const response = {
           paymentId: 'cod_' + c.id,
           method,

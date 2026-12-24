@@ -8,6 +8,16 @@ export type Language = 'en' | 'bg';
 export type TextKey = keyof typeof en;
 export type TextParams = Record<string, string | number | null | undefined>;
 
+/** A promo code's warning (PromoWarning) → its text. */
+const PROMO_TEXTS: Record<string, TextKey> = {
+  promo_invalid: 'promo.invalid',
+  promo_expired: 'promo.expired',
+  promo_min_subtotal: 'promo.minSubtotal',
+  promo_used_up: 'promo.usedUp',
+  promo_zero_total: 'promo.zeroTotal',
+  promo_rate_limited: 'promo.rateLimited',
+};
+
 const TEXTS: Record<Language, Record<TextKey, string>> = { en, bg };
 
 /** Fills {name} placeholders. */
@@ -47,7 +57,17 @@ export class I18n {
     if (e.code === 'insufficient_stock') return this.t('error.insufficient_stock', { n: e.problem?.lines?.[0]?.available ?? 0 });
     if (e.code === 'cod_not_available') return this.codReason(e.problem?.reason ?? null);
     if (e.code === 'variant_required') return this.t('cart.variantRequired');
+    if (e.code === 'promo_invalid') return this.promoWarning(e.problem?.reason ?? null);
     return (KNOWN_ERRORS as readonly string[]).includes(e.code) ? this.t(`error.${e.code}` as TextKey) : this.t('error.unknown');
+  }
+
+  /**
+   * Why a promo code doesn't apply (a quote's promo_* warning, or a 422 promo_invalid's reason), with the code's least
+   * order as {amount} (formatted) for promo_min_subtotal. Anything unknown reads as an invalid code.
+   */
+  promoWarning(reason: string | null, amount = ''): string {
+    const key = PROMO_TEXTS[reason ?? ''] ?? 'promo.invalid';
+    return this.t(key === 'promo.minSubtotal' && !amount ? 'promo.belowMinimum' : key, { amount });
   }
 
   /**

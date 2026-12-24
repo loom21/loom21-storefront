@@ -372,8 +372,22 @@
     .field select,
     .sort select,
     .checkout__summary,
-    .pay__box {
+    .pay__box,
+    .promo__input,
+    .promo__chip {
       border-radius: 0;
+    }
+    /* The promo code: boxed like the gallery's fields, its Apply as tall as the field. */
+    .promo__input {
+      min-height: 48px;
+      background: var(--surface);
+      font: 400 16px/1.4 var(--font-body);
+    }
+    .promo__apply {
+      min-height: 48px;
+    }
+    .promo__chip:not(.promo__chip--off) {
+      border-color: var(--accent-ink);
     }
     .prose img {
       border-radius: 0;

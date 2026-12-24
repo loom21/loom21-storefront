@@ -96,6 +96,7 @@ describe('cash on delivery in the checkout store', () => {
       amountDueOnDelivery: 39.3,
       codFee: 1.5,
       instructions: 'Pay the courier.',
+      promo: null,
     });
     expect(store.completed()).toEqual(order);
     expect(store.checkout()).toBeNull();

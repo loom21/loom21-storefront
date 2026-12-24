@@ -6,6 +6,45 @@
     "version": "v1"
   },
   "paths": {
+    "/storefront/v1/cart-restore/{token}": {
+      "get": {
+        "tags": [
+          "StorefrontCartRestore"
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartRestoreResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/storefront/v1/checkouts": {
       "post": {
         "tags": [
@@ -832,6 +871,33 @@
         },
         "additionalProperties": false
       },
+      "CartRestoreItem": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CartRestoreResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CartRestoreItem"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "CashOnDeliveryAvailabilityResponse": {
         "type": "object",
         "properties": {
@@ -896,6 +962,25 @@
           },
           "note": {
             "maxLength": 1000,
+            "type": "string",
+            "nullable": true
+          },
+          "promoCode": {
+            "maxLength": 50,
+            "type": "string",
+            "nullable": true
+          },
+          "reminderConsent": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "language": {
+            "maxLength": 10,
+            "type": "string",
+            "nullable": true
+          },
+          "source": {
+            "maxLength": 20,
             "type": "string",
             "nullable": true
           }
@@ -1871,6 +1956,37 @@
         },
         "additionalProperties": false
       },
+      "PromoResponse": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "amountSats": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "applied": {
+            "type": "boolean"
+          },
+          "minSubtotal": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "QuoteLineResponse": {
         "type": "object",
         "properties": {
@@ -1905,6 +2021,10 @@
           "maxQuantity": {
             "type": "integer",
             "format": "int32"
+          },
+          "discountAmount": {
+            "type": "number",
+            "format": "double"
           }
         },
         "additionalProperties": false
@@ -1930,6 +2050,11 @@
           },
           "paymentMethod": {
             "maxLength": 40,
+            "type": "string",
+            "nullable": true
+          },
+          "promoCode": {
+            "maxLength": 50,
             "type": "string",
             "nullable": true
           }
@@ -1987,6 +2112,9 @@
           },
           "cashOnDelivery": {
             "$ref": "#/components/schemas/CashOnDeliveryAvailabilityResponse"
+          },
+          "promo": {
+            "$ref": "#/components/schemas/PromoResponse"
           }
         },
         "additionalProperties": false
@@ -2330,6 +2458,9 @@
           },
           "cashOnDelivery": {
             "$ref": "#/components/schemas/StoreCashOnDeliveryResponse"
+          },
+          "remindersOffered": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false

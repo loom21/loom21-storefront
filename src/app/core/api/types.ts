@@ -106,6 +106,8 @@ export interface Store {
   isDemo: boolean;
   /** Cash on delivery, when the store offers it (never in paymentMethods; a store may offer it alone). */
   cashOnDelivery: StoreCashOnDelivery | null;
+  /** The checkout shows the reminder tick box: reminders are on and the plan has them (loom21 docs/loom21-abandoned-cart-plan.md §5). */
+  remindersOffered: boolean;
 }
 
 /** GET /store's heroLink. `href` is a store path starting with "/" or an https:// address; `text` may be null. */
@@ -368,6 +370,8 @@ export interface QuoteRequest {
   shippingMethodId?: number | null;
   /** cash_on_delivery adds its fee to the total when the order may use it. */
   paymentMethod?: CheckoutMethod | null;
+  /** The buyer's promo code: the answer's `promo` says whether it applies, each line's `discountAmount` its share. */
+  promoCode?: string | null;
 }
 
 export interface QuoteLine {
@@ -375,10 +379,38 @@ export interface QuoteLine {
   name: string;
   quantity: number;
   unitPrice: number;
+  /** Before the promo code's discount. */
   lineTotal: number;
   priceSource: string;
   availability: StockStatus;
   maxQuantity: number;
+  /** The line's share of the promo code's discount, before VAT; 0 without one. */
+  discountAmount: number;
+}
+
+/** Why a promo code doesn't apply: a quote's warning, or a 422 promo_invalid's reason. */
+export type PromoWarning =
+  | 'promo_invalid'
+  | 'promo_expired'
+  | 'promo_min_subtotal'
+  | 'promo_used_up'
+  | 'promo_zero_total'
+  | 'promo_rate_limited';
+
+/** A quote's promo code (loom21 docs/loom21-storefront-promo-codes-plan.md §4, §6). */
+export interface Promo {
+  /** As matched (the merchant's spelling); an unknown code as sent, trimmed and upper-cased. Compare in any case. */
+  code: string;
+  /** Null for an unknown code. */
+  type: 'percentage' | 'fixed' | 'free_delivery' | null;
+  /** The discount before VAT; 0 for free delivery (the shipping is 0 instead). */
+  amount: number;
+  /** The discount with VAT, in indicative sats. */
+  amountSats: number | null;
+  /** False with one promo_* warning that says why. */
+  applied: boolean;
+  /** With promo_min_subtotal: the products' least subtotal before VAT. */
+  minSubtotal: number | null;
 }
 
 export interface QuoteWarning {
@@ -401,6 +433,8 @@ export interface Quote {
   codFee: number | null;
   /** Whether this order may be paid on delivery; null when the store doesn't offer it. */
   cashOnDelivery: { available: boolean; reason: CodReason | null } | null;
+  /** The promo code the quote was asked for, null without one: subtotal − promo.amount + shipping + vat.amount = total. */
+  promo: Promo | null;
 }
 
 export interface BuyerAddress {
@@ -425,6 +459,14 @@ export interface CheckoutRequest {
   shippingMethodId?: number | null;
   buyer: Buyer;
   note?: string | null;
+  /** Checked again with the buyer's email: any problem is 422 promo_invalid with its reason. */
+  promoCode?: string | null;
+  /** The buyer ticked the reminder box; the API ignores it unless the store offers reminders. */
+  reminderConsent?: boolean | null;
+  /** The language the buyer used, for the reminder email. */
+  language?: string | null;
+  /** Who made the checkout: "store" here, "buy-button" from the Buy button. */
+  source?: string | null;
 }
 
 export interface Checkout {
@@ -526,4 +568,14 @@ export interface MessageRequest {
 
 export interface MessageReceived {
   received: boolean;
+}
+
+/** GET /cart-restore/{token}: what goes back in the cart (variant ids where the product has variants). Never buyer details. */
+export interface CartRestoreItem {
+  productId: number;
+  quantity: number;
+}
+
+export interface CartRestore {
+  items: CartRestoreItem[];
 }
