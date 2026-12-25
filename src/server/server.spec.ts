@@ -289,7 +289,7 @@ describe('robots.txt and sitemap.xml', () => {
 
   it("lists the journal and its posts in the store's language only", async () => {
     const answers: Record<string, unknown> = {
-      '/store': { language: 'en' },
+      '/store': { language: 'en', journal: true },
       '/sitemap': {
         categories: [],
         products: [],
@@ -310,21 +310,24 @@ describe('robots.txt and sitemap.xml', () => {
     expect(xml).not.toContain('na-bulgarski');
   });
 
-  it('lists every post when none is in the store language, as /journal then shows them', async () => {
-    const fetchFn = (async (url: string) =>
-      new Response(
-        JSON.stringify(
-          url.endsWith('/sitemap')
-            ? { categories: [], products: [], posts: [{ slug: 'older', language: 'en', updatedAt: '2026-11-01T09:00:00Z' }] }
-            : url.endsWith('/store')
-              ? { language: 'bg' }
-              : [],
-        ),
-        { status: 200 },
-      )) as unknown as typeof fetch;
-    const xml = await new SitemapBuilder(fetchFn).build(resolved);
+  it('lists every post when none is in the store language but the store has a journal, else none', async () => {
+    const answering = (journal: boolean) =>
+      (async (url: string) =>
+        new Response(
+          JSON.stringify(
+            url.endsWith('/sitemap')
+              ? { categories: [], products: [], posts: [{ slug: 'older', language: 'en', updatedAt: '2026-11-01T09:00:00Z' }] }
+              : url.endsWith('/store')
+                ? { language: 'bg', journal }
+                : [],
+          ),
+          { status: 200 },
+        )) as unknown as typeof fetch;
+    const xml = await new SitemapBuilder(answering(true)).build(resolved);
     expect(xml).toContain('<loc>https://shop/journal</loc>');
     expect(xml).toContain('<loc>https://shop/journal/older</loc>');
+    // The API then shows none on /journal: each would be a 404.
+    expect(await new SitemapBuilder(answering(false)).build(resolved)).not.toContain('/journal');
   });
 
   it("one storefront on two hosts: each host's sitemap lists its own URLs", async () => {

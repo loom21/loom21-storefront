@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
-import { StorefrontApi } from '../../core/api/storefront-api';
 import type { Quote, QuoteLine } from '../../core/api/types';
 import { CartStore } from '../../core/cart/cart.store';
 import { clampQuantity } from '../../core/format';
@@ -11,6 +10,7 @@ import { StoreConfig } from '../../core/store/store-config';
 import { EmptyStateComponent } from '../../shared/empty-state.component';
 import { appliedPromo } from '../../core/cart/promo';
 import { cartWarnings } from '../../core/cart/warnings';
+import { CheckoutStore } from '../../core/checkout/checkout.store';
 import { PromoCodeComponent } from '../../shared/promo-code.component';
 
 /**
@@ -154,7 +154,7 @@ import { PromoCodeComponent } from '../../shared/promo-code.component';
 export class CartPage {
   readonly cart = inject(CartStore);
   readonly config = inject(StoreConfig);
-  private readonly api = inject(StorefrontApi);
+  private readonly checkout = inject(CheckoutStore);
   private readonly i18n = inject(I18n);
 
   readonly quote = signal<Quote | null>(null);
@@ -211,7 +211,7 @@ export class CartPage {
       return;
     }
     this.pricing.set(true);
-    this.request = this.api.quote({ items, ...(promoCode ? { promoCode } : {}) }).subscribe({
+    this.request = this.checkout.quote({ items, ...(promoCode ? { promoCode } : {}) }).subscribe({
       next: quote => {
         this.pricing.set(false);
         // First, before the reconcile below changes the cart (and asks again): an unknown code is let go, never sent a

@@ -484,7 +484,8 @@ export class HomePage {
       newest: items({ sort: 'newest', pageSize: this.config.layout().newCount }),
       // Only a home with the section asks for it, so a default store makes the calls it always has.
       ...(this.config.layout().home.includes('available')
-        ? { available: items({ sort: 'newest', available: true, pageSize: AVAILABLE_GRID }) }
+        ? // Left out when it can't load: only the newest products failing fails the page.
+          { available: items({ sort: 'newest', available: true, pageSize: AVAILABLE_GRID }).pipe(catchError(() => of([]))) }
         : {}),
     });
   }

@@ -117,6 +117,16 @@ test.describe('server rendering', () => {
     }
   });
 
+  test('one optional home section that fails is left out, not the whole page', async ({ request }) => {
+    await mock(request, '/__test/config', { failProducts: 'available' });
+    const response = await request.get('http://localhost:4106/');
+    expect(response.status()).toBe(200);
+    const html = await response.text();
+    expect(html).not.toContain('data-testid="load-failed"');
+    expect(html).not.toContain('data-testid="available-grid"');
+    expect(html).toMatch(/href="\/p\//); // the newest products
+  });
+
   test('structured data: plain text, and no offer without a price', async ({ request }) => {
     const product = async (slug: string) => {
       const html = await (await request.get(`/p/${slug}`)).text();
@@ -387,6 +397,83 @@ test.describe('cart and checkout', () => {
     await expect(page.getByTestId('pay-lightning')).toHaveCount(0);
     await page.reload();
     await expect(page.getByTestId('pay-processing')).toBeVisible();
+  });
+
+  test('a Bitcoin payment that never confirms: pay again once the API allows it, no second order until then', async ({ page, request }) => {
+    await toPayment(page);
+    await page.getByTestId('other-way').click();
+    await page.route('**/storefront/v1/checkouts/*/payments', route =>
+      route.fulfill({
+        status: 409,
+        contentType: 'application/problem+json',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        json: { status: 409, code: 'payment_processing' },
+      }),
+    );
+    await page.getByTestId('pay-onchain').click();
+    // The buyer says it didn't go through: the API still refuses, so the notice is back.
+    await page.getByTestId('pay-again').click();
+    await page.getByTestId('pay-lightning').click();
+    await expect(page.getByTestId('pay-processing')).toBeVisible();
+
+    // The cart still has the items: checking out again leads back here.
+    await page.goto('/checkout');
+    await page.getByTestId('email').fill('maria@example.com');
+    await page.getByTestId('shipping-1').check();
+    await page.getByTestId('pay').click();
+    await expect(page.getByTestId('pay-processing')).toBeVisible();
+    expect(await posts(request, /^\/checkouts$/)).toBe(1);
+    expect(await posts(request, /\/cancel$/)).toBe(0);
+
+    // The provider gave the payment up: a new one opens, also after a reload.
+    await page.unroute('**/storefront/v1/checkouts/*/payments');
+    await page.getByTestId('pay-again').click();
+    await page.getByTestId('pay-lightning').click();
+    await expect(page.getByTestId('lightning')).toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId('lightning')).toBeVisible();
+  });
+
+  test('a checkout that ends while its Bitcoin payment is unconfirmed says so', async ({ page, request }) => {
+    await toPayment(page);
+    await page.getByTestId('other-way').click();
+    await page.route('**/storefront/v1/checkouts/*/payments', route =>
+      route.fulfill({
+        status: 409,
+        contentType: 'application/problem+json',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        json: { status: 409, code: 'payment_processing' },
+      }),
+    );
+    await page.getByTestId('pay-onchain').click();
+    await expect(page.getByTestId('pay-processing')).toBeVisible();
+    await mock(request, '/__test/forget');
+    await expect(page.getByTestId('pay-ended')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('pay-unconfirmed')).toContainText('Check your wallet');
+    await expect(page.getByTestId('pay-processing')).toHaveCount(0);
+  });
+
+  test('going back from the pay page with the last piece: it stays in the cart and can be ordered', async ({ page, request }) => {
+    await mock(request, '/__test/config', { stock: { 100: 1 } });
+    await toPayment(page);
+    await expect(page.getByTestId('lightning')).toBeVisible();
+    for (const path of ['/cart', '/checkout']) {
+      const quoted = page.waitForResponse(r => r.url().endsWith('/quotes') && r.request().method() === 'POST');
+      await page.goto(path);
+      const quote = await (await quoted).json();
+      // As the API says it: nothing left, because this buyer's own checkout holds it.
+      expect(quote.lines[0].maxQuantity).toBe(0);
+      await expect(page.getByTestId(path === '/cart' ? 'checkout' : 'pay')).toBeVisible();
+      await expect(page.getByText('sold out')).toHaveCount(0);
+      expect(await page.evaluate(() => Object.entries(localStorage).find(([k]) => k.startsWith('l21:cart:'))?.[1])).toBe(
+        '[{"productId":100,"quantity":1}]',
+      );
+    }
+    await page.getByTestId('email').fill('maria@example.com');
+    await page.getByTestId('shipping-1').check();
+    await page.getByTestId('pay').click();
+    await expect(page.getByTestId('lightning')).toBeVisible();
+    expect(await posts(request, /^\/checkouts$/)).toBe(2);
   });
 
   test('a phone whose clock is 20 minutes ahead still gets its invoice', async ({ page }) => {

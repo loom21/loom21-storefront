@@ -41,10 +41,12 @@ export class PayPage implements OnInit {
   /** The checkout page says so (navigation state) when the card payment's tab was blocked. */
   readonly popupBlocked = signal(!!(history.state as { popupBlocked?: boolean } | null)?.popupBlocked);
   /**
-   * A Bitcoin payment was received and waits for its confirmation: no way to pay again is offered. It stays so when the
-   * checkout runs out meanwhile (the payment still counts), instead of "expired, start again".
+   * A Bitcoin payment was received and waits for its confirmation: the page says so instead of offering to pay again.
+   * When the checkout ends meanwhile, the payment may still count, so the end says that too.
    */
   readonly processing = signal(!!this.checkout()?.processing);
+  /** The buyer says that payment didn't go through: the methods again. The API refuses a new one while it still may. */
+  readonly choosing = signal(false);
   private readonly clock = inject(ServerClock);
   private readonly now = signal(this.clock.now());
 
@@ -118,6 +120,7 @@ export class PayPage implements OnInit {
     this.error.set(null);
     try {
       const url = webUrl((await this.store.pay(method)).hostedPaymentUrl);
+      this.processing.set(false);
       if (popup && url) popup.location.href = url;
       else popup?.close();
       this.popupBlocked.set(method === 'card' && !popup);
@@ -126,8 +129,15 @@ export class PayPage implements OnInit {
       if (ApiError.from(e).code === 'payment_processing') this.processing.set(true);
       else this.error.set(this.i18n.error(e));
     } finally {
+      this.choosing.set(this.choosing() && !!this.error());
       this.busy.set(false);
     }
+  }
+
+  /** A payment seen but never confirmed (replaced, or dropped by the network) must not leave the buyer stuck. */
+  payAgain(): void {
+    this.store.clearPayment();
+    this.choosing.set(true);
   }
 
   otherWay(): void {

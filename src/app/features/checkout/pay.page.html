@@ -1,16 +1,19 @@
 <div class="container section pay">
   <h1>{{ 'pay.title' | t }}</h1>
 
-  @if (processing()) {
-    <p class="notice" role="status" data-testid="pay-processing">{{ 'error.payment_processing' | t }}</p>
-  } @else if (ended(); as end) {
+  @if (ended(); as end) {
     <div class="pay__end" data-testid="pay-ended">
       <h2>{{ (end.status === 'expired' ? 'pay.expiredTitle' : 'pay.cancelledTitle') | t }}</h2>
-      @if (end.status === 'expired') {
+      @if (processing()) {
+        <p data-testid="pay-unconfirmed">{{ 'pay.unconfirmedText' | t }}</p>
+      } @else if (end.status === 'expired') {
         <p>{{ 'pay.expiredText' | t }}</p>
       }
       <a class="button button--primary" routerLink="/cart">{{ 'pay.startAgain' | t }}</a>
     </div>
+  } @else if (processing() && !choosing()) {
+    <p class="notice" role="status" data-testid="pay-processing">{{ 'error.payment_processing' | t }}</p>
+    <button type="button" class="link-button" (click)="payAgain()" data-testid="pay-again">{{ 'pay.notReceived' | t }}</button>
   } @else if (checkout(); as c) {
     <p class="pay__amount">
       <span class="muted">{{ 'pay.amount' | t }}</span>

@@ -202,6 +202,8 @@
   "pay.cancelNo": "Keep order",
   "pay.expiredTitle": "This checkout expired",
   "pay.expiredText": "Your items were held for a limited time. Start again to get a fresh price.",
+  "pay.unconfirmedText": "Your Bitcoin payment isn't confirmed yet. If it is confirmed, your order still counts and you'll get an email. Check your wallet before you order again, so you don't pay twice.",
+  "pay.notReceived": "My payment didn't go through",
   "pay.cancelledTitle": "Order cancelled",
   "pay.startAgain": "Back to cart",
   "pay.none": "There is no order to pay.",

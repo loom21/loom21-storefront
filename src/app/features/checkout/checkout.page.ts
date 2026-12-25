@@ -7,7 +7,7 @@ import { ApiError } from '../../core/api/api-error';
 import { StorefrontApi } from '../../core/api/storefront-api';
 import type { CartItem, CheckoutMethod, CheckoutRequest, PaymentMethodName, PromoWarning, Quote } from '../../core/api/types';
 import { CartStore } from '../../core/cart/cart.store';
-import { CheckoutStore, OrderAlreadyPlaced, OrderPromo } from '../../core/checkout/checkout.store';
+import { CheckoutStore, OrderAlreadyPlaced, OrderPromo, PaymentInProgress } from '../../core/checkout/checkout.store';
 import { webUrl } from '../../core/format';
 import { I18n, TPipe } from '../../core/i18n/i18n.service';
 import { SeoService } from '../../core/seo/seo.service';
@@ -256,7 +256,7 @@ export class CheckoutPage {
       ...(promoCode ? { promoCode } : {}),
     };
     this.pricing.set(true);
-    this.quoting = this.api.quote(request).subscribe({
+    this.quoting = this.checkoutStore.quote(request).subscribe({
       next: quote => {
         this.pricing.set(false);
         // First, before anything else can ask again: an unknown code is let go, never sent a second time.
@@ -376,14 +376,21 @@ export class CheckoutPage {
       await this.router.navigate(['/checkout/pay'], { state: { popupBlocked: method === 'card' && !popup && !payError, payError } });
     } catch (e) {
       popup?.close();
-      if (!(await this.alreadyPlaced(e))) this.failed(e, request.items);
+      if (!(await this.elsewhere(e))) this.failed(e, request.items);
     } finally {
       this.busy.set(false);
     }
   }
 
-  /** The checkout kept from before turned out to be an order already: its confirmation page, never a second order. */
-  private async alreadyPlaced(e: unknown): Promise<boolean> {
+  /**
+   * The checkout kept from before turned out to be an order already (its confirmation page), or its payment waits for
+   * confirmation (the pay page): never a second order.
+   */
+  private async elsewhere(e: unknown): Promise<boolean> {
+    if (e instanceof PaymentInProgress) {
+      await this.router.navigate(['/checkout/pay']);
+      return true;
+    }
     if (!(e instanceof OrderAlreadyPlaced)) return false;
     await this.router.navigate(['/checkout/complete'], { replaceUrl: true });
     return true;
@@ -406,7 +413,7 @@ export class CheckoutPage {
       await this.checkoutStore.confirmCashOnDelivery();
       await this.router.navigate(['/checkout/complete'], { replaceUrl: true });
     } catch (e) {
-      if (await this.alreadyPlaced(e)) return;
+      if (await this.elsewhere(e)) return;
       const error = ApiError.from(e);
       if (opened && (error.status === 0 || error.status >= 500)) this.codRetry = body;
       else if (opened) {
@@ -415,7 +422,7 @@ export class CheckoutPage {
         try {
           await this.checkoutStore.release();
         } catch (r) {
-          if (await this.alreadyPlaced(r)) return;
+          if (await this.elsewhere(r)) return;
         }
       }
       this.failed(error, request.items);

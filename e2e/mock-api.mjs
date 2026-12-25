@@ -20,7 +20,8 @@
 //                            preview: true; any other token is expired: the saved look, preview: false),
 //                            paymentSeconds (how long a payment lives, 600 when not set),
 //                            failPayments (that many POST …/payments answer 502 payment_provider_error),
-//                            failProducts (GET /products answers 500; the facets and single products still answer),
+//                            failProducts (GET /products answers 500; the facets and single products still answer;
+//                            'available': only the lists asked for with available=true fail),
 //                            failStore (GET /store answers 500, as when the API is down; storeDisabled is a refusal),
 //                            forms: { contact, commission } (both stores; both off when not set),
 //                            commissionQuestions (both stores' commission questions; null = as not set: the artist's
@@ -693,7 +694,15 @@ function reset() {
 reset();
 
 // A group's stock and price are its best-stocked and its cheapest variant's on sale (a price above 0), as the API's.
-const stockOf = p => (p.variants ? Math.max(...p.variants.map(stockOf)) : p.id in state.config.stock ? state.config.stock[p.id] : p.stock);
+// Like the real API (StorefrontCheckoutRepository.GetAvailableAsync), what open checkouts hold isn't available to anybody,
+// the buyer who holds it included.
+const stockOf = p =>
+  p.variants ? Math.max(...p.variants.map(stockOf)) : (p.id in state.config.stock ? state.config.stock[p.id] : p.stock) - heldOf(p.id);
+const heldOf = id =>
+  [...state.checkouts.values()]
+    .filter(c => c.status === 'awaiting_payment' && Date.parse(c.expiresAt) > Date.now())
+    .flatMap(c => c.items)
+    .reduce((n, i) => n + (i.productId === id ? i.quantity : 0), 0);
 const priceOf = p => (p.variants ? cheapestOnSale(p.variants) : p.id in (state.config.price ?? {}) ? state.config.price[p.id] : p.price);
 const cheapestOnSale = variants => {
   const prices = variants.map(priceOf).filter(price => price > 0);
@@ -1375,7 +1384,8 @@ const server = createServer(async (req, res) => {
     });
   }
   if (req.method === 'GET' && route === '/products') {
-    if (state.config.failProducts) return problem(res, 500, 'internal_error');
+    const fail = state.config.failProducts;
+    if (fail && (fail !== 'available' || url.searchParams.get('available') === 'true')) return problem(res, 500, 'internal_error');
     const { list, error, byName } = filtered(url.searchParams);
     if (error) return problem(res, 422, 'validation_failed', { errors: error });
     const q = (url.searchParams.get('q') ?? '').trim();
