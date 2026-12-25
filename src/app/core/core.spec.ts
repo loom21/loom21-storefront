@@ -568,6 +568,8 @@ describe('the gallery theme', () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({ providers: [{ provide: TENANT, useValue: tenant('a', 'en') }] });
     expect(TestBed.inject(I18n).plural('gallery.count', 1)).toBe('1 work');
+    expect([1, 2].map(n => TestBed.inject(I18n).plural('catalog.count', n))).toEqual(['1 product', '2 products']);
+    expect([1, 2].map(n => TestBed.inject(I18n).plural('nav.cartCount', n))).toEqual(['Cart, 1 item', 'Cart, 2 items']);
   });
 });
 

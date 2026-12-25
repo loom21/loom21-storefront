@@ -19,9 +19,12 @@ export function readPageSize(value: string | null): number {
   return value === '48' ? 48 : PAGE_SIZE;
 }
 
+/** Past any list's end, and still a number the API takes: a larger one is read as this, and answers 404 like it. */
+const MAX_PAGE = 100_000;
+
 export function readPage(value: string | null): number {
   const n = Math.floor(Number(value));
-  return Number.isFinite(n) && n > 1 ? n : 1;
+  return Number.isFinite(n) && n > 1 ? Math.min(n, MAX_PAGE) : 1;
 }
 
 /**
@@ -66,7 +69,7 @@ export function readPage(value: string | null): number {
       <p class="muted" data-testid="list-empty">{{ empty() | t }}</p>
     }
     @if (pages() > 1) {
-      <nav class="pager" aria-label="pagination">
+      <nav class="pager" [attr.aria-label]="'catalog.pages' | t">
         @if (p.page > 1) {
           <a [routerLink]="[]" [queryParams]="{ page: p.page - 1 === 1 ? null : p.page - 1 }" queryParamsHandling="merge" rel="prev"
             >← {{ 'catalog.prev' | t }}</a
@@ -91,10 +94,10 @@ export class ProductListComponent {
   readonly gallery = inject(StoreConfig).gallery;
   readonly gridClass = inject(StoreConfig).gridClass;
   private readonly i18n = inject(I18n);
-  /** "37 products"; in the gallery theme in the plural form the count needs: "1 творба", "37 творби". */
+  /** "37 products", in the gallery theme "37 works", in the plural form the count needs: "1 творба", "37 творби". */
   readonly count = computed(() => {
     const n = this.paged().totalCount;
-    return this.gallery() ? this.i18n.plural('gallery.count', n) : this.i18n.t('catalog.count', { n });
+    return this.gallery() ? this.i18n.plural('gallery.count', n) : this.i18n.plural('catalog.count', n);
   });
 
   private readonly router = inject(Router);

@@ -11,7 +11,7 @@ import { ARTWORK_FIELDS, artworkFields, artworkKind, galleryStatus, paymentKey, 
 import { responseStatus } from '../../core/http-status';
 import { I18n, TPipe, TextKey } from '../../core/i18n/i18n.service';
 import { ImageSize, imageSize } from '../../core/image-size';
-import { SeoService } from '../../core/seo/seo.service';
+import { SeoService, plainText } from '../../core/seo/seo.service';
 import { StoreConfig } from '../../core/store/store-config';
 import {
   VariantSelection,
@@ -88,7 +88,7 @@ const NO_RELATED: Related = { prints: [], original: null, more: [], shipping: nu
           @let current = photo() < images.length ? photo() : 0;
           @let pill = gstatus();
           <article class="container gproduct" data-testid="gallery-product">
-            <nav class="crumbs gcrumbs" aria-label="breadcrumb">
+            <nav class="crumbs gcrumbs" [attr.aria-label]="'nav.breadcrumb' | t">
               <a routerLink="/search">{{ 'nav.shop' | t }}</a>
               @if (p.category && p.categorySlug) {
                 / <a [routerLink]="['/c', p.categorySlug]">{{ p.category }}</a>
@@ -260,7 +260,7 @@ const NO_RELATED: Related = { prints: [], original: null, more: [], shipping: nu
                           min="1"
                           [max]="max()"
                           [value]="quantity()"
-                          (change)="setQuantity($any($event.target).value)"
+                          (change)="typed($any($event.target))"
                           [attr.aria-label]="'product.quantity' | t"
                         />
                         <button
@@ -285,8 +285,8 @@ const NO_RELATED: Related = { prints: [], original: null, more: [], shipping: nu
                       {{ (full() ? 'cart.full' : 'product.added') | t }} · <a routerLink="/cart">{{ 'product.viewCart' | t }}</a>
                     </p>
                   }
-                } @else if (pill === 'sold' && commissionLink(); as product) {
-                  <!-- A sold original: commission something similar (or still ask about it). -->
+                } @else if (commissionLink(); as product) {
+                  <!-- A sold original (or made to order, without a contact form): commission something similar (or still ask about it). -->
                   <div class="gactions">
                     <a class="btn" routerLink="/pages/commissions" [queryParams]="{ product }" data-testid="commission-link">{{
                       'product.commissionSimilar' | t
@@ -302,6 +302,8 @@ const NO_RELATED: Related = { prints: [], original: null, more: [], shipping: nu
                       (pill === 'outOfStock' ? 'product.askRestock' : 'product.askAbout') | t
                     }}</a>
                   </div>
+                } @else if (pill === 'madeToOrder') {
+                  <p class="notice" data-testid="not-for-sale">{{ 'product.notForSale' | t }}</p>
                 }
 
                 @if (assurances(); as a) {
@@ -404,7 +406,7 @@ const NO_RELATED: Related = { prints: [], original: null, more: [], shipping: nu
           </article>
         } @else {
           <article class="container section product">
-            <nav class="crumbs" aria-label="breadcrumb">
+            <nav class="crumbs" [attr.aria-label]="'nav.breadcrumb' | t">
               <a routerLink="/">{{ 'nav.home' | t }}</a>
               @if (p.category && p.categorySlug) {
                 / <a [routerLink]="['/c', p.categorySlug]">{{ p.category }}</a>
@@ -473,6 +475,8 @@ const NO_RELATED: Related = { prints: [], original: null, more: [], shipping: nu
 
                 @if (!config.canOrder()) {
                   <p class="notice" data-testid="checkout-unavailable">{{ 'store.checkoutUnavailable' | t }}</p>
+                } @else if (notForSale()) {
+                  <p class="notice" data-testid="not-for-sale">{{ 'product.notForSale' | t }}</p>
                 }
                 <div class="buy__row">
                   <div class="stepper" role="group" [attr.aria-label]="'product.quantity' | t">
@@ -490,7 +494,7 @@ const NO_RELATED: Related = { prints: [], original: null, more: [], shipping: nu
                       min="1"
                       [max]="max()"
                       [value]="quantity()"
-                      (change)="setQuantity($any($event.target).value)"
+                      (change)="typed($any($event.target))"
                       [attr.aria-label]="'product.quantity' | t"
                     />
                     <button
@@ -741,16 +745,19 @@ export class ProductPage {
     return p ? galleryStatus(p, this.kind()) : 'available';
   });
 
-  /** Gallery: made to order has no stock state, so stock 0 doesn't hide its price, cart or assurances. */
+  /** Gallery: made to order has no stock state, so stock 0 doesn't hide its price or its delivery. */
   private readonly outOfStock = computed(() => this.product()?.availability.status === 'out_of_stock' && this.kind() !== 'madeToOrder');
 
   /** Gallery: the category, and the series when the merchant made that field public. */
   readonly eyebrow = computed(() => [this.product()?.category, this.artwork().series].filter(Boolean).join(' · '));
 
-  /** Gallery: a price above 0 can go in the cart (when the store takes orders); otherwise the piece is asked about. */
+  /**
+   * Gallery: a price above 0 and something in stock can go in the cart (when the store takes orders); otherwise the
+   * piece is asked about. Made to order too: the API takes no order for goods without stock.
+   */
   readonly buyable = computed(() => {
     const p = this.product();
-    return !!p && p.price > 0 && !this.outOfStock();
+    return !!p && p.price > 0 && p.availability.status !== 'out_of_stock';
   });
 
   /** Gallery: the price (D4) in the store's display, sats only for a Bitcoin-only store; null for price 0 or sold. */
@@ -795,8 +802,8 @@ export class ProductPage {
   readonly assurances = computed(() => {
     const p = this.product();
     const store = this.config.store();
-    if (!p || !store || this.outOfStock()) return null;
-    const payment = this.config.canOrder() && p.price > 0 ? paymentKey(store.paymentMethods) : null;
+    if (!p || !store || !this.buyable()) return null;
+    const payment = this.config.canOrder() ? paymentKey(store.paymentMethods) : null;
     return payment ? { payment } : null;
   });
 
@@ -861,10 +868,14 @@ export class ProductPage {
     return product && this.hasForm('contact', 'contact') ? product : null;
   });
 
-  /** Gallery: the product for "Commission something similar", on a sold original, when the store takes commissions. */
+  /**
+   * Gallery: the product for "Commission something similar", when the store takes commissions: on a sold original, and on
+   * a piece made to order that can't be bought here when the store takes no questions about it.
+   */
   readonly commissionLink = computed(() => {
     const product = this.messageProduct();
-    return product && this.gstatus() === 'sold' && this.hasForm('commission', 'commissions') ? product : null;
+    const offered = this.gstatus() === 'sold' || (this.gstatus() === 'madeToOrder' && !this.buyable() && !this.askLink());
+    return product && offered && this.hasForm('commission', 'commissions') ? product : null;
   });
 
   /**
@@ -937,9 +948,25 @@ export class ProductPage {
     const p = this.product();
     if (this.options().length && !this.variant()) return false;
     return (
-      !!p && this.config.canOrder() && p.availability.status !== 'out_of_stock' && p.availability.maxQuantity > this.cart.quantityOf(p.id)
+      !!p &&
+      p.price > 0 &&
+      this.config.canOrder() &&
+      p.availability.status !== 'out_of_stock' &&
+      p.availability.maxQuantity > this.cart.quantityOf(p.id)
     );
   });
+
+  /** Without a price (0) it isn't sold online: never put in the cart, where it would be sold for nothing. */
+  readonly notForSale = computed(() => {
+    const p = this.product();
+    return !!p && !(p.price > 0) && p.availability.status !== 'out_of_stock';
+  });
+
+  /** A quantity typed: the field then shows what was taken (the binding doesn't write one that stayed the same). */
+  typed(input: HTMLInputElement): void {
+    this.setQuantity(input.value);
+    input.value = String(this.quantity());
+  }
 
   setQuantity(value: unknown): void {
     this.quantity.set(clampQuantity(value, this.max()));
@@ -1002,23 +1029,26 @@ export class ProductPage {
         '@type': 'Product',
         name: p.name,
         image: p.images.map(i => i.large),
-        description: p.publicDescription ?? undefined,
+        description: plainText(p.publicDescription) || undefined,
         sku: p.code ?? undefined,
         brand: p.brand ? { '@type': 'Brand', name: p.brand } : undefined,
-        offers: {
-          // Variants at different prices: their range, not the cheapest one's as if it were the price.
-          ...(pricedFrom(p)
-            ? {
-                '@type': 'AggregateOffer',
-                lowPrice: this.config.gross(p.price).toFixed(2),
-                highPrice: this.config.gross(Math.max(...onSale.map(v => v.price))).toFixed(2),
-                offerCount: onSale.length,
-              }
-            : { '@type': 'Offer', price: this.config.gross(p.price).toFixed(2) }),
-          priceCurrency: p.currency,
-          availability: p.availability.status === 'out_of_stock' ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock',
-          url: this.config.baseUrl + path,
-        },
+        // Without a price (0: "Price on request", or a group with no variant on sale) there is no offer: 0.00 would say it's free.
+        offers: !(p.price > 0)
+          ? undefined
+          : {
+              // Variants at different prices: their range, not the cheapest one's as if it were the price.
+              ...(pricedFrom(p)
+                ? {
+                    '@type': 'AggregateOffer',
+                    lowPrice: this.config.gross(p.price).toFixed(2),
+                    highPrice: this.config.gross(Math.max(...onSale.map(v => v.price))).toFixed(2),
+                    offerCount: onSale.length,
+                  }
+                : { '@type': 'Offer', price: this.config.gross(p.price).toFixed(2) }),
+              priceCurrency: p.currency,
+              availability: p.availability.status === 'out_of_stock' ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock',
+              url: this.config.baseUrl + path,
+            },
       },
       {
         '@context': 'https://schema.org',

@@ -47,15 +47,21 @@ function paramsFor(path: string): Record<string, Check> {
   return {};
 }
 
+/** An address's path and query. Not with new URL, which throws for some a request can have (//). */
+function parts(url: string): { path: string; query: URLSearchParams } {
+  const at = url.indexOf('?');
+  return at < 0 ? { path: url, query: new URLSearchParams() } : { path: url.slice(0, at), query: new URLSearchParams(url.slice(at + 1)) };
+}
+
 /**
  * The address's query as the cache keys it: '' or '?a=1&b=2', its parameters sorted. Null when the page isn't cached
  * for it: a parameter its page doesn't read, one given twice, or a value the page can't show.
  */
 export function cacheQuery(url: string): string | null {
-  const parsed = new URL(url, 'http://localhost');
-  const allowed = paramsFor(parsed.pathname);
+  const { path, query } = parts(url);
+  const allowed = paramsFor(path);
   const seen = new Map<string, string>();
-  for (const [key, value] of parsed.searchParams) {
+  for (const [key, value] of query) {
     const check = Object.hasOwn(allowed, key) ? allowed[key] : null;
     if (!check || seen.has(key) || !check(value)) return null;
     seen.set(key, value);
@@ -71,7 +77,7 @@ export function cacheableQuery(url: string): boolean {
 
 /** A theme preview link: the URL has ?preview= (loom21 docs/THEMES_PLAN.md, T4). Never cached, whether the token is good or not. */
 export function isPreview(url: string): boolean {
-  return new URL(url, 'http://localhost').searchParams.has('preview');
+  return parts(url).query.has('preview');
 }
 
 interface Entry {

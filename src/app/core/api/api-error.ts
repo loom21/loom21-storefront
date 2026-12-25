@@ -65,6 +65,7 @@ export const KNOWN_ERRORS = [
   'reservation_limit',
   'too_many_payment_attempts',
   'payment_method_unavailable',
+  'payment_processing',
   'payment_provider_error',
   'form_unavailable',
   'demo_store',

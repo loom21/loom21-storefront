@@ -6,10 +6,14 @@ import { TENANT } from '../tenant/tenant';
 
 /** Markdown or HTML as plain text, for a meta description: no tags, no link targets, no emphasis marks. */
 export function plainText(text: string | null | undefined): string {
-  return (text ?? '')
+  return inlineText((text ?? '').replace(/<[^>]*>/g, ' ').replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, ''));
+}
+
+/** One line of Markdown (a heading's text) as plain text; "1. Terms" keeps its number, which isn't a list here. */
+export function inlineText(text: string): string {
+  return text
     .replace(/<[^>]*>/g, ' ')
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '')
     .replace(/[*_`~]+/g, '')
     .replace(/\s+/g, ' ')
     .trim();

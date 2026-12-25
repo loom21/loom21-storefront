@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { Observable, catchError, forkJoin, map, of, switchMap } from 'rxjs';
+import { loadFailure } from '../../core/api/api-error';
 import { ProductQuery, StorefrontApi } from '../../core/api/storefront-api';
 import type { Category, PageType, ProductImage, ProductSummary } from '../../core/api/types';
 import { artworkFields, isOriginalCategory, taglineLines } from '../../core/gallery';
@@ -16,11 +17,14 @@ import { CollectionsBarComponent } from '../../shared/collections-bar.component'
 import { CollectionsGridComponent } from '../../shared/collections-grid.component';
 import { ProductCardComponent } from '../../shared/product-card.component';
 import { BitcoinHelpComponent } from '../../shared/bitcoin-help.component';
+import { LoadFailedComponent } from '../../shared/load-failed.component';
 import { SectionHeadingComponent } from '../../shared/section-heading.component';
 import { SplitHeroComponent } from '../../shared/split-hero.component';
 import { PageExcerpt, pageExcerpt } from '../../shared/page-excerpt';
 
 interface HomeData {
+  /** The products couldn't load: the "couldn't load" notice (status 503, never cached), not an empty store. */
+  failed?: boolean;
   categories: Category[];
   newest: ProductSummary[];
   /** Outside the gallery family, with an "available" section: the newest products in stock (AVAILABLE_GRID of them). */
@@ -72,323 +76,328 @@ const AVAILABLE_GRID = 12;
     ProductCardComponent,
     CollectionsBarComponent,
     CollectionsGridComponent,
+    LoadFailedComponent,
     SectionHeadingComponent,
     BitcoinHelpComponent,
     SplitHeroComponent,
   ],
   template: `
-    @let store = config.store();
-    @let layout = config.layout();
-    <!--
+    @if (data()?.failed) {
+      <app-load-failed />
+    } @else {
+      @let store = config.store();
+      @let layout = config.layout();
+      <!--
       The hero switch: full (the photo, its caption and the tagline under the theme's divider), split (the photo beside
       the tagline and the link as a button: SplitHeroComponent) or none (name, description).
     -->
-    @if (layout.hero === 'full') {
-      @let hero = store?.heroImage;
-      @if (hero || heroLink()) {
-        <div class="ghero" [class.ghero--bare]="!hero" data-testid="hero">
-          @if (hero) {
-            <!-- The largest paint: high priority, its size given (a hero has no pixel size from the API: 16:9). -->
-            <img [src]="hero.large" alt="" width="1600" height="900" fetchpriority="high" decoding="async" />
+      @if (layout.hero === 'full') {
+        @let hero = store?.heroImage;
+        @if (hero || heroLink()) {
+          <div class="ghero" [class.ghero--bare]="!hero" data-testid="hero">
+            @if (hero) {
+              <!-- The largest paint: high priority, its size given (a hero has no pixel size from the API: 16:9). -->
+              <img [src]="hero.large" alt="" width="1600" height="900" fetchpriority="high" decoding="async" />
+            }
+            @if (heroLink(); as link) {
+              <ng-template #caption>
+                <span class="eyebrow">{{ 'home.now' | t }}</span>
+                <span class="gcap__text">{{ heroText() }} →</span>
+              </ng-template>
+              @if (link.kind === 'internal') {
+                <a class="gcap" [routerLink]="link.tree" data-testid="hero-link"><ng-container [ngTemplateOutlet]="caption" /></a>
+              } @else {
+                <a class="gcap" [href]="link.href" rel="noopener" data-testid="hero-link"><ng-container [ngTemplateOutlet]="caption" /></a>
+              }
+            }
+          </div>
+        }
+        <section class="gintro container" data-testid="intro">
+          @let lines = tagline();
+          <app-section-heading [level]="1" [heading]="lines.length ? lines[0] : (store?.name ?? '')">
+            @if (lines.length > 1) {
+              <p class="gintro__text">{{ lines.slice(1).join(' · ') }}</p>
+            }
+          </app-section-heading>
+        </section>
+      } @else if (layout.hero === 'split') {
+        <app-split-hero
+          [image]="store?.heroImage ?? null"
+          [tagline]="tagline()"
+          [storeName]="store?.name ?? ''"
+          [heroLink]="heroLink()"
+          [linkText]="heroText()"
+        />
+      } @else {
+        <section class="hero container">
+          <h1>{{ store?.name }}</h1>
+          @if (store?.seoDescription) {
+            <p class="hero__text">{{ store!.seoDescription }}</p>
           }
           @if (heroLink(); as link) {
-            <ng-template #caption>
-              <span class="eyebrow">{{ 'home.now' | t }}</span>
-              <span class="gcap__text">{{ heroText() }} →</span>
-            </ng-template>
-            @if (link.kind === 'internal') {
-              <a class="gcap" [routerLink]="link.tree" data-testid="hero-link"><ng-container [ngTemplateOutlet]="caption" /></a>
-            } @else {
-              <a class="gcap" [href]="link.href" rel="noopener" data-testid="hero-link"><ng-container [ngTemplateOutlet]="caption" /></a>
-            }
+            <ng-template #chip
+              ><span class="muted">{{ 'home.now' | t }}</span> {{ heroText() }} →</ng-template
+            >
+            <p class="more">
+              @if (link.kind === 'internal') {
+                <a class="chip" [routerLink]="link.tree" data-testid="hero-link"><ng-container [ngTemplateOutlet]="chip" /></a>
+              } @else {
+                <a class="chip" [href]="link.href" rel="noopener" data-testid="hero-link"><ng-container [ngTemplateOutlet]="chip" /></a>
+              }
+            </p>
           }
-        </div>
+        </section>
       }
-      <section class="gintro container" data-testid="intro">
-        @let lines = tagline();
-        <app-section-heading [level]="1" [heading]="lines.length ? lines[0] : (store?.name ?? '')">
-          @if (lines.length > 1) {
-            <p class="gintro__text">{{ lines.slice(1).join(' · ') }}</p>
-          }
-        </app-section-heading>
-      </section>
-    } @else if (layout.hero === 'split') {
-      <app-split-hero
-        [image]="store?.heroImage ?? null"
-        [tagline]="tagline()"
-        [storeName]="store?.name ?? ''"
-        [heroLink]="heroLink()"
-        [linkText]="heroText()"
-      />
-    } @else {
-      <section class="hero container">
-        <h1>{{ store?.name }}</h1>
-        @if (store?.seoDescription) {
-          <p class="hero__text">{{ store!.seoDescription }}</p>
-        }
-        @if (heroLink(); as link) {
-          <ng-template #chip
-            ><span class="muted">{{ 'home.now' | t }}</span> {{ heroText() }} →</ng-template
-          >
-          <p class="more">
-            @if (link.kind === 'internal') {
-              <a class="chip" [routerLink]="link.tree" data-testid="hero-link"><ng-container [ngTemplateOutlet]="chip" /></a>
-            } @else {
-              <a class="chip" [href]="link.href" rel="noopener" data-testid="hero-link"><ng-container [ngTemplateOutlet]="chip" /></a>
-            }
-          </p>
-        }
-      </section>
-    }
-    <!-- The home sections, in the theme's order. -->
-    @for (section of layout.home; track section) {
-      @switch (section) {
-        @case ('collections-bar') {
-          @if (config.gallery()) {
-            <div class="container" data-testid="home-collections">
-              <app-collections-bar />
-            </div>
-          } @else if (data(); as d) {
-            @if (d.categories.length) {
-              <section class="container section">
-                <h2 class="section__title">{{ 'home.categories' | t }}</h2>
-                <ul class="chips">
-                  @for (c of d.categories; track c.id) {
-                    <li>
-                      <a class="chip" [routerLink]="['/c', c.slug]">{{ c.name }}</a>
-                    </li>
-                  }
-                </ul>
-              </section>
-            }
-          }
-        }
-        @case ('collections-grid') {
-          @if (data(); as d) {
-            <app-collections-grid [categories]="d.categories" [counts]="counts() ?? null" />
-          }
-        }
-        @case ('spotlights') {
-          @if (config.gallery()) {
-            @if (spotlights().length) {
-              <ul class="container gspot" data-testid="spotlights">
-                @for (s of spotlights(); track $index) {
-                  <ng-template #tile>
-                    <span class="gmat">
-                      <span class="gspot__photo gmat__pic">
-                        <img
-                          [src]="s.image.normal"
-                          alt=""
-                          [attr.width]="s.image.width ?? 1200"
-                          [attr.height]="s.image.height ?? 900"
-                          loading="lazy"
-                          decoding="async"
-                        />
-                      </span>
-                    </span>
-                    @if (s.eyebrow) {
-                      <span class="eyebrow gspot__eyebrow">{{ s.eyebrow }}</span>
+      <!-- The home sections, in the theme's order. -->
+      @for (section of layout.home; track section) {
+        @switch (section) {
+          @case ('collections-bar') {
+            @if (config.gallery()) {
+              <div class="container" data-testid="home-collections">
+                <app-collections-bar />
+              </div>
+            } @else if (data(); as d) {
+              @if (d.categories.length) {
+                <section class="container section">
+                  <h2 class="section__title">{{ 'home.categories' | t }}</h2>
+                  <ul class="chips">
+                    @for (c of d.categories; track c.id) {
+                      <li>
+                        <a class="chip" [routerLink]="['/c', c.slug]">{{ c.name }}</a>
+                      </li>
                     }
-                    <span class="gspot__title">{{ s.title }} →</span>
-                  </ng-template>
-                  <li>
-                    @if (s.link.kind === 'internal') {
-                      <a class="gspot__tile" [routerLink]="s.link.tree" data-testid="spotlight"
-                        ><ng-container [ngTemplateOutlet]="tile"
-                      /></a>
-                    } @else {
-                      <a class="gspot__tile" [href]="s.link.href" rel="noopener" data-testid="spotlight"
-                        ><ng-container [ngTemplateOutlet]="tile"
-                      /></a>
-                    }
-                  </li>
-                }
-              </ul>
+                  </ul>
+                </section>
+              }
             }
-          } @else if (data()) {
-            @if (spotlights().length) {
-              <section class="container section">
-                <ul class="grid spotlights" data-testid="spotlights">
+          }
+          @case ('collections-grid') {
+            @if (data(); as d) {
+              <app-collections-grid [categories]="d.categories" [counts]="counts() ?? null" />
+            }
+          }
+          @case ('spotlights') {
+            @if (config.gallery()) {
+              @if (spotlights().length) {
+                <ul class="container gspot" data-testid="spotlights">
                   @for (s of spotlights(); track $index) {
-                    <ng-template #card>
-                      <span class="card__photo card__photo--wide">
-                        <img
-                          [src]="s.image.normal"
-                          alt=""
-                          [attr.width]="s.image.width ?? 1200"
-                          [attr.height]="s.image.height ?? 900"
-                          loading="lazy"
-                          decoding="async"
-                        />
+                    <ng-template #tile>
+                      <span class="gmat">
+                        <span class="gspot__photo gmat__pic">
+                          <img
+                            [src]="s.image.normal"
+                            alt=""
+                            [attr.width]="s.image.width ?? 1200"
+                            [attr.height]="s.image.height ?? 900"
+                            loading="lazy"
+                            decoding="async"
+                          />
+                        </span>
                       </span>
                       @if (s.eyebrow) {
-                        <span class="muted small">{{ s.eyebrow }}</span>
+                        <span class="eyebrow gspot__eyebrow">{{ s.eyebrow }}</span>
                       }
-                      <span class="card__name">{{ s.title }} →</span>
+                      <span class="gspot__title">{{ s.title }} →</span>
                     </ng-template>
                     <li>
                       @if (s.link.kind === 'internal') {
-                        <a class="card" [routerLink]="s.link.tree" data-testid="spotlight"><ng-container [ngTemplateOutlet]="card" /></a>
+                        <a class="gspot__tile" [routerLink]="s.link.tree" data-testid="spotlight"
+                          ><ng-container [ngTemplateOutlet]="tile"
+                        /></a>
                       } @else {
-                        <a class="card" [href]="s.link.href" rel="noopener" data-testid="spotlight"
-                          ><ng-container [ngTemplateOutlet]="card"
+                        <a class="gspot__tile" [href]="s.link.href" rel="noopener" data-testid="spotlight"
+                          ><ng-container [ngTemplateOutlet]="tile"
                         /></a>
                       }
                     </li>
                   }
                 </ul>
-              </section>
-            }
-          }
-        }
-        @case ('available') {
-          @if (!config.gallery()) {
-            <!-- Outside the gallery family: the newest products in stock, in the theme's grid. -->
-            @if (data()?.available; as available) {
-              @if (available.length) {
-                <section class="container section" data-testid="available-grid">
-                  <h2 class="section__title">{{ 'home.availableNow' | t }}</h2>
-                  <div [class]="config.gridClass()">
-                    @for (p of available; track p.id) {
-                      <app-product-card [product]="p" />
+              }
+            } @else if (data()) {
+              @if (spotlights().length) {
+                <section class="container section">
+                  <ul class="grid spotlights" data-testid="spotlights">
+                    @for (s of spotlights(); track $index) {
+                      <ng-template #card>
+                        <span class="card__photo card__photo--wide">
+                          <img
+                            [src]="s.image.normal"
+                            alt=""
+                            [attr.width]="s.image.width ?? 1200"
+                            [attr.height]="s.image.height ?? 900"
+                            loading="lazy"
+                            decoding="async"
+                          />
+                        </span>
+                        @if (s.eyebrow) {
+                          <span class="muted small">{{ s.eyebrow }}</span>
+                        }
+                        <span class="card__name">{{ s.title }} →</span>
+                      </ng-template>
+                      <li>
+                        @if (s.link.kind === 'internal') {
+                          <a class="card" [routerLink]="s.link.tree" data-testid="spotlight"><ng-container [ngTemplateOutlet]="card" /></a>
+                        } @else {
+                          <a class="card" [href]="s.link.href" rel="noopener" data-testid="spotlight"
+                            ><ng-container [ngTemplateOutlet]="card"
+                          /></a>
+                        }
+                      </li>
                     }
-                  </div>
-                  <p class="more">
-                    <a routerLink="/search" [queryParams]="{ available: 1 }">{{ 'home.all' | t }} →</a>
-                  </p>
+                  </ul>
                 </section>
               }
             }
-          } @else if (data(); as d) {
-            @if (d.newest.length) {
-              <section class="container ghome__section" data-testid="available-now">
-                <app-section-heading [heading]="'home.availableNow' | t" link="/search" [linkText]="'home.allWork' | t" />
-                <!-- A wall: the newest piece large (2×2, with its size), four beside it. -->
-                <div class="gwall">
-                  @for (p of d.newest; track p.id; let i = $index) {
-                    <!-- With a hero, the hero is the largest paint: the tiles load normally. -->
-                    <app-product-card
-                      [product]="p"
-                      [feature]="i === 0"
-                      [sizeCm]="i === 0 ? (d.featureSize ?? null) : null"
-                      [eager]="i < 3 && !store?.heroImage"
-                    />
-                  }
-                </div>
-              </section>
-            } @else {
-              <p class="container more more--center">
-                <a routerLink="/search">{{ 'home.allWork' | t }} →</a>
-              </p>
+          }
+          @case ('available') {
+            @if (!config.gallery()) {
+              <!-- Outside the gallery family: the newest products in stock, in the theme's grid. -->
+              @if (data()?.available; as available) {
+                @if (available.length) {
+                  <section class="container section" data-testid="available-grid">
+                    <h2 class="section__title">{{ 'home.availableNow' | t }}</h2>
+                    <div [class]="config.gridClass()">
+                      @for (p of available; track p.id) {
+                        <app-product-card [product]="p" />
+                      }
+                    </div>
+                    <p class="more">
+                      <a routerLink="/search" [queryParams]="{ available: 1 }">{{ 'home.all' | t }} →</a>
+                    </p>
+                  </section>
+                }
+              }
+            } @else if (data(); as d) {
+              @if (d.newest.length) {
+                <section class="container ghome__section" data-testid="available-now">
+                  <app-section-heading [heading]="'home.availableNow' | t" link="/search" [linkText]="'home.allWork' | t" />
+                  <!-- A wall: the newest piece large (2×2, with its size), four beside it. -->
+                  <div class="gwall">
+                    @for (p of d.newest; track p.id; let i = $index) {
+                      <!-- With a hero, the hero is the largest paint: the tiles load normally. -->
+                      <app-product-card
+                        [product]="p"
+                        [feature]="i === 0"
+                        [sizeCm]="i === 0 ? (d.featureSize ?? null) : null"
+                        [eager]="i < 3 && !store?.heroImage"
+                      />
+                    }
+                  </div>
+                </section>
+              } @else {
+                <p class="container more more--center">
+                  <a routerLink="/search">{{ 'home.allWork' | t }} →</a>
+                </p>
+              }
             }
           }
-        }
-        @case ('new') {
-          @if (data(); as d) {
-            <section class="container section">
-              <h2 class="section__title">{{ 'home.newest' | t }}</h2>
-              @if (d.newest.length) {
-                <div [class]="config.gridClass()">
-                  @for (p of d.newest; track p.id; let i = $index) {
-                    <!-- Under a split hero's picture, the picture is the largest paint: the cards load normally. -->
-                    <app-product-card [product]="p" [eager]="i < 4 && !splitPicture()" />
-                  }
-                </div>
-                <p class="more">
-                  <a routerLink="/search">{{ 'home.all' | t }} →</a>
-                </p>
-              } @else {
-                <p class="muted">{{ 'home.empty' | t }}</p>
-              }
-            </section>
-          }
-        }
-        @case ('about') {
-          @if (data()?.about; as about) {
-            <section class="container ghome__section gabout" [class.gabout--text]="!about.image" data-testid="home-about">
-              @if (about.image; as image) {
-                <div class="gmat">
-                  <div class="gabout__photo gmat__pic">
-                    <img [src]="image.src" [alt]="image.alt" loading="lazy" decoding="async" />
+          @case ('new') {
+            @if (data(); as d) {
+              <section class="container section">
+                <h2 class="section__title">{{ 'home.newest' | t }}</h2>
+                @if (d.newest.length) {
+                  <div [class]="config.gridClass()">
+                    @for (p of d.newest; track p.id; let i = $index) {
+                      <!-- Under a split hero's picture, the picture is the largest paint: the cards load normally. -->
+                      <app-product-card [product]="p" [eager]="i < 4 && !splitPicture()" />
+                    }
                   </div>
-                </div>
-              }
-              <div class="gabout__text">
-                <span class="eyebrow">{{ 'home.about' | t }}</span>
-                <h2 class="gabout__title">{{ store?.name }}</h2>
-                @if (about.paragraph) {
-                  <div class="gabout__body" [innerHTML]="about.paragraph | markdown"></div>
+                  <p class="more">
+                    <a routerLink="/search">{{ 'home.all' | t }} →</a>
+                  </p>
+                } @else {
+                  <p class="muted">{{ 'home.empty' | t }}</p>
                 }
-                @if (store?.logoUrl; as logo) {
-                  <!-- The account's logo as her signature; the name is the heading above, so it is decoration. -->
-                  <img class="gabout__sig" [src]="logo" alt="" height="54" loading="lazy" decoding="async" data-testid="signature" />
+              </section>
+            }
+          }
+          @case ('about') {
+            @if (data()?.about; as about) {
+              <section class="container ghome__section gabout" [class.gabout--text]="!about.image" data-testid="home-about">
+                @if (about.image; as image) {
+                  <div class="gmat">
+                    <div class="gabout__photo gmat__pic">
+                      <img [src]="image.src" [alt]="image.alt" loading="lazy" decoding="async" />
+                    </div>
+                  </div>
                 }
-                <ul class="gabout__links">
-                  <li>
-                    <a routerLink="/pages/about">{{ 'home.readMore' | t }} →</a>
-                  </li>
-                  @if (hasPage('process')) {
+                <div class="gabout__text">
+                  <span class="eyebrow">{{ 'home.about' | t }}</span>
+                  <h2 class="gabout__title">{{ store?.name }}</h2>
+                  @if (about.paragraph) {
+                    <div class="gabout__body" [innerHTML]="about.paragraph | markdown"></div>
+                  }
+                  @if (store?.logoUrl; as logo) {
+                    <!-- The account's logo as her signature; the name is the heading above, so it is decoration. -->
+                    <img class="gabout__sig" [src]="logo" alt="" height="54" loading="lazy" decoding="async" data-testid="signature" />
+                  }
+                  <ul class="gabout__links">
                     <li>
-                      <a routerLink="/pages/process">{{ 'home.process' | t }} →</a>
+                      <a routerLink="/pages/about">{{ 'home.readMore' | t }} →</a>
+                    </li>
+                    @if (hasPage('process')) {
+                      <li>
+                        <a routerLink="/pages/process">{{ 'home.process' | t }} →</a>
+                      </li>
+                    }
+                    @if (hasPage('commissions')) {
+                      <li>
+                        <a routerLink="/pages/commissions">{{ 'home.commission' | t }} →</a>
+                      </li>
+                    }
+                  </ul>
+                </div>
+              </section>
+            }
+          }
+          @case ('promise') {
+            @let promise = promises();
+            @if (promise.payment || promise.shipping || promise.original) {
+              <!-- G7: what the buyer can count on, a column each; only the promises this store keeps. -->
+              <aside class="container" [attr.aria-label]="'home.service' | t" data-testid="home-promise">
+                <ul class="gpromise">
+                  @if (promise.payment; as pay) {
+                    <li data-testid="promise-payment">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 5 14h6l-1 8 8-12h-6z" /></svg>
+                      <div>
+                        <h2 class="gpromise__title">{{ pay.title | t }}</h2>
+                        <p>{{ pay.text | t }}</p>
+                        <!-- G14: outside the p (its dialog would close a p when the HTML is parsed). -->
+                        <app-bitcoin-help testId="promise-btc" />
+                      </div>
                     </li>
                   }
-                  @if (hasPage('commissions')) {
-                    <li>
-                      <a routerLink="/pages/commissions">{{ 'home.commission' | t }} →</a>
+                  @if (promise.shipping; as page) {
+                    <li data-testid="promise-delivery">
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M3 6h11v10H3zM14 10h4l3 3v3h-7" />
+                        <circle cx="7" cy="18" r="1.6" />
+                        <circle cx="17" cy="18" r="1.6" />
+                      </svg>
+                      <div>
+                        <h2 class="gpromise__title">{{ 'home.promise.deliveryTitle' | t }}</h2>
+                        <p>
+                          {{ 'home.promise.deliveryText' | t }}
+                          <a [routerLink]="['/pages', page.type]">{{ page.title }} →</a>
+                        </p>
+                      </div>
+                    </li>
+                  }
+                  @if (promise.original; as collection) {
+                    <li data-testid="promise-original">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19c0-8 6-13 14-14-1 8-6 14-14 14zM5 19l7-7" /></svg>
+                      <div>
+                        <h2 class="gpromise__title">{{ 'home.promise.originalTitle' | t }}</h2>
+                        <p>
+                          {{ 'home.promise.originalText' | t }}
+                          <a [routerLink]="['/c', collection.slug]">{{ collection.name }} →</a>
+                        </p>
+                      </div>
                     </li>
                   }
                 </ul>
-              </div>
-            </section>
-          }
-        }
-        @case ('promise') {
-          @let promise = promises();
-          @if (promise.payment || promise.shipping || promise.original) {
-            <!-- G7: what the buyer can count on, a column each; only the promises this store keeps. -->
-            <aside class="container" [attr.aria-label]="'home.service' | t" data-testid="home-promise">
-              <ul class="gpromise">
-                @if (promise.payment; as pay) {
-                  <li data-testid="promise-payment">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 5 14h6l-1 8 8-12h-6z" /></svg>
-                    <div>
-                      <h2 class="gpromise__title">{{ pay.title | t }}</h2>
-                      <p>{{ pay.text | t }}</p>
-                      <!-- G14: outside the p (its dialog would close a p when the HTML is parsed). -->
-                      <app-bitcoin-help testId="promise-btc" />
-                    </div>
-                  </li>
-                }
-                @if (promise.shipping; as page) {
-                  <li data-testid="promise-delivery">
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M3 6h11v10H3zM14 10h4l3 3v3h-7" />
-                      <circle cx="7" cy="18" r="1.6" />
-                      <circle cx="17" cy="18" r="1.6" />
-                    </svg>
-                    <div>
-                      <h2 class="gpromise__title">{{ 'home.promise.deliveryTitle' | t }}</h2>
-                      <p>
-                        {{ 'home.promise.deliveryText' | t }}
-                        <a [routerLink]="['/pages', page.type]">{{ page.title }} →</a>
-                      </p>
-                    </div>
-                  </li>
-                }
-                @if (promise.original; as collection) {
-                  <li data-testid="promise-original">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19c0-8 6-13 14-14-1 8-6 14-14 14zM5 19l7-7" /></svg>
-                    <div>
-                      <h2 class="gpromise__title">{{ 'home.promise.originalTitle' | t }}</h2>
-                      <p>
-                        {{ 'home.promise.originalText' | t }}
-                        <a [routerLink]="['/c', collection.slug]">{{ collection.name }} →</a>
-                      </p>
-                    </div>
-                  </li>
-                }
-              </ul>
-            </aside>
+              </aside>
+            }
           }
         }
       }
@@ -433,7 +442,14 @@ export class HomePage {
   /** The split hero shows the store's hero picture. */
   readonly splitPicture = computed(() => this.config.layout().hero === 'split' && !!this.config.store()?.heroImage);
 
-  readonly data = toSignal<HomeData>(this.config.gallery() ? this.gallery() : this.default());
+  readonly data = toSignal<HomeData>(
+    (this.config.gallery() ? this.gallery() : this.default()).pipe(
+      catchError(e => {
+        loadFailure(e);
+        return of<HomeData>({ categories: [], newest: [], failed: true });
+      }),
+    ),
+  );
   /**
    * The collections grid's product counts by category slug (GET /products/facets), only for a home that shows the grid;
    * null when the facets don't come (the tiles then show no count).
@@ -462,17 +478,14 @@ export class HomePage {
   }
 
   private default(): Observable<HomeData> {
-    const items = (query: ProductQuery) =>
-      this.api.products(query).pipe(
-        map(page => page.items),
-        catchError(() => of([] as ProductSummary[])),
-      );
+    const items = (query: ProductQuery) => this.api.products(query).pipe(map(page => page.items));
     return forkJoin({
       categories: this.api.categories().pipe(catchError(() => of([] as Category[]))),
       newest: items({ sort: 'newest', pageSize: this.config.layout().newCount }),
       // Only a home with the section asks for it, so a default store makes the calls it always has.
       ...(this.config.layout().home.includes('available')
-        ? { available: items({ sort: 'newest', available: true, pageSize: AVAILABLE_GRID }) }
+        ? // Left out when it can't load: only the newest products failing fails the page.
+          { available: items({ sort: 'newest', available: true, pageSize: AVAILABLE_GRID }).pipe(catchError(() => of([]))) }
         : {}),
     });
   }
@@ -491,7 +504,6 @@ export class HomePage {
     // The large first piece shows its size, which only the product itself carries: one more call, on the server.
     const newest = this.api.products({ sort: 'newest', available: true, soldLast: true, pageSize: AVAILABLE_NOW }).pipe(
       map(page => page.items),
-      catchError(() => of([] as ProductSummary[])),
       switchMap(items => {
         const first = items[0];
         if (!first) return of({ items, featureSize: null });

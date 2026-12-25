@@ -4,11 +4,16 @@
   @if (ended(); as end) {
     <div class="pay__end" data-testid="pay-ended">
       <h2>{{ (end.status === 'expired' ? 'pay.expiredTitle' : 'pay.cancelledTitle') | t }}</h2>
-      @if (end.status === 'expired') {
+      @if (processing()) {
+        <p data-testid="pay-unconfirmed">{{ 'pay.unconfirmedText' | t }}</p>
+      } @else if (end.status === 'expired') {
         <p>{{ 'pay.expiredText' | t }}</p>
       }
       <a class="button button--primary" routerLink="/cart">{{ 'pay.startAgain' | t }}</a>
     </div>
+  } @else if (processing() && !choosing()) {
+    <p class="notice" role="status" data-testid="pay-processing">{{ 'error.payment_processing' | t }}</p>
+    <button type="button" class="link-button" (click)="payAgain()" data-testid="pay-again">{{ 'pay.notReceived' | t }}</button>
   } @else if (checkout(); as c) {
     <p class="pay__amount">
       <span class="muted">{{ 'pay.amount' | t }}</span>
@@ -64,7 +69,11 @@
           }
         </div>
       }
-      <p class="pay__status" role="status" aria-live="polite">{{ 'pay.waiting' | t }} · {{ 'pay.expiresIn' | t: { time: countdown() } }}</p>
+      <p class="pay__status">
+        <span role="status">{{ 'pay.waiting' | t }}</span> ·
+        <span data-testid="countdown">{{ 'pay.expiresIn' | t: { time: countdown() } }}</span>
+      </p>
+      <p class="visually-hidden" role="status">{{ lastMinute() ? ('pay.lastMinute' | t) : '' }}</p>
       <div class="actions actions--center">
         @if (c.paymentMethods.length > 1) {
           <button type="button" class="link-button" (click)="otherWay()" data-testid="other-way">{{ 'pay.otherWay' | t }}</button>

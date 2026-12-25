@@ -97,6 +97,16 @@ function linkUrl(name: string, value: string | undefined, fallback: string): str
   }
 }
 
+/** How long pages are cached: 30 s when not set (or left empty), 0 = off. A typo is refused, never read as off. */
+function cacheSeconds(value: string | undefined): number {
+  const text = value?.trim();
+  if (!text) return 30;
+  const seconds = Number(text);
+  if (!Number.isFinite(seconds) || seconds < 0)
+    throw new EnvError(`HTML_CACHE_SECONDS must be a number of seconds (0 = off), got "${text}".`);
+  return seconds;
+}
+
 export function readEnv(env: Record<string, string | undefined> = process.env): StorefrontEnv {
   const mode = (env['STOREFRONT_MODE'] || 'single').trim().toLowerCase();
   if (mode !== 'single' && mode !== 'hosted') throw new EnvError(`STOREFRONT_MODE must be single or hosted, got "${mode}".`);
@@ -109,7 +119,7 @@ export function readEnv(env: Record<string, string | undefined> = process.env): 
     publicBaseUrl: httpUrl('PUBLIC_BASE_URL', env['PUBLIC_BASE_URL']),
     hostSecret: env['LOOM21_HOST_SECRET']?.trim() || null,
     internalApiBase: httpUrl('LOOM21_INTERNAL_API_BASE', env['LOOM21_INTERNAL_API_BASE']),
-    htmlCacheSeconds: Math.max(0, Number(env['HTML_CACHE_SECONDS'] ?? 30) || 0),
+    htmlCacheSeconds: cacheSeconds(env['HTML_CACHE_SECONDS']),
     trustProxy: trustProxy(env['TRUST_PROXY']),
     edgeHostHeader: headerName('EDGE_HOST_HEADER', env['EDGE_HOST_HEADER']),
     edgeSecrets: edgeSecrets(env['EDGE_SECRET']),

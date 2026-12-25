@@ -80,10 +80,12 @@ export class SingleTenantResolver implements TenantResolver {
       this.cached = { value, until: this.now() + CACHE_MS };
       return value;
     } catch (e) {
-      // The API is unreachable: keep serving the last known store if there is one.
+      // The API is unreachable: the last known store if there is one, asked again in 15 seconds, so requests in between
+      // don't each wait for the timeout.
       console.error('Loom21 storefront: the Storefront API is unreachable.', e);
-      if (this.cached?.value) return this.cached.value;
-      return null;
+      const stale = this.cached?.value ?? null;
+      this.cached = { value: stale, until: this.now() + FAILURE_CACHE_MS };
+      return stale;
     }
   }
 }
@@ -148,15 +150,15 @@ export class HostedTenantResolver implements TenantResolver {
         signal: AbortSignal.timeout(5000),
       });
     } catch (e) {
-      // loom21 is unreachable: keep serving what we knew.
+      // loom21 is unreachable: keep serving what we knew, asked again in 15 seconds (as in single mode).
       console.error(`Loom21 storefront: host lookup for ${hostname} failed.`, e);
-      if (stale) return stale;
+      if (stale) return this.remember(hostname, stale, FAILURE_CACHE_MS);
       throw e;
     }
     if (response.status === 404) return this.remember(hostname, null, HOSTED_MISS_MS);
     if (!response.ok) {
       console.error(`Loom21 storefront: host lookup for ${hostname} answered ${response.status}.`);
-      if (stale) return stale;
+      if (stale) return this.remember(hostname, stale, FAILURE_CACHE_MS);
       throw new Error(`Host lookup answered ${response.status}`);
     }
     const answer = (await response.json()) as HostAnswer;

@@ -6,7 +6,12 @@ An open-source online store for [Loom21](https://loom21.com) merchants: home, ca
 - **Own your data:** the store keeps nothing. Products, stock, orders and customers live in Loom21, which exports them.
 - **Own your integrations:** MIT licensed, on a public API. Don't like it? Fork it.
 
-No cookies, no analytics, no third-party scripts or fonts. The browser keeps only the cart (product ids and quantities), so there is no consent banner to show.
+No cookies, no analytics, no third-party scripts or fonts. The browser keeps only what the shop needs to work, so there is no consent banner to show:
+
+- until it is ordered or emptied: the cart (product ids and quantities) and the promo code typed for it;
+- for that tab only, until it is closed: the open checkout with its payment, and the last order for its confirmation page (its number, the buyer's email with most of it hidden, the receipt link, and the promo code with its discount).
+
+If your privacy page says what the store keeps, list both.
 
 ## Quick start with Docker
 

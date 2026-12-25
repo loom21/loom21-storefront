@@ -7,8 +7,8 @@ import { THEME_STYLES_TAG_ID, ThemeStyles } from '../app/core/tenant/tenant';
 /**
  * The theme stylesheets' URLs (loom21 docs/THEMES_PLAN.md, T1). angular.json builds each src/themes/<id>/theme.scss as its own
  * stylesheet that no page links by itself (inject: false). The build names those theme-<id>.css without a content
- * hash, even with outputHashing "all", and the static files are served with a year's max-age: so the server adds a
- * version, the first 8 hex digits of the file's SHA-256, read once at start. StoreConfig links the store's theme only.
+ * hash, even with outputHashing "all", and with their version the static files are kept for a year (server/static-files.ts): so the server adds
+ * it, the first 8 hex digits of the file's SHA-256, read once at start. StoreConfig links the store's theme only.
  * Without the files (ng serve: the dev server serves them itself), plain /theme-<id>.css.
  */
 export function readThemeStyles(browserDir: string): ThemeStyles {

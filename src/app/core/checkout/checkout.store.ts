@@ -1,9 +1,10 @@
-import { DestroyRef, Injectable, PLATFORM_ID, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, PLATFORM_ID, inject, signal, untracked } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
-import { firstValueFrom } from 'rxjs';
+import { Observable, firstValueFrom, forkJoin, map } from 'rxjs';
 import { ApiError } from '../api/api-error';
 import { StorefrontApi } from '../api/storefront-api';
 import type {
+  CartItem,
   Checkout,
   CheckoutMethod,
   CheckoutRequest,
@@ -12,8 +13,12 @@ import type {
   Payment,
   PaymentMethodName,
   Promo,
+  Quote,
+  QuoteRequest,
 } from '../api/types';
+import { withHeld } from '../cart/held';
 import { newIdempotencyKey } from '../format';
+import { ServerClock } from '../server-clock';
 import { TENANT } from '../tenant/tenant';
 
 /** The promo code an order was placed with, as its quote applied it (the confirmation page's discount line). */
@@ -33,6 +38,10 @@ export interface SavedCheckout {
   paymentMethods: PaymentMethodName[];
   payment?: Payment;
   promo?: OrderPromo | null;
+  /** What it holds of the stock, by product id: still the buyer's to order (see `quote`). */
+  items?: CartItem[];
+  /** The API said a Bitcoin payment is seen, not confirmed yet (payment_processing): never offered to be paid again. */
+  processing?: boolean;
 }
 
 /**
@@ -68,6 +77,17 @@ export class OrderAlreadyPlaced extends Error {
 }
 
 /**
+ * The checkout kept from before has a Bitcoin payment waiting for its confirmation: the buyer goes back to the pay page
+ * instead of making (and paying for) a second order.
+ */
+export class PaymentInProgress extends Error {
+  constructor() {
+    super('A payment is waiting for confirmation');
+    this.name = 'PaymentInProgress';
+  }
+}
+
+/**
  * The buyer's checkout: created from the cart, paid, polled every 2 seconds until it ends. Kept in sessionStorage per
  * store, so a reload or a trip to a wallet app resumes it. One Idempotency-Key per attempt: a retry after a network
  * error gets the same checkout, not a second one.
@@ -75,12 +95,14 @@ export class OrderAlreadyPlaced extends Error {
 @Injectable({ providedIn: 'root' })
 export class CheckoutStore {
   private readonly api = inject(StorefrontApi);
+  private readonly clock = inject(ServerClock);
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   private readonly key = `l21:checkout:${inject(TENANT).id}`;
   private readonly doneKey = `l21:done:${inject(TENANT).id}`;
 
   readonly checkout = signal<SavedCheckout | null>(this.read<SavedCheckout>(this.key));
   readonly status = signal<CheckoutStatus | null>(null);
+  private done: CompletedOrder | null = null;
 
   /** The key of the attempt in progress, kept until it succeeds, so a retry is the same attempt. */
   private attempt: { key: string; body: string } | null = null;
@@ -98,12 +120,33 @@ export class CheckoutStore {
   }
 
   /**
+   * The cart's quote, with what the buyer's own open checkout holds counted as theirs to order (`withHeld`), until that
+   * checkout runs out.
+   */
+  quote(request: QuoteRequest): Observable<Quote> {
+    const quote = this.api.quote(request);
+    // Untracked: the pages ask from an effect, which must follow the cart, not the checkout or the clock.
+    return untracked(() => {
+      if (!this.checkout()?.items?.length) return quote;
+      const clock = this.clock.offset() === null ? this.clock.sync() : Promise.resolve();
+      return forkJoin([quote, clock]).pipe(map(([q]) => untracked(() => withHeld(q, this.held()))));
+    });
+  }
+
+  private held(): CartItem[] {
+    const open = this.checkout();
+    return open?.items && Date.parse(open.expiresAt) > this.clock.now() ? open.items : [];
+  }
+
+  /**
    * Holds the stock and creates the order. Retrying the same request reuses its Idempotency-Key. A checkout still open
    * from before (the buyer went back and changed something) is let go first, so its stock isn't held twice; when it
-   * turns out to be an order already, this throws OrderAlreadyPlaced instead of making a second one.
+   * turns out to be an order already, this throws OrderAlreadyPlaced instead of making a second one; when its Bitcoin
+   * payment waits for confirmation, PaymentInProgress (letting it go wouldn't stop that payment).
    */
   async start(request: CheckoutRequest, promo: OrderPromo | null = null): Promise<SavedCheckout> {
     const body = JSON.stringify(request);
+    if (this.checkout()?.processing) throw new PaymentInProgress();
     if (this.checkout()) await this.release();
     if (this.attempt?.body !== body) this.attempt = { key: newIdempotencyKey(), body };
     const created: Checkout = await firstValueFrom(this.api.createCheckout(request, this.attempt.key));
@@ -115,6 +158,7 @@ export class CheckoutStore {
       currency: created.currency,
       paymentMethods: created.paymentMethods,
       promo,
+      items: request.items.map(i => ({ productId: i.productId, quantity: i.quantity })),
     };
     this.save(saved);
     this.status.set(null);
@@ -142,7 +186,7 @@ export class CheckoutStore {
       instructions: payment.instructions,
       promo: current.promo ?? null,
     };
-    this.write(this.doneKey, order);
+    this.saveDone(order);
     this.forget();
     return order;
   }
@@ -158,7 +202,7 @@ export class CheckoutStore {
       const poll = await firstValueFrom(this.api.status(order.token));
       if (!poll.status) return null;
       const fresh = this.toCompleted(poll.status, order.token, order);
-      this.write(this.doneKey, fresh);
+      this.saveDone(fresh);
       return fresh;
     } catch {
       return null;
@@ -168,13 +212,21 @@ export class CheckoutStore {
   async pay(method: PaymentMethodName): Promise<Payment> {
     const current = this.checkout();
     if (!current) throw new Error('No checkout');
-    const payment = await firstValueFrom(this.api.pay(current.token, method));
+    let payment: Payment;
+    try {
+      payment = await firstValueFrom(this.api.pay(current.token, method));
+    } catch (e) {
+      const open = this.checkout();
+      if (ApiError.from(e).code === 'payment_processing' && open?.token === current.token) this.save({ ...open, processing: true });
+      throw e;
+    }
     // The checkout may have ended meanwhile (the poll found it paid, or expired): it isn't brought back.
     const now = this.checkout();
     if (now?.token !== current.token) return payment;
     // A payment that lasts longer extends the reservation.
     const expiresAt = payment.expiresAt && Date.parse(payment.expiresAt) > Date.parse(now.expiresAt) ? payment.expiresAt : now.expiresAt;
-    this.save({ ...now, payment, expiresAt });
+    // A new payment was accepted, so the one that waited for confirmation is over.
+    this.save({ ...now, payment, expiresAt, processing: undefined });
     return payment;
   }
 
@@ -292,7 +344,7 @@ export class CheckoutStore {
 
   /** The finished order the confirmation page shows (kept, so a cash-on-delivery order can be looked at again). */
   completed(): CompletedOrder | null {
-    return this.read<CompletedOrder>(this.doneKey);
+    return this.done ?? this.read<CompletedOrder>(this.doneKey);
   }
 
   /**
@@ -302,13 +354,19 @@ export class CheckoutStore {
   takeCartClear(): boolean {
     const order = this.completed();
     if (!order || order.cartCleared) return false;
-    this.write(this.doneKey, { ...order, cartCleared: true });
+    this.saveDone({ ...order, cartCleared: true });
     return true;
   }
 
   private complete(status: CheckoutStatus, checkout: SavedCheckout): void {
-    this.write(this.doneKey, { ...this.toCompleted(status, checkout.token, null), promo: checkout.promo ?? null });
+    this.saveDone({ ...this.toCompleted(status, checkout.token, null), promo: checkout.promo ?? null });
     this.forget();
+  }
+
+  /** In memory too: with the browser's storage blocked, the confirmation page still shows the order. */
+  private saveDone(order: CompletedOrder): void {
+    this.done = order;
+    this.write(this.doneKey, order);
   }
 
   private toCompleted(status: CheckoutStatus, token: string, before: CompletedOrder | null): CompletedOrder {

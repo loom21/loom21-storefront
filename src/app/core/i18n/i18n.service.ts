@@ -39,6 +39,11 @@ export class I18n {
     return format(TEXTS[this.language][key] ?? TEXTS.en[key] ?? key, params);
   }
 
+  /** Whether the store has this text (a key built from a code the API sent). */
+  has(key: string): boolean {
+    return key in TEXTS[this.language];
+  }
+
   private readonly plurals = new Intl.PluralRules(this.locale);
 
   /**
@@ -54,7 +59,10 @@ export class I18n {
   /** What the buyer reads for a failed call: never the API's code or its English detail. */
   error(error: unknown): string {
     const e = ApiError.from(error);
-    if (e.code === 'insufficient_stock') return this.t('error.insufficient_stock', { n: e.problem?.lines?.[0]?.available ?? 0 });
+    if (e.code === 'insufficient_stock') {
+      const n = Math.floor(e.problem?.lines?.[0]?.available ?? 0);
+      return n > 0 ? this.t('error.insufficient_stock', { n }) : this.t('error.sold_out');
+    }
     if (e.code === 'cod_not_available') return this.codReason(e.problem?.reason ?? null);
     if (e.code === 'variant_required') return this.t('cart.variantRequired');
     if (e.code === 'promo_invalid') return this.promoWarning(e.problem?.reason ?? null);
@@ -77,12 +85,12 @@ export class I18n {
   codReason(reason: string | null, limits?: { min: string; max: string }): string {
     if (!limits && (reason === 'below_minimum' || reason === 'above_maximum')) return this.t(`error.cod.${reason}`);
     const key = `checkout.cod.reason.${reason}`;
-    return key in TEXTS[this.language] ? this.t(key as TextKey, limits) : this.t('error.cod_not_available');
+    return this.has(key) ? this.t(key as TextKey, limits) : this.t('error.cod_not_available');
   }
 }
 
 /**
- * {{ 'cart.title' | t }} or {{ 'catalog.count' | t: { n: 3 } }}. Takes any string so templates can build a key
+ * {{ 'cart.title' | t }} or {{ 'filters.showMore' | t: { n: 3 } }}. Takes any string so templates can build a key
  * ('checkout.method.' + m); a missing key shows as itself, and check-i18n.mjs keeps the two files in step.
  */
 @Pipe({ name: 't' })
@@ -91,5 +99,15 @@ export class TPipe implements PipeTransform {
 
   transform(key: TextKey | (string & {}), params?: TextParams): string {
     return this.i18n.t(key as TextKey, params);
+  }
+}
+
+/** {{ 'catalog.count' | plural: 3 }}: a count in the language's plural form (I18n.plural). */
+@Pipe({ name: 'plural' })
+export class PluralPipe implements PipeTransform {
+  private readonly i18n = inject(I18n);
+
+  transform(key: string, n: number): string {
+    return this.i18n.plural(key, n);
   }
 }

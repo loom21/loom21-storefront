@@ -2,6 +2,7 @@ import { AngularNodeAppEngine, createNodeRequestHandler, isMainModule, writeResp
 import express from 'express';
 import { join } from 'node:path';
 import type { ServerRequestContext, ThemeStyles } from './app/core/tenant/tenant';
+import { readableAddress } from './server/address';
 import { DemoStores, demoRobotsTxt, withDemo } from './server/demo';
 import { edgeGuard, resolveRequestHost } from './server/edge';
 import { EnvError, StorefrontEnv, envWarnings, readEnv } from './server/env';
@@ -9,6 +10,7 @@ import { HtmlCache, cacheQuery, isCacheable, isPreview } from './server/html-cac
 import { createReadiness } from './server/readiness';
 import { RssBuilder } from './server/rss';
 import { SitemapBuilder, robotsTxt, storeUnavailableHtml } from './server/sitemap';
+import { staticFiles } from './server/static-files';
 import { withTenant } from './server/tenant-tag';
 import { readThemeStyles, withThemeStyles } from './server/theme-styles';
 import { ResolvedTenant, TenantResolver, createTenantResolver } from './server/tenant-resolver';
@@ -33,6 +35,11 @@ function allowedHosts(env: StorefrontEnv): string[] {
   const hosts = ['localhost', '127.0.0.1'];
   if (env.publicBaseUrl) hosts.push(new URL(env.publicBaseUrl).hostname);
   return hosts;
+}
+
+/** The language of a page shown without a store: the browser's, as far as we have it, else English. */
+function pageLanguage(req: express.Request): 'en' | 'bg' {
+  return req.acceptsLanguages('en', 'bg') === 'bg' ? 'bg' : 'en';
 }
 
 /**
@@ -87,13 +94,20 @@ export function createStoreServer({
     }
   });
 
+  // An address the pages can't read (//, /c/100%): to its readable form, which shows the page or its 404.
+  app.use((req, res, next) => {
+    const address = readableAddress(req.originalUrl);
+    if (address === req.originalUrl) return next();
+    res.setHeader('Cache-Control', 'no-store').redirect(302, address);
+  });
+
   const tenantFor = async (req: express.Request, res: express.Response): Promise<ResolvedTenant | null> => {
     const resolved = await resolver.resolve(resolveRequestHost(req, env));
     if (!resolved) {
       // No store here: a plain page, 503 in single mode (it should come back), 404 for an unknown host.
       res.status(env.mode === 'single' ? 503 : 404).setHeader('Cache-Control', 'no-store');
       if (env.mode === 'single') res.setHeader('Retry-After', '60');
-      res.type('html').send(storeUnavailableHtml());
+      res.type('html').send(storeUnavailableHtml(pageLanguage(req)));
     }
     return resolved;
   };
@@ -141,7 +155,7 @@ export function createStoreServer({
     res.redirect(302, `/pages/${req.path.replace(/\//g, '').toLowerCase()}${query}`);
   });
 
-  app.use(express.static(browserDistFolder, { maxAge: '1y', index: false, redirect: false }));
+  app.use(staticFiles(browserDistFolder, themeStyles));
 
   app.use(async (req, res, next) => {
     try {
@@ -213,14 +227,14 @@ export function createStoreServer({
     }
   });
 
-  app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  app.use((error: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
     console.error('Loom21 storefront:', error);
     if (res.headersSent) return;
     res
       .status(error instanceof EnvError ? 500 : 503)
       .setHeader('Cache-Control', 'no-store')
       .type('html')
-      .send(storeUnavailableHtml());
+      .send(storeUnavailableHtml(pageLanguage(req)));
   });
 
   return app;

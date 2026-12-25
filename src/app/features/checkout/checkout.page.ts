@@ -5,15 +5,16 @@ import { Router, RouterLink } from '@angular/router';
 import { Subscription, startWith } from 'rxjs';
 import { ApiError } from '../../core/api/api-error';
 import { StorefrontApi } from '../../core/api/storefront-api';
-import type { CheckoutMethod, CheckoutRequest, PaymentMethodName, PromoWarning, Quote } from '../../core/api/types';
+import type { CartItem, CheckoutMethod, CheckoutRequest, PaymentMethodName, PromoWarning, Quote } from '../../core/api/types';
 import { CartStore } from '../../core/cart/cart.store';
-import { CheckoutStore, OrderAlreadyPlaced, OrderPromo } from '../../core/checkout/checkout.store';
+import { CheckoutStore, OrderAlreadyPlaced, OrderPromo, PaymentInProgress } from '../../core/checkout/checkout.store';
 import { webUrl } from '../../core/format';
 import { I18n, TPipe } from '../../core/i18n/i18n.service';
 import { SeoService } from '../../core/seo/seo.service';
 import { StoreConfig } from '../../core/store/store-config';
 import { EmptyStateComponent } from '../../shared/empty-state.component';
 import { appliedPromo, promoDropped, promoView } from '../../core/cart/promo';
+import { cartWarnings } from '../../core/cart/warnings';
 import { PromoCodeComponent } from '../../shared/promo-code.component';
 
 /** EU and EEA countries, then a few common others; names in the store's language (Intl.DisplayNames). */
@@ -126,13 +127,16 @@ export class CheckoutPage {
   readonly quote = signal<Quote | null>(null);
   /** The promo code the quote on screen applied: its discount line, and what the confirmation page shows. */
   readonly promo = computed(() => appliedPromo(this.cart.promo(), this.quote()));
-  /** A quote is on its way. */
-  private readonly pricing = signal(false);
   /**
-   * A code just applied whose quote is on its way: the order waits for it, so it never goes without the discount shown
-   * next. Only while it is on its way: a failed quote never locks the order (the code then goes with it, checked there).
+   * A quote is on its way: the order waits for it, so it is never placed at a total (or without a discount) the buyer
+   * hasn't seen.
    */
-  readonly promoPending = computed(() => this.pricing() && promoView(this.cart.promo(), this.quote()).kind === 'pending');
+  readonly pricing = signal(false);
+  /** The last quote failed: no total is shown, and "Try again" asks for it. */
+  readonly quoteFailed = signal(false);
+  /** What the quotes said about the cart ("… is sold out, so it was taken out"), as on the cart page. */
+  readonly warnings = signal<string[]>([]);
+  private reconciled = false;
   /** Free delivery from the code, once a delivery method is chosen. */
   readonly freeDelivery = computed(() => this.promo()?.type === 'free_delivery' && this.shippingId() != null);
   /**
@@ -233,14 +237,18 @@ export class CheckoutPage {
     return this.isCod() && !allowsCashOnDelivery;
   }
 
-  private price(
-    items: { productId: number; quantity: number }[],
-    shippingMethodId: number | null,
-    cod: boolean,
-    promoCode: string | null,
-  ): void {
+  /** Asks for the total again after a failed quote. */
+  retry(): void {
+    this.price(this.cart.items(), this.shippingId(), this.isCod(), this.cart.promo());
+  }
+
+  private price(items: CartItem[], shippingMethodId: number | null, cod: boolean, promoCode: string | null): void {
     this.quoting?.unsubscribe();
-    if (!items.length) return this.quote.set(null);
+    if (!items.length) {
+      this.pricing.set(false);
+      this.quoteFailed.set(false);
+      return this.quote.set(null);
+    }
     const request = {
       items,
       shippingMethodId,
@@ -248,12 +256,17 @@ export class CheckoutPage {
       ...(promoCode ? { promoCode } : {}),
     };
     this.pricing.set(true);
-    this.quoting = this.api.quote(request).subscribe({
+    this.quoting = this.checkoutStore.quote(request).subscribe({
       next: quote => {
         this.pricing.set(false);
         // First, before anything else can ask again: an unknown code is let go, never sent a second time.
         this.cart.settlePromo(quote);
         this.quote.set(quote);
+        this.quoteFailed.set(false);
+        // The quote after a reconcile has no warnings left; keep the ones that explained the change.
+        const warnings = cartWarnings(this.i18n, quote);
+        if (warnings.length || !this.reconciled) this.warnings.set(warnings);
+        this.reconciled = this.cart.reconcile(quote, items);
         // A quote that failed before is over now; an error from placing the order stays.
         // untracked: price() runs in an effect, which must not follow the error.
         if (this.quoteError !== null && untracked(this.error) === this.quoteError) this.error.set(null);
@@ -261,6 +274,9 @@ export class CheckoutPage {
       },
       error: e => {
         this.pricing.set(false);
+        // The total on screen is for another cart, delivery or payment: none is shown rather than a wrong one.
+        this.quote.set(null);
+        this.quoteFailed.set(true);
         this.quoteError = this.i18n.error(e);
         this.error.set(this.quoteError);
       },
@@ -270,6 +286,14 @@ export class CheckoutPage {
   invalid(name: keyof typeof this.form.controls): boolean {
     const control = this.form.controls[name];
     return control.invalid && (control.touched || this.submitted());
+  }
+
+  /** What is wrong with a field, under it; null while it is fine or not touched yet. */
+  fieldError(name: keyof typeof this.form.controls): string | null {
+    if (!this.invalid(name)) return null;
+    const errors = this.form.controls[name].errors ?? {};
+    if (errors['maxlength']) return this.i18n.t('form.tooLong', { n: errors['maxlength'].requiredLength });
+    return this.i18n.t(errors['email'] ? 'checkout.invalidEmail' : 'checkout.required');
   }
 
   /** The phone, required for cash on delivery when the store says so: spaces alone are no phone (the request trims them). */
@@ -282,8 +306,10 @@ export class CheckoutPage {
   /** Address fields required only for a delivery that needs one; a delivery choice only when the store offers any. */
   private validate(): boolean {
     const c = this.form.controls;
+    // Spaces alone are no street or city (the request trims them).
     const required = (name: 'line1' | 'city' | 'country', on: boolean) => {
-      c[name].setValidators(on ? [Validators.required, Validators.maxLength(name === 'country' ? 2 : 200)] : [Validators.maxLength(200)]);
+      const max = Validators.maxLength({ line1: 200, city: 100, country: 2 }[name]);
+      c[name].setValidators(on ? [Validators.required, Validators.pattern(/\S/), max] : []);
       c[name].updateValueAndValidity();
     };
     const address = this.needsAddress();
@@ -292,6 +318,15 @@ export class CheckoutPage {
     required('country', address);
     c.shippingMethodId.setValidators(this.shippingMethods().length ? [Validators.required] : []);
     c.shippingMethodId.updateValueAndValidity();
+    // Hidden without a delivery that needs an address, and not sent: nothing in them can stop the order.
+    for (const [name, max] of [
+      ['line2', 200],
+      ['region', 100],
+      ['postcode', 20],
+    ] as const) {
+      c[name].setValidators(address ? [Validators.maxLength(max)] : []);
+      c[name].updateValueAndValidity();
+    }
     c.method.setValidators([Validators.required]);
     c.method.updateValueAndValidity();
     this.phoneRules(this.phoneRequired());
@@ -310,6 +345,11 @@ export class CheckoutPage {
       this.error.set(this.codUnavailable());
       return;
     }
+    // Enter in a field, while the button waits for the total.
+    if (this.pricing()) return;
+    // Cash on delivery is placed for good by this click, so not without its total on screen: asked for again instead.
+    // Paying online goes on: the pay page shows the total before anything is paid.
+    if (this.isCod() && !this.quote()) return this.retry();
     const v = this.form.getRawValue();
     if (v.method === 'cash_on_delivery') return this.placeCashOnDelivery(this.request(v));
     const method = v.method as PaymentMethodName;
@@ -336,14 +376,21 @@ export class CheckoutPage {
       await this.router.navigate(['/checkout/pay'], { state: { popupBlocked: method === 'card' && !popup && !payError, payError } });
     } catch (e) {
       popup?.close();
-      if (!(await this.alreadyPlaced(e))) this.failed(e);
+      if (!(await this.elsewhere(e))) this.failed(e, request.items);
     } finally {
       this.busy.set(false);
     }
   }
 
-  /** The checkout kept from before turned out to be an order already: its confirmation page, never a second order. */
-  private async alreadyPlaced(e: unknown): Promise<boolean> {
+  /**
+   * The checkout kept from before turned out to be an order already (its confirmation page), or its payment waits for
+   * confirmation (the pay page): never a second order.
+   */
+  private async elsewhere(e: unknown): Promise<boolean> {
+    if (e instanceof PaymentInProgress) {
+      await this.router.navigate(['/checkout/pay']);
+      return true;
+    }
     if (!(e instanceof OrderAlreadyPlaced)) return false;
     await this.router.navigate(['/checkout/complete'], { replaceUrl: true });
     return true;
@@ -366,7 +413,7 @@ export class CheckoutPage {
       await this.checkoutStore.confirmCashOnDelivery();
       await this.router.navigate(['/checkout/complete'], { replaceUrl: true });
     } catch (e) {
-      if (await this.alreadyPlaced(e)) return;
+      if (await this.elsewhere(e)) return;
       const error = ApiError.from(e);
       if (opened && (error.status === 0 || error.status >= 500)) this.codRetry = body;
       else if (opened) {
@@ -375,18 +422,19 @@ export class CheckoutPage {
         try {
           await this.checkoutStore.release();
         } catch (r) {
-          if (await this.alreadyPlaced(r)) return;
+          if (await this.elsewhere(r)) return;
         }
       }
-      this.failed(error);
+      this.failed(error, request.items);
     } finally {
       this.busy.set(false);
     }
   }
 
-  private failed(e: unknown): void {
+  private failed(e: unknown, items: readonly CartItem[]): void {
     const error = ApiError.from(e);
-    if (error.code === 'insufficient_stock') this.applyStock(error);
+    if (error.code === 'insufficient_stock') return this.error.set(this.applyStock(error));
+    if (error.code === 'validation_failed' && this.applyItemErrors(error, items)) return;
     // A group of variants can't be ordered: it leaves the cart (as the cart page's quote does), so the next try goes through.
     if (error.code === 'variant_required') for (const id of error.problem?.productIds ?? []) this.cart.remove(id);
     if (error.code === 'cod_not_available' && error.problem?.reason === 'phone_required') {
@@ -451,12 +499,35 @@ export class CheckoutPage {
     };
   }
 
-  /** "Only 2 left": the cart takes what is available, and drops what is gone. */
-  private applyStock(error: ApiError): void {
-    for (const line of error.problem?.lines ?? []) {
-      const available = Math.floor(line.available);
-      if (available > 0) this.cart.set(line.productId, available);
-      else this.cart.remove(line.productId);
+  /** "Only 2 of … left": the cart takes what is available and drops what is gone. Returns what the buyer reads, by name. */
+  private applyStock(error: ApiError): string {
+    const quote = this.quote();
+    const texts = (error.problem?.lines ?? []).map(line => {
+      const n = Math.max(0, Math.floor(line.available));
+      const name = quote?.lines.find(l => l.productId === line.productId)?.name;
+      this.cart.set(line.productId, n);
+      if (!name) return n > 0 ? this.i18n.t('error.insufficient_stock', { n }) : this.i18n.t('error.sold_out');
+      return this.i18n.t(n > 0 ? 'checkout.stockLeft' : 'cart.warning.out_of_stock', { n, name });
+    });
+    return [...new Set(texts)].join(' ') || this.i18n.error(error);
+  }
+
+  /**
+   * A 422 about the cart, not the form ("items[1].productId": gone off sale since the last quote; "items[1].quantity": the
+   * most per line came down): the item goes, or a new quote corrects its quantity, and the buyer reads that instead of
+   * "check the highlighted fields". False when the errors are the form's.
+   */
+  private applyItemErrors(error: ApiError, items: readonly CartItem[]): boolean {
+    const fields = Object.keys(error.problem?.errors ?? {}).filter(f => /^items\b/.test(f));
+    if (!fields.length) return false;
+    const gone = fields.map(f => /^items\[(\d+)\]\.productId$/.exec(f)).filter(m => !!m);
+    for (const m of gone) {
+      const item = items[Number(m[1])];
+      if (item) this.cart.remove(item.productId);
     }
+    this.error.set(this.i18n.t(gone.length === fields.length ? 'cart.warning.product_unavailable' : 'checkout.cartProblem'));
+    // A removed item asks for a new quote by itself.
+    if (!gone.length) this.retry();
+    return true;
   }
 }

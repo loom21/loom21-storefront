@@ -1,5 +1,11 @@
 @if (config.gallery() && cart.items().length === 0) {
   <app-empty-state [title]="'checkout.title' | t" [text]="'cart.empty' | t" testId="checkout-empty">
+    @for (w of warnings(); track w) {
+      <p class="notice" role="status" data-testid="checkout-warning">{{ w }}</p>
+    }
+    @if (error()) {
+      <p class="notice notice--error" role="alert" data-testid="checkout-error">{{ error() }}</p>
+    }
     @if (checkoutStore.checkout()) {
       <p class="notice" role="status">
         {{ 'checkout.resume' | t }}
@@ -24,7 +30,13 @@
       </p>
     }
 
+    @for (w of warnings(); track w) {
+      <p class="notice" role="status" data-testid="checkout-warning">{{ w }}</p>
+    }
     @if (cart.items().length === 0) {
+      @if (error()) {
+        <p class="notice notice--error" role="alert" data-testid="checkout-error">{{ error() }}</p>
+      }
       <p class="muted">{{ 'cart.empty' | t }}</p>
       <a class="button" routerLink="/">{{ 'cart.continue' | t }}</a>
     } @else {
@@ -44,15 +56,16 @@
                 aria-describedby="email-hint"
               />
               <small id="email-hint" class="muted">{{ 'checkout.emailHint' | t }}</small>
-              @if (invalid('email')) {
-                <small class="field__error">{{
-                  (form.controls.email.hasError('required') ? 'checkout.required' : 'checkout.invalidEmail') | t
-                }}</small>
+              @if (fieldError('email'); as e) {
+                <small class="field__error">{{ e }}</small>
               }
             </label>
             <label class="field">
               <span>{{ 'checkout.name' | t }}</span>
-              <input type="text" formControlName="name" autocomplete="name" data-testid="name" />
+              <input type="text" formControlName="name" autocomplete="name" data-testid="name" [attr.aria-invalid]="invalid('name')" />
+              @if (fieldError('name'); as e) {
+                <small class="field__error">{{ e }}</small>
+              }
             </label>
             <label class="field">
               <span>{{ 'checkout.phone' | t }}{{ phoneRequired() ? ' *' : '' }}</span>
@@ -68,8 +81,8 @@
               @if (phoneRequired()) {
                 <small id="phone-hint" class="muted">{{ 'checkout.cod.phoneHint' | t }}</small>
               }
-              @if (invalid('phone')) {
-                <small class="field__error" data-testid="phone-error">{{ 'checkout.required' | t }}</small>
+              @if (fieldError('phone'); as e) {
+                <small class="field__error" data-testid="phone-error">{{ e }}</small>
               }
             </label>
           </fieldset>
@@ -109,30 +122,39 @@
               <label class="field">
                 <span>{{ 'checkout.line1' | t }} *</span>
                 <input type="text" formControlName="line1" autocomplete="address-line1" [attr.aria-invalid]="invalid('line1')" />
-                @if (invalid('line1')) {
-                  <small class="field__error">{{ 'checkout.required' | t }}</small>
+                @if (fieldError('line1'); as e) {
+                  <small class="field__error">{{ e }}</small>
                 }
               </label>
               <label class="field">
                 <span>{{ 'checkout.line2' | t }}</span>
-                <input type="text" formControlName="line2" autocomplete="address-line2" />
+                <input type="text" formControlName="line2" autocomplete="address-line2" [attr.aria-invalid]="invalid('line2')" />
+                @if (fieldError('line2'); as e) {
+                  <small class="field__error">{{ e }}</small>
+                }
               </label>
               <div class="row">
                 <label class="field">
                   <span>{{ 'checkout.postcode' | t }}</span>
-                  <input type="text" formControlName="postcode" autocomplete="postal-code" />
+                  <input type="text" formControlName="postcode" autocomplete="postal-code" [attr.aria-invalid]="invalid('postcode')" />
+                  @if (fieldError('postcode'); as e) {
+                    <small class="field__error">{{ e }}</small>
+                  }
                 </label>
                 <label class="field">
                   <span>{{ 'checkout.city' | t }} *</span>
                   <input type="text" formControlName="city" autocomplete="address-level2" [attr.aria-invalid]="invalid('city')" />
-                  @if (invalid('city')) {
-                    <small class="field__error">{{ 'checkout.required' | t }}</small>
+                  @if (fieldError('city'); as e) {
+                    <small class="field__error">{{ e }}</small>
                   }
                 </label>
               </div>
               <label class="field">
                 <span>{{ 'checkout.region' | t }}</span>
-                <input type="text" formControlName="region" autocomplete="address-level1" />
+                <input type="text" formControlName="region" autocomplete="address-level1" [attr.aria-invalid]="invalid('region')" />
+                @if (fieldError('region'); as e) {
+                  <small class="field__error">{{ e }}</small>
+                }
               </label>
               <label class="field">
                 <span>{{ 'checkout.country' | t }} *</span>
@@ -241,6 +263,13 @@
           @if (error()) {
             <p class="notice notice--error" role="alert" data-testid="checkout-error">{{ error() }}</p>
           }
+          @if (quoteFailed()) {
+            <p>
+              <button type="button" class="button" (click)="retry()" [disabled]="pricing()" data-testid="quote-retry">
+                {{ 'loadFailed.retry' | t }}
+              </button>
+            </p>
+          }
           @if (!config.canOrder()) {
             <p class="notice">{{ 'store.checkoutUnavailable' | t }}</p>
           }
@@ -259,7 +288,7 @@
           <button
             type="submit"
             class="button button--primary button--wide"
-            [disabled]="busy() || promoPending() || !config.canOrder() || (!methods().length && !cod()) || (isCod() && !!codUnavailable())"
+            [disabled]="busy() || pricing() || !config.canOrder() || (!methods().length && !cod()) || (isCod() && !!codUnavailable())"
             data-testid="pay"
           >
             @if (busy()) {

@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, input, output, viewChildren } from '@angular/core';
 import { convertToParamMap, Params, RouterLink } from '@angular/router';
 import type { FacetField, ProductFacets } from '../../core/api/types';
 import { TPipe } from '../../core/i18n/i18n.service';
@@ -63,6 +63,7 @@ const SHOWN = 6;
           <label
             >{{ 'filters.priceFrom' | t }}
             <input
+              #price
               type="number"
               name="priceMin"
               min="0"
@@ -75,6 +76,7 @@ const SHOWN = 6;
           <label
             >{{ 'filters.priceTo' | t }}
             <input
+              #price
               type="number"
               name="priceMax"
               min="0"
@@ -245,6 +247,7 @@ export class CollectionFiltersComponent {
   /** The filters chosen, for the page to navigate to. */
   readonly apply = output<CatalogFilters>();
 
+  private readonly prices = viewChildren<ElementRef<HTMLInputElement>>('price');
   readonly shown = SHOWN;
   readonly toggle = toggled;
   /** The kept parameters, and on /search the chosen category (it has no field of its own). */
@@ -266,6 +269,11 @@ export class CollectionFiltersComponent {
   moreOpen(field: FacetField): boolean {
     const chosen = this.filters().fields[field.name] ?? [];
     return field.values.slice(SHOWN).some(v => chosen.includes(v.value));
+  }
+
+  /** Empties the price fields: one typed but not applied isn't in the filters, so clearing those leaves it there. */
+  clearPrices(): void {
+    for (const input of this.prices()) input.nativeElement.value = '';
   }
 
   change(filters: CatalogFilters): void {

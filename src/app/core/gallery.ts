@@ -82,7 +82,7 @@ export function pagesIn(pages: PageSummary[], group: 'content' | 'legal'): PageS
  * What a piece is (design pass section 6, F1), from its public custom field `kind`:
  * - `original`: one of a kind; at stock 0 it is sold.
  * - `edition`: prints, cards, calendars; at stock 0 out of stock, and it can come back.
- * - `made-to-order`: made for the buyer; never a stock state, and the cart stays.
+ * - `made-to-order`: made for the buyer; never a stock state. The cart shows while there is stock, else it is asked about.
  * Without the field (or with a value it doesn't know), a piece in one of GALLERY_ORIGINAL_CATEGORIES is an original and
  * anything else an edition. A service is never an original. The older made_to_order yes field still means made to order.
  */

@@ -1,10 +1,11 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { Subject, of, throwError } from 'rxjs';
+import { Subject, firstValueFrom, of, throwError } from 'rxjs';
 import { StorefrontApi } from '../api/storefront-api';
-import type { Checkout, CheckoutStatus, Payment } from '../api/types';
+import type { Checkout, CheckoutStatus, Payment, Quote } from '../api/types';
 import { TENANT, Tenant } from '../tenant/tenant';
-import { CheckoutStore, OrderAlreadyPlaced } from './checkout.store';
+import { ServerClock } from '../server-clock';
+import { CheckoutStore, OrderAlreadyPlaced, PaymentInProgress } from './checkout.store';
 
 const tenant: Tenant = {
   id: 'cod-shop',
@@ -59,10 +60,17 @@ const status = (over: Partial<CheckoutStatus>): CheckoutStatus => ({
   ...over,
 });
 
+/** The last piece, as the API quotes it while any checkout holds it. */
+const soldOut = {
+  lines: [{ productId: 1, name: 'Vase', quantity: 1, maxQuantity: 0, availability: 'out_of_stock' }],
+  warnings: [{ code: 'out_of_stock', productId: 1, message: '' }],
+} as unknown as Quote;
+
 function setup(statusAnswer: CheckoutStatus = status({})) {
   sessionStorage.clear();
   const api = {
     createCheckout: vi.fn(() => of(created)),
+    quote: vi.fn(() => of(soldOut)),
     pay: vi.fn(() => of(confirmed)),
     status: vi.fn(() => of({ status: statusAnswer, etag: null })),
     cancel: vi.fn(() => of(status({ status: 'cancelled' }))),
@@ -214,6 +222,55 @@ describe('a payment opened while the checkout ends', () => {
     await paying;
     expect(store.checkout()).toBeNull();
     expect(sessionStorage.getItem('l21:checkout:cod-shop')).toBeNull();
+  });
+});
+
+describe('a payment waiting for its confirmation', () => {
+  const processing = () => throwError(() => new HttpErrorResponse({ status: 409, error: { code: 'payment_processing' } }));
+
+  it('no second order: the checkout is neither cancelled nor replaced', async () => {
+    const { store, api } = setup();
+    await store.start(request);
+    api.pay.mockReturnValue(processing() as never);
+    await expect(store.pay('onchain')).rejects.toBeTruthy();
+
+    await expect(store.start(request)).rejects.toBeInstanceOf(PaymentInProgress);
+    expect(api.cancel).not.toHaveBeenCalled();
+    expect(api.createCheckout).toHaveBeenCalledTimes(1);
+    expect(store.checkout()?.token).toBe('chk_1');
+  });
+
+  it('a new payment the API accepts ends the wait', async () => {
+    const { store, api } = setup();
+    await store.start(request);
+    api.pay.mockReturnValueOnce(processing() as never);
+    await expect(store.pay('onchain')).rejects.toBeTruthy();
+    expect(store.checkout()?.processing).toBe(true);
+    await store.pay('lightning');
+    expect(store.checkout()?.processing).toBeFalsy();
+  });
+});
+
+describe("a quote while the buyer's own checkout is open", () => {
+  const held = { ...request, items: [{ productId: 1, quantity: 1 }] };
+  const ask = (store: CheckoutStore) => firstValueFrom(store.quote({ items: held.items }));
+
+  async function opened(expiresAt: number) {
+    const { store, api } = setup();
+    TestBed.inject(ServerClock).offset.set(0);
+    api.createCheckout.mockReturnValue(of({ ...created, expiresAt: new Date(expiresAt).toISOString() }));
+    await store.start(held);
+    return store;
+  }
+
+  it('counts what it holds as theirs, until it runs out or is let go', async () => {
+    const store = await opened(Date.now() + 60_000);
+    expect((await ask(store)).lines[0].maxQuantity).toBe(1);
+    store.forget();
+    expect(await ask(store)).toBe(soldOut);
+
+    const over = await opened(Date.now() - 1000);
+    expect((await ask(over)).lines[0].maxQuantity).toBe(0);
   });
 });
 
