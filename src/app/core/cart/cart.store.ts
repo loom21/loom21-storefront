@@ -160,6 +160,11 @@ export class CartStore {
   /** What /cart/restore tells the cart page to say once: the cart was filled from a link, or the link had expired. */
   readonly restoreNotice = signal<'done' | 'expired' | null>(null);
 
+  /** Takes what was bought out of the cart; anything added since stays (with the promo code, gone once the cart is empty). */
+  takeOut(bought: readonly CartItem[]): void {
+    for (const { productId, quantity } of bought) this.set(productId, this.quantityOf(productId) - quantity);
+  }
+
   /** Empties the cart, and its promo code with it. */
   clear(): void {
     this.items.set([]);

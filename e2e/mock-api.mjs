@@ -62,10 +62,12 @@
 //   GET  /__test/messages  the messages POST /messages kept (never a filled honeypot's)
 //   GET  /__test/promo     { failures }: the unknown promo codes sent (quotes and checkouts), each a wrong try
 //   GET  /__test/checkouts what each checkout was created with: { email, items, reminderConsent, language, source }
-//   POST /__test/pay       pays every open checkout
-//   POST /__test/processing  every open checkout has a Bitcoin payment seen, not confirmed yet: paying again, cancelling and
-//                          confirming cash on delivery answer 409 payment_processing, and nothing changes, until it is paid
-//                          (/__test/pay) or given up ({ processing: false })
+//   POST /__test/pay       pays every open checkout, and an expired one whose payment was on its way
+//   POST /__test/processing  every open or expired checkout has a Bitcoin payment seen, not confirmed yet: paying again in
+//                          Bitcoin, cancelling and confirming cash on delivery answer 409 payment_processing, and nothing
+//                          changes, until it is paid (/__test/pay) or given up ({ processing: false }). A card is still
+//                          accepted, as by the real API, which only gives the hosted page's address
+//   POST /__test/expire    every open checkout runs out
 //   POST /__test/cod       { paymentStatus: 'paid' | 'not_collected' } for every confirmed cash-on-delivery order
 //   POST /__test/forget    forgets every checkout (their status is then 404, as after a long time)
 // loom21's internal host lookup for hosted mode (on the same port here; loom21 serves it on its internal port only):
@@ -1244,12 +1246,17 @@ const server = createServer(async (req, res) => {
         })),
       );
     if (path === '/__test/pay') {
-      for (const c of state.checkouts.values()) if (c.status === 'awaiting_payment') c.status = 'paid';
+      for (const c of state.checkouts.values()) if (c.status === 'awaiting_payment' || inFlight(c)) c.status = 'paid';
       return send(res, 204);
     }
     if (path === '/__test/processing') {
       const processing = (await body(req))?.processing !== false;
-      for (const c of state.checkouts.values()) if (c.status === 'awaiting_payment') c.processing = processing;
+      for (const c of state.checkouts.values()) if (['awaiting_payment', 'expired'].includes(c.status)) c.processing = processing;
+      return send(res, 204);
+    }
+    if (path === '/__test/expire') {
+      for (const c of state.checkouts.values())
+        if (c.status === 'awaiting_payment') Object.assign(c, { status: 'expired', expiresAt: new Date().toISOString() });
       return send(res, 204);
     }
     // The merchant's side of a cash-on-delivery order: { paymentStatus: 'paid' } (cash collected: the checkout is paid)
@@ -1605,7 +1612,7 @@ const server = createServer(async (req, res) => {
       if (c.status !== 'awaiting_payment') return problem(res, 409, 'checkout_expired');
       if (!onlineMethods().includes(method)) return problem(res, 409, 'payment_method_unavailable');
       if (++c.payments > 5) return problem(res, 409, 'too_many_payment_attempts');
-      if (inFlight(c)) return problem(res, 409, 'payment_processing');
+      if (method !== 'card' && inFlight(c)) return problem(res, 409, 'payment_processing');
       if (state.config.failPayments > 0) {
         state.config.failPayments--;
         return problem(res, 502, 'payment_provider_error');
@@ -1629,7 +1636,8 @@ const server = createServer(async (req, res) => {
       if (c.status === 'paid') return problem(res, 409, 'checkout_paid');
       if (c.status === 'confirmed') return problem(res, 409, 'checkout_not_awaiting');
       if (inFlight(c)) return problem(res, 409, 'payment_processing');
-      c.status = 'cancelled';
+      // One that ran out stays expired, as in the API.
+      if (c.status === 'awaiting_payment') c.status = 'cancelled';
       return send(res, 200, statusOf(c));
     }
     if (req.method === 'GET' && !m[2]) {

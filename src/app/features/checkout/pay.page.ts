@@ -2,7 +2,6 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effec
 import { Router, RouterLink } from '@angular/router';
 import { ApiError } from '../../core/api/api-error';
 import type { CheckoutStatus, PaymentMethodName } from '../../core/api/types';
-import { CartStore } from '../../core/cart/cart.store';
 import { CheckoutStore, OrderAlreadyPlaced, PaymentInProgress } from '../../core/checkout/checkout.store';
 import { formatCountdown, formatSats, webUrl } from '../../core/format';
 import { I18n, TPipe } from '../../core/i18n/i18n.service';
@@ -26,7 +25,6 @@ import { QrComponent } from '../../shared/qr.component';
 export class PayPage implements OnInit {
   readonly store = inject(CheckoutStore);
   readonly config = inject(StoreConfig);
-  private readonly cart = inject(CartStore);
   private readonly router = inject(Router);
   private readonly i18n = inject(I18n);
 
@@ -47,6 +45,8 @@ export class PayPage implements OnInit {
   readonly processing = signal(!!this.checkout()?.processing);
   /** The buyer says that payment didn't go through: the methods again. The API refuses a new one while it still may. */
   readonly choosing = signal(false);
+  /** It ran out, and is still here only because a payment of it may arrive: no other way to pay is left to offer. */
+  readonly expired = computed(() => this.store.status()?.status === 'expired');
   private readonly clock = inject(ServerClock);
   private readonly now = signal(this.clock.now());
 
@@ -83,6 +83,10 @@ export class PayPage implements OnInit {
       const ends = c?.payment?.expiresAt;
       if (c && ends && Date.parse(ends) <= now && Date.parse(c.expiresAt) - now > 5000) this.store.clearPayment();
     });
+    // The poll found it out (the checkout ran out with a payment on its way).
+    effect(() => {
+      if (this.checkout()?.processing) this.processing.set(true);
+    });
     inject(DestroyRef).onDestroy(() => {
       clearInterval(tick);
       this.store.stopPolling();
@@ -102,9 +106,9 @@ export class PayPage implements OnInit {
   }
 
   private onEnd(status: CheckoutStatus): void {
-    // Paid, or placed cash on delivery (confirmed elsewhere: this page itself offers only online methods).
+    // Paid, or placed cash on delivery (confirmed elsewhere: this page itself offers only online methods). The
+    // confirmation page takes what was bought out of the cart.
     if (status.status === 'paid' || status.status === 'confirmed') {
-      this.cart.clear();
       void this.router.navigate(['/checkout/complete'], { replaceUrl: true });
     } else {
       this.ended.set(status);
@@ -120,7 +124,8 @@ export class PayPage implements OnInit {
     this.error.set(null);
     try {
       const url = webUrl((await this.store.pay(method)).hostedPaymentUrl);
-      this.processing.set(false);
+      // A card doesn't say that the Bitcoin payment is over (CheckoutStore.pay).
+      this.processing.set(!!this.checkout()?.processing);
       if (popup && url) popup.location.href = url;
       else popup?.close();
       this.popupBlocked.set(method === 'card' && !popup);
@@ -129,13 +134,18 @@ export class PayPage implements OnInit {
       if (ApiError.from(e).code === 'payment_processing') this.processing.set(true);
       else this.error.set(this.i18n.error(e));
     } finally {
-      this.choosing.set(this.choosing() && !!this.error());
+      // Kept with a payment open: beside a Bitcoin payment still waiting, the card's page and link show, not the notice.
+      this.choosing.set(this.choosing() && (!!this.error() || !!this.payment()));
       this.busy.set(false);
     }
   }
 
-  /** A payment seen but never confirmed (replaced, or dropped by the network) must not leave the buyer stuck. */
+  /**
+   * A payment seen but never confirmed (replaced, or dropped by the network) must not leave the buyer stuck. A checkout
+   * that ran out can't be paid another way: the API is asked again, and once that payment is given up it ends.
+   */
   payAgain(): void {
+    if (this.expired()) return this.store.recheck();
     this.store.clearPayment();
     this.choosing.set(true);
   }

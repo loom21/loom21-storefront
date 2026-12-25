@@ -485,6 +485,78 @@ test.describe('cart and checkout', () => {
     await expect(page).toHaveURL(/\/checkout\/complete$/, { timeout: 10_000 });
   });
 
+  test('a checkout that runs out with a Bitcoin payment on its way: kept, never "start again", and finished once it confirms', async ({
+    page,
+    request,
+  }) => {
+    await toPayment(page);
+    await expect(page.getByTestId('lightning')).toBeVisible();
+    await mock(request, '/__test/processing');
+    await mock(request, '/__test/expire');
+    await expect(page.getByTestId('pay-processing')).toContainText("Don't pay again", { timeout: 10_000 });
+    await expect(page.getByTestId('pay-ended')).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId('pay-processing')).toBeVisible();
+    await mock(request, '/__test/pay');
+    await expect(page).toHaveURL(/\/checkout\/complete$/, { timeout: 20_000 });
+    expect(await posts(request, /^\/checkouts$/)).toBe(1);
+  });
+
+  test('a checkout that ran out, its Bitcoin payment given up: the buyer can start again', async ({ page, request }) => {
+    await toPayment(page);
+    await expect(page.getByTestId('lightning')).toBeVisible();
+    await mock(request, '/__test/processing');
+    await mock(request, '/__test/expire');
+    await expect(page.getByTestId('pay-processing')).toBeVisible({ timeout: 10_000 });
+    // Still on its way: no other way to pay is offered.
+    const asked = page.waitForResponse(r => r.url().endsWith('/cancel') && r.request().method() === 'POST');
+    await page.getByTestId('pay-again').click();
+    expect((await asked).status()).toBe(409);
+    await expect(page.getByTestId('pay-processing')).toBeVisible();
+    await expect(page.getByTestId('pay-card')).toHaveCount(0);
+
+    await mock(request, '/__test/processing', { processing: false });
+    await page.getByTestId('pay-again').click();
+    await expect(page.getByTestId('pay-ended')).toBeVisible();
+    await expect(page.getByTestId('pay-unconfirmed')).toContainText('Check your wallet');
+  });
+
+  test('a card chosen while a Bitcoin payment waits: its page opens, and the warning is kept', async ({ page, request }) => {
+    await toPayment(page);
+    await expect(page.getByTestId('lightning')).toBeVisible();
+    await mock(request, '/__test/processing');
+    await page.getByTestId('cancel').click();
+    await page.getByTestId('cancel-yes').click();
+    await page.getByTestId('pay-again').click();
+    await page.getByTestId('pay-card').click();
+    await expect(page.getByTestId('open-page')).toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId('pay-processing')).toBeVisible();
+    await mock(request, '/__test/expire');
+    await page.waitForTimeout(3000);
+    await expect(page.getByTestId('pay-processing')).toBeVisible();
+    await expect(page.getByTestId('pay-ended')).toHaveCount(0);
+  });
+
+  test('an item added after paying stays in the cart when that payment confirms', async ({ page, request }) => {
+    await toPayment(page);
+    await expect(page.getByTestId('lightning')).toBeVisible();
+    await mock(request, '/__test/processing');
+    await page.goto('/p/beeswax-candle');
+    await page.waitForLoadState('networkidle');
+    await page.getByTestId('add-to-cart').click();
+    await page.goto('/checkout');
+    await page.getByTestId('email').fill('maria@example.com');
+    await page.getByTestId('shipping-1').check();
+    await page.getByTestId('pay').click();
+    await expect(page.getByTestId('pay-processing')).toBeVisible();
+    await mock(request, '/__test/pay');
+    await expect(page).toHaveURL(/\/checkout\/complete$/, { timeout: 10_000 });
+    await expect
+      .poll(() => page.evaluate(() => Object.entries(localStorage).find(([k]) => k.startsWith('l21:cart:'))?.[1]))
+      .toBe('[{"productId":101,"quantity":1}]');
+  });
+
   test('a checkout that ends while its Bitcoin payment is unconfirmed says so', async ({ page, request }) => {
     await toPayment(page);
     await page.getByTestId('other-way').click();

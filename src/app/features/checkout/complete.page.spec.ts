@@ -52,6 +52,25 @@ describe('the confirmation page and the cart', () => {
     expect(cart.items()).toEqual([{ productId: 7, quantity: 3 }]);
   });
 
+  it('takes out only what was bought: added since, or more of the same, stays', () => {
+    const done = { orderNumber: '0000000318', buyerEmail: null, receiptUrl: null, method: 'lightning' };
+    const items = [
+      { productId: 1, quantity: 2 },
+      { productId: 2, quantity: 1 },
+      { productId: 3, quantity: 5 },
+    ];
+    sessionStorage.setItem(`l21:done:${tenant.id}`, JSON.stringify({ ...done, items }));
+    const cart = open();
+    cart.add(1, 3);
+    cart.add(2, 1);
+    cart.add(7, 1);
+    TestBed.createComponent(CompletePage);
+    expect(cart.items()).toEqual([
+      { productId: 1, quantity: 1 },
+      { productId: 7, quantity: 1 },
+    ]);
+  });
+
   it('shows the promo code the order was placed with, and empties the code with the cart', () => {
     const done = { orderNumber: '0000000318', buyerEmail: null, receiptUrl: null, method: 'lightning' };
     sessionStorage.setItem(

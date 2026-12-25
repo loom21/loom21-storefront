@@ -88,9 +88,14 @@ export class CompletePage {
   readonly instructions = computed(() => this.order()?.instructions ?? this.config.store()?.cashOnDelivery?.instructions ?? null);
 
   constructor() {
-    // Paid or placed: the cart's items are bought, so it is emptied once per order. (Opened without an order, or again
-    // later for the same one, the cart stays.)
-    if (this.checkoutStore.takeCartClear()) inject(CartStore).clear();
+    // Paid or placed: its items are bought, so they leave the cart, once per order. (Opened without an order, or again
+    // later for the same one, the cart stays.) What the buyer added after ordering stays too.
+    const cart = inject(CartStore);
+    const bought = this.order()?.items;
+    if (this.checkoutStore.takeCartClear()) {
+      if (bought) cart.takeOut(bought);
+      else cart.clear();
+    }
     const i18n = inject(I18n);
     inject(SeoService).set({ title: `${i18n.t('complete.title')} | ${this.config.store()?.name ?? ''}`, noindex: true });
     void this.checkoutStore.refreshCompleted().then(fresh => fresh && this.order.set(fresh));

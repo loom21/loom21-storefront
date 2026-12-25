@@ -11,7 +11,7 @@
       }
       <a class="button button--primary" routerLink="/cart">{{ 'pay.startAgain' | t }}</a>
     </div>
-  } @else if (processing() && !choosing()) {
+  } @else if (processing() && (!choosing() || expired())) {
     <p class="notice" role="status" data-testid="pay-processing">{{ 'error.payment_processing' | t }}</p>
     <button type="button" class="link-button" (click)="payAgain()" data-testid="pay-again">{{ 'pay.notReceived' | t }}</button>
   } @else if (checkout(); as c) {
