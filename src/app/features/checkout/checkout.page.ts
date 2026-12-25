@@ -399,7 +399,8 @@ export class CheckoutPage {
   /**
    * Cash on delivery: the order (holding the stock), then its confirmation, then the confirmation page. When the API
    * refuses it (no phone, over the maximum, too late), the order is cancelled, so its stock isn't held, and the buyer
-   * stays here to fix it. With no answer at all (the connection dropped), it stays open and the next try confirms it.
+   * stays here to fix it; refused because a Bitcoin payment of it waits for confirmation, the buyer goes back to that payment
+   * (elsewhere). With no answer at all (the connection dropped), it stays open and the next try confirms it.
    */
   private async placeCashOnDelivery(request: CheckoutRequest): Promise<void> {
     const body = JSON.stringify(request);

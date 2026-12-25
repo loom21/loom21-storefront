@@ -3,7 +3,7 @@ import { Router, RouterLink } from '@angular/router';
 import { ApiError } from '../../core/api/api-error';
 import type { CheckoutStatus, PaymentMethodName } from '../../core/api/types';
 import { CartStore } from '../../core/cart/cart.store';
-import { CheckoutStore, OrderAlreadyPlaced } from '../../core/checkout/checkout.store';
+import { CheckoutStore, OrderAlreadyPlaced, PaymentInProgress } from '../../core/checkout/checkout.store';
 import { formatCountdown, formatSats, webUrl } from '../../core/format';
 import { I18n, TPipe } from '../../core/i18n/i18n.service';
 import { ServerClock } from '../../core/server-clock';
@@ -165,8 +165,13 @@ export class PayPage implements OnInit {
         void this.router.navigate(['/checkout/complete'], { replaceUrl: true });
         return;
       }
-      this.error.set(this.i18n.error(e));
-      // Not cancelled (no answer, or still awaiting payment): its invoice may still be paid, so the page goes on
+      // A Bitcoin payment of it is seen: the "don't pay again" notice, whatever was on screen.
+      if (e instanceof PaymentInProgress) {
+        this.processing.set(true);
+        this.choosing.set(false);
+        this.error.set(null);
+      } else this.error.set(this.i18n.error(e));
+      // Not cancelled (no answer, still awaiting payment, or that payment): its invoice may still be paid, so the page goes on
       // watching it, never "cancelled".
       if (this.checkout()) {
         this.store.startPolling(status => this.onEnd(status));

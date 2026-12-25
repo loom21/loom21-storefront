@@ -39,6 +39,9 @@
 //                            origin_not_allowed, as the real API does; the store server sends no Origin),
 //                            extraProducts (that many more bee-shop products, newest first, sold out / low / in
 //                            stock by turn; brands Acme and Hive & Co, a size S–XL and one of eight colours by turn),
+//                            sizes (four values for those products' size field by turn, S–XL when not set: '1,5 kg'),
+//                            kinds ({ [id]: text or null }: a product's public field kind in the artist's store, on its
+//                            page and in its summaries; null = none. Only the made-to-order piece 202 has one when not set),
 //                            categoryPictures ({ [slug]: url } for the bee shop's categories),
 //                            showBrands (the bee shop shows brands: brandSlug, brand=, the brands facet; ShowBrands),
 //                            filterableFields (the bee shop's public fields that are filters: 'size', 'color', 'material'),
@@ -54,11 +57,15 @@
 //                            remindersOffered (every store's GET /store says so: the checkout shows the reminder box),
 //                            cartLinks ({ [token]: [{ productId, quantity }] }: GET /cart-restore/{token} answers them;
 //                            any other token is 404 not_found, as an expired or unknown link) }
-// GET /products/facets answers like the API's (M1): each facet counted with the other filters (its own left out).
+// GET /products/facets answers like the API's (M1): each facet counted with the other filters (its own left out). In brand
+// and f.<field>, here and in GET /products, "\," is a comma inside a value and "\\" a backslash, as in the API.
 //   GET  /__test/messages  the messages POST /messages kept (never a filled honeypot's)
 //   GET  /__test/promo     { failures }: the unknown promo codes sent (quotes and checkouts), each a wrong try
 //   GET  /__test/checkouts what each checkout was created with: { email, items, reminderConsent, language, source }
 //   POST /__test/pay       pays every open checkout
+//   POST /__test/processing  every open checkout has a Bitcoin payment seen, not confirmed yet: paying again, cancelling and
+//                          confirming cash on delivery answer 409 payment_processing, and nothing changes, until it is paid
+//                          (/__test/pay) or given up ({ processing: false })
 //   POST /__test/cod       { paymentStatus: 'paid' | 'not_collected' } for every confirmed cash-on-delivery order
 //   POST /__test/forget    forgets every checkout (their status is then 404, as after a long time)
 // loom21's internal host lookup for hosted mode (on the same port here; loom21 serves it on its internal port only):
@@ -404,7 +411,7 @@ const extraProducts = () =>
     stock: [0, 2, 8][i % 3],
     created: 10 + i,
     customFields: [
-      { name: 'size', label: 'Size', value: ['S', 'M', 'L', 'XL'][i % 4] },
+      { name: 'size', label: 'Size', value: (conf().sizes ?? ['S', 'M', 'L', 'XL'])[i % 4] },
       { name: 'color', label: 'Colour', value: ['Amber', 'Black', 'Blue', 'Green', 'Grey', 'Red', 'White', 'Yellow'][i % 8] },
     ],
     priceTiers: [],
@@ -541,6 +548,9 @@ const wholeCatalog = () =>
         publicFields: ['material', 'size', 'color'],
       };
 const allProducts = [...baseProducts, ...galleryProducts];
+
+/** A Bitcoin payment of it is seen but not confirmed (/__test/processing); its late payment counts after it expired too. */
+const inFlight = c => !!c.processing && ['awaiting_payment', 'expired'].includes(c.status);
 
 /** A flat colour per seed with its name on it: enough to see which photo is which. */
 function svg(seed, width, height) {
@@ -729,6 +739,17 @@ function unitPrice(p, quantity) {
   return tier ? tier.unitPrice : priceOf(p);
 }
 
+/** A product's custom fields; the artist's store takes its kind from config.kinds when a test sets it. */
+const customFieldsOf = p => {
+  const kinds = state.config.kinds ?? {};
+  if (!isGallery() || !(p.id in kinds)) return p.customFields;
+  const rest = p.customFields.filter(f => f.name !== 'kind');
+  return kinds[p.id] == null ? rest : [...rest, { name: 'kind', label: 'Kind', value: kinds[p.id] }];
+};
+/** A summary's kind: the public field's value, trimmed; null without one. */
+const kindOf = p =>
+  (catalog().publicFields.includes('kind') && String(customFieldsOf(p).find(f => f.name === 'kind')?.value ?? '').trim()) || null;
+
 function summary(p) {
   return {
     id: p.id,
@@ -751,6 +772,7 @@ function summary(p) {
     canQuickAdd: !p.variants && priceOf(p) > 0 && (p.isService || stockOf(p) > 0),
     hasVariants: !!p.variants,
     priceFrom: !!p.variants?.some(v => priceOf(v) > priceOf(p)),
+    kind: kindOf(p),
   };
 }
 
@@ -762,11 +784,21 @@ const slugify = name =>
     .replace(/^-|-$/g, '');
 const brandsShown = () => !isGallery() && !!conf().showBrands;
 const filterable = () => (isGallery() ? [] : (conf().filterableFields ?? []));
+/** One parameter split at its commas; "\," is a comma inside a value, "\\" a backslash, any other backslash itself. */
+const splitValues = text => {
+  const out = [''];
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '\\' && [',', '\\'].includes(text[i + 1])) out[out.length - 1] += text[++i];
+    else if (text[i] === ',') out.push('');
+    else out[out.length - 1] += text[i];
+  }
+  return out;
+};
 /** A repeated or comma-separated parameter's values, trimmed and lower-cased. */
 const values = (params, name) =>
   params
     .getAll(name)
-    .flatMap(v => v.split(','))
+    .flatMap(splitValues)
     .map(v => v.trim().toLowerCase())
     .filter(Boolean);
 const fieldValue = (p, name) => p.customFields.find(f => f.name === name)?.value;
@@ -826,8 +858,8 @@ function filtered(params, skip = null) {
 const variantPhotos = v => (!v.photo ? [] : [v.art || isMarket() ? artPhoto(v.photo, v.art ? v.ratio : [1, 1]) : image(v.photo)]);
 
 function full(p, selectedVariantId = null) {
-  // One product has brandSlug but not canQuickAdd, hasVariants or priceFrom (a summary's only), as the API's.
-  const { canQuickAdd: _, hasVariants: _h, priceFrom: _f, ...rest } = summary(p);
+  // One product has brandSlug but not canQuickAdd, hasVariants, priceFrom or kind (a summary's only), as the API's.
+  const { canQuickAdd: _, hasVariants: _h, priceFrom: _f, kind: _k, ...rest } = summary(p);
   return {
     ...rest,
     category: p.category,
@@ -840,7 +872,7 @@ function full(p, selectedVariantId = null) {
           ? artPhoto(i ? `${p.slug}-${i}` : p.slug, [1, 1])
           : image(`${p.slug}-${i}`),
     ),
-    customFields: p.customFields,
+    customFields: customFieldsOf(p),
     code: p.code,
     publicDescription: p.publicDescription,
     categorySlug: p.categorySlug,
@@ -1215,6 +1247,11 @@ const server = createServer(async (req, res) => {
       for (const c of state.checkouts.values()) if (c.status === 'awaiting_payment') c.status = 'paid';
       return send(res, 204);
     }
+    if (path === '/__test/processing') {
+      const processing = (await body(req))?.processing !== false;
+      for (const c of state.checkouts.values()) if (c.status === 'awaiting_payment') c.processing = processing;
+      return send(res, 204);
+    }
     // The merchant's side of a cash-on-delivery order: { paymentStatus: 'paid' } (cash collected: the checkout is paid)
     // or 'not_collected' (refused or returned: it stays confirmed), for every confirmed checkout.
     if (path === '/__test/cod') {
@@ -1533,6 +1570,7 @@ const server = createServer(async (req, res) => {
       // Cash on delivery confirms the order: number, stock taken, no invoice; a repeat answers the same.
       if (method === 'cash_on_delivery') {
         if (c.cod) return send(res, 201, c.cod.response);
+        if (inFlight(c)) return problem(res, 409, 'payment_processing');
         if (c.status === 'expired') return problem(res, 409, 'checkout_expired');
         if (c.status !== 'awaiting_payment') return problem(res, 409, 'checkout_not_awaiting');
         const q = quote(c.items, c.shippingMethodId, null, c.promoCode);
@@ -1567,6 +1605,7 @@ const server = createServer(async (req, res) => {
       if (c.status !== 'awaiting_payment') return problem(res, 409, 'checkout_expired');
       if (!onlineMethods().includes(method)) return problem(res, 409, 'payment_method_unavailable');
       if (++c.payments > 5) return problem(res, 409, 'too_many_payment_attempts');
+      if (inFlight(c)) return problem(res, 409, 'payment_processing');
       if (state.config.failPayments > 0) {
         state.config.failPayments--;
         return problem(res, 502, 'payment_provider_error');
@@ -1589,6 +1628,7 @@ const server = createServer(async (req, res) => {
     if (req.method === 'POST' && m[2] === '/cancel') {
       if (c.status === 'paid') return problem(res, 409, 'checkout_paid');
       if (c.status === 'confirmed') return problem(res, 409, 'checkout_not_awaiting');
+      if (inFlight(c)) return problem(res, 409, 'payment_processing');
       c.status = 'cancelled';
       return send(res, 200, statusOf(c));
     }

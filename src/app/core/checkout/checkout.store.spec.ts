@@ -240,6 +240,44 @@ describe('a payment waiting for its confirmation', () => {
     expect(store.checkout()?.token).toBe('chk_1');
   });
 
+  it('a cancel refused for it keeps the checkout as processing: no second order, and its status is not asked', async () => {
+    const { store, api } = setup();
+    await store.start(request);
+    await store.pay('lightning');
+    api.cancel.mockReturnValue(processing() as never);
+
+    await expect(store.start({ ...request, note: 'changed' } as never)).rejects.toBeInstanceOf(PaymentInProgress);
+    expect(api.createCheckout).toHaveBeenCalledTimes(1);
+    expect(api.status).not.toHaveBeenCalled();
+    expect(store.checkout()).toMatchObject({ token: 'chk_1', processing: true });
+    expect(JSON.parse(sessionStorage.getItem('l21:checkout:cod-shop')!)).toMatchObject({ token: 'chk_1', processing: true });
+
+    // The next try knows it already.
+    await expect(store.start(request)).rejects.toBeInstanceOf(PaymentInProgress);
+    expect(api.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('the same when the buyer cancels, or the checkout is let go (release)', async () => {
+    for (const act of ['cancel', 'release'] as const) {
+      const { store, api } = setup();
+      await store.start(request);
+      api.cancel.mockReturnValue(processing() as never);
+      await expect(store[act]()).rejects.toBeInstanceOf(PaymentInProgress);
+      expect(store.checkout()).toMatchObject({ token: 'chk_1', processing: true });
+      expect(store.completed()).toBeNull();
+    }
+  });
+
+  it('cash on delivery refused for it: kept as processing, neither confirmed nor cancelled', async () => {
+    const { store, api } = setup();
+    await store.start(request);
+    api.pay.mockReturnValue(processing() as never);
+    await expect(store.confirmCashOnDelivery()).rejects.toBeInstanceOf(PaymentInProgress);
+    expect(store.checkout()).toMatchObject({ token: 'chk_1', processing: true });
+    expect(store.completed()).toBeNull();
+    expect(api.cancel).not.toHaveBeenCalled();
+  });
+
   it('a new payment the API accepts ends the wait', async () => {
     const { store, api } = setup();
     await store.start(request);

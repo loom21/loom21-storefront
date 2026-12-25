@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, input, output
 import { convertToParamMap, Params, RouterLink } from '@angular/router';
 import type { FacetField, ProductFacets } from '../../core/api/types';
 import { TPipe } from '../../core/i18n/i18n.service';
-import { CatalogFilters, filterParams, readFilters, toggled } from '../../features/catalog/filters';
+import { CatalogFilters, filterParams, joinValues, readFilters, toggled } from '../../features/catalog/filters';
 
 /** A filterable field's values: the first 6 shown, the rest behind "Show more" (open when one of them is chosen). */
 const SHOWN = 6;
@@ -104,7 +104,7 @@ const SHOWN = 6;
               <input
                 type="checkbox"
                 name="brand"
-                [value]="b.slug"
+                [value]="formValue(b.slug)"
                 [checked]="f.brands.includes(b.slug)"
                 (change)="change(toggle(f, 'brand', b.slug))"
               />
@@ -138,7 +138,7 @@ const SHOWN = 6;
         <input
           type="checkbox"
           [name]="'f.' + field.name"
-          [value]="v.value"
+          [value]="formValue(v.value)"
           [checked]="filters().fields[field.name]?.includes(v.value)"
           (change)="change(toggle(filters(), 'field', v.value, field.name))"
         />
@@ -250,6 +250,8 @@ export class CollectionFiltersComponent {
   private readonly prices = viewChildren<ElementRef<HTMLInputElement>>('price');
   readonly shown = SHOWN;
   readonly toggle = toggled;
+  /** A checkbox's value as the form submits it: escaped, since readFilters splits each one at its commas. */
+  readonly formValue = (value: string) => joinValues([value]);
   /** The kept parameters, and on /search the chosen category (it has no field of its own). */
   readonly hidden = computed(() =>
     Object.entries({ ...this.keep(), ...(this.withCategory() ? { category: this.filters().category } : {}) })

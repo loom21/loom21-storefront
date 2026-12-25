@@ -1,6 +1,17 @@
 import { convertToParamMap } from '@angular/router';
 import type { ProductFacets } from '../../core/api/types';
-import { NO_FILTERS, filterChips, filterCount, filterParams, filterQuery, isFiltered, readFilters, toggled } from './filters';
+import {
+  NO_FILTERS,
+  filterChips,
+  filterCount,
+  filterParams,
+  filterQuery,
+  isFiltered,
+  joinValues,
+  readFilters,
+  splitValues,
+  toggled,
+} from './filters';
 
 const read = (query: Record<string, string | string[]>, withCategory = false) => readFilters(convertToParamMap(query), withCategory);
 
@@ -26,6 +37,26 @@ describe('collection filters in the URL (M4)', () => {
     expect(a.brands).toEqual(['acme', 'hive-co']);
     expect(a.fields).toEqual({ size: ['S', 'M'] });
     expect(filterCount(a)).toBe(4);
+  });
+
+  it('values with a comma, a backslash or both survive the page address and are the same for the API', () => {
+    const values = ['1,5 kg', '2 kg', 'S\\M', 'a\\,b', '\\', ',', 'end\\', '\\\\server', 'x\\\\\\y'];
+    expect(splitValues(joinValues(values))).toEqual(values);
+    for (const v of values) expect(splitValues(joinValues([v]))).toEqual([v]);
+
+    const f = { ...NO_FILTERS, brands: ['a,b'], fields: { weight: values } };
+    const params = filterParams(f);
+    expect(read({ brand: params['brand'], 'f.weight': params['f.weight'] })).toEqual(f);
+    expect(filterQuery(f)).toEqual({ brand: params['brand'], fields: { weight: params['f.weight'] } });
+    // A form submitted without JavaScript repeats the name, each value escaped by itself.
+    expect(read({ 'f.weight': values.map(v => joinValues([v])) }).fields).toEqual({ weight: values });
+  });
+
+  it('writes a comma as the API documents it, reads its fully escaped form, and leaves plain values and older links as they were', () => {
+    expect(joinValues(['1,5 kg', '2 kg'])).toBe('1\\,5 kg,2 kg');
+    expect(joinValues(['paper', 'S\\M'])).toBe('paper,S\\M');
+    expect(splitValues('S\\\\M,S\\M')).toEqual(['S\\M', 'S\\M']);
+    expect(read({ 'f.material': 'paper,linen' }).fields).toEqual({ material: ['paper', 'linen'] });
   });
 
   it('takes prices as numbers (a comma as the decimal point), swaps a reversed range and drops what is not a price', () => {

@@ -167,13 +167,19 @@ export class CheckoutStore {
 
   /**
    * Cash on delivery: confirms the open checkout as an order the courier collects for (a repeat is safe: the API answers
-   * the same). Nothing to poll: the order is finished, and kept for the confirmation page.
+   * the same). Nothing to poll: the order is finished, and kept for the confirmation page. While a Bitcoin payment of it
+   * waits for confirmation the API refuses, and this throws PaymentInProgress: the courier would collect for a paid order.
    */
   async confirmCashOnDelivery(): Promise<CompletedOrder> {
     const current = this.checkout();
     if (!current) throw new Error('No checkout');
     this.stopPolling();
-    const payment = await firstValueFrom(this.api.pay(current.token, 'cash_on_delivery'));
+    let payment: Payment;
+    try {
+      payment = await firstValueFrom(this.api.pay(current.token, 'cash_on_delivery'));
+    } catch (e) {
+      throw this.markProcessing(e, current) ? new PaymentInProgress() : e;
+    }
     const order: CompletedOrder = {
       orderNumber: payment.orderNumber,
       buyerEmail: null,
@@ -216,8 +222,7 @@ export class CheckoutStore {
     try {
       payment = await firstValueFrom(this.api.pay(current.token, method));
     } catch (e) {
-      const open = this.checkout();
-      if (ApiError.from(e).code === 'payment_processing' && open?.token === current.token) this.save({ ...open, processing: true });
+      this.markProcessing(e, current);
       throw e;
     }
     // The checkout may have ended meanwhile (the poll found it paid, or expired): it isn't brought back.
@@ -230,6 +235,17 @@ export class CheckoutStore {
     return payment;
   }
 
+  /**
+   * Whether the API refused because a Bitcoin payment of the checkout is seen, not confirmed yet; the checkout is then kept
+   * as `processing`, also over a reload.
+   */
+  private markProcessing(e: unknown, current: SavedCheckout): boolean {
+    if (ApiError.from(e).code !== 'payment_processing') return false;
+    const open = this.checkout();
+    if (open?.token === current.token) this.save({ ...open, processing: true });
+    return true;
+  }
+
   /** Back to choosing a method (the open invoice just expires on its own). */
   clearPayment(): void {
     const current = this.checkout();
@@ -240,7 +256,8 @@ export class CheckoutStore {
    * The buyer cancels the checkout. A cancel the API refuses, or doesn't answer, is handled as `release` does: paid or
    * confirmed just before is kept as the finished order (OrderAlreadyPlaced), never "cancelled"; still awaiting payment,
    * or no answer at all, keeps the checkout (its invoice may still be paid, so the pay page goes on watching it) and
-   * throws; expired, cancelled or unknown to the API lets it go and throws, so the page can say why.
+   * throws; a Bitcoin payment waiting for confirmation keeps it too (PaymentInProgress); expired, cancelled or unknown to
+   * the API lets it go and throws, so the page can say why.
    */
   async cancel(): Promise<void> {
     await this.letGo(true);
@@ -251,7 +268,8 @@ export class CheckoutStore {
    * already: a cash-on-delivery confirmation whose answer was lost (a confirmed order can't be cancelled), or a payment
    * that just landed. Its status says: confirmed or paid is kept as the finished order (OrderAlreadyPlaced), so the
    * buyer never gets a second one; still awaiting payment (or no answer at all) keeps it and throws, so its stock isn't
-   * held twice; expired, cancelled or unknown to the API lets it go.
+   * held twice; expired, cancelled or unknown to the API lets it go. Refused because a Bitcoin payment waits for its
+   * confirmation, it is kept as `processing` without asking further, and this throws PaymentInProgress.
    */
   async release(): Promise<void> {
     await this.letGo(false);
@@ -267,6 +285,7 @@ export class CheckoutStore {
       this.forget();
       return;
     } catch (e) {
+      if (this.markProcessing(e, current)) throw new PaymentInProgress();
       const refused = ApiError.from(e);
       let status: CheckoutStatus | null;
       try {

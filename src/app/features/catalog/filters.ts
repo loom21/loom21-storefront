@@ -5,7 +5,7 @@ import type { ProductQuery } from '../../core/api/storefront-api';
 /**
  * The collection filters sidebar's choices (loom21 docs/MARKET_PLAN.md, M4), kept in the page's URL so a filtered page is
  * rendered on the server and can be shared: ?priceMin=&priceMax=&available=1&brand=a,b&f.size=S,M (and on /search,
- * category=). A form submitted without JavaScript repeats a name (brand=a&brand=b); both forms read the same.
+ * category=). A comma inside a value is escaped (joinValues). A form submitted without JavaScript repeats a name (brand=a&brand=b); both forms read the same.
  */
 export interface CatalogFilters {
   /** /search only: a category's slug (a collection page has its category in the path). */
@@ -27,9 +27,26 @@ export const isFilterParam = (key: string) => OWN.includes(key) || key.startsWit
 
 const MAX_VALUES = 20;
 
+/**
+ * A list filter's values as one parameter, in the page's address and for the API alike (loom21 docs/STOREFRONT_API.md,
+ * Filters and facets): separated by commas, a comma inside a value written \, and a backslash \\. A backslash that can't be
+ * misread (S\M) stays single: it means the same, also to an API from before the escapes. splitValues is the reverse.
+ */
+export const joinValues = (values: readonly string[]) => values.map(v => v.replace(/,|\\(?=[\\,]|$)/g, '\\$&')).join(',');
+
+/** The values of a parameter joinValues wrote; without escapes, split at every comma (older links: paper,linen). */
+export function splitValues(text: string): string[] {
+  const values = [''];
+  for (const [part] of text.matchAll(/\\[\\,]|[^]/g)) {
+    if (part === ',') values.push('');
+    else values[values.length - 1] += part.length === 2 ? part[1] : part;
+  }
+  return values;
+}
+
 function list(values: string[]): string[] {
   const out: string[] = [];
-  for (const v of values.flatMap(v => v.split(','))) {
+  for (const v of values.flatMap(splitValues)) {
     const value = v.trim().slice(0, 100);
     if (value && !out.includes(value) && out.length < MAX_VALUES) out.push(value);
   }
@@ -78,8 +95,8 @@ export function filterQuery(f: CatalogFilters): Partial<ProductQuery> {
     ...(f.priceMin !== null ? { priceMin: f.priceMin } : {}),
     ...(f.priceMax !== null ? { priceMax: f.priceMax } : {}),
     ...(f.available ? { available: true } : {}),
-    ...(f.brands.length ? { brand: f.brands.join(',') } : {}),
-    ...(Object.keys(f.fields).length ? { fields: Object.fromEntries(Object.entries(f.fields).map(([k, v]) => [k, v.join(',')])) } : {}),
+    ...(f.brands.length ? { brand: joinValues(f.brands) } : {}),
+    ...(Object.keys(f.fields).length ? { fields: Object.fromEntries(Object.entries(f.fields).map(([k, v]) => [k, joinValues(v)])) } : {}),
   };
 }
 
@@ -94,8 +111,8 @@ export function filterParams(f: CatalogFilters, current: Params = {}): Params {
   params['priceMin'] = f.priceMin;
   params['priceMax'] = f.priceMax;
   params['available'] = f.available ? 1 : null;
-  params['brand'] = f.brands.length ? f.brands.join(',') : null;
-  for (const [name, values] of Object.entries(f.fields)) params[`f.${name}`] = values.length ? values.join(',') : null;
+  params['brand'] = f.brands.length ? joinValues(f.brands) : null;
+  for (const [name, values] of Object.entries(f.fields)) params[`f.${name}`] = values.length ? joinValues(values) : null;
   params['page'] = null;
   return params;
 }

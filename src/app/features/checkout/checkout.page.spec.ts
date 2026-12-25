@@ -284,6 +284,20 @@ describe('cash on delivery on the checkout page', () => {
     expect(TestBed.inject(CheckoutStore).completed()?.orderNumber).toBe('0000000318');
   });
 
+  it('refused because a Bitcoin payment waits for confirmation: to the pay page, the order neither cancelled nor made twice', async () => {
+    const { page, api } = setup();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    api.pay.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { code: 'payment_processing' } })) as never);
+    fill(page, '0888');
+    await page.submit();
+
+    expect(navigate).toHaveBeenCalledWith(['/checkout/pay']);
+    expect(api.cancel).not.toHaveBeenCalled();
+    expect(api.createCheckout).toHaveBeenCalledTimes(1);
+    expect(TestBed.inject(CheckoutStore).checkout()).toMatchObject({ token: 'chk_1', processing: true });
+    expect(page.error()).toBeNull();
+  });
+
   it('a phone of spaces alone is no phone: nothing is sent', async () => {
     const { page, api } = setup();
     fill(page, '   ');

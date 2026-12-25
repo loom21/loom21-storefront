@@ -555,6 +555,12 @@ describe('the gallery theme', () => {
     expect(artworkKind({ isService: false, customFields: [{ name: 'made_to_order', label: 'M', value: 'yes' }] }, herbaria)).toBe(
       'madeToOrder',
     );
+    // A grid's summary has the same value as `kind`; null or missing (an older API) is guessed from the collection.
+    expect(artworkKind({ isService: false, kind: 'edition' }, herbaria)).toBe('edition');
+    expect(artworkKind({ isService: false, kind: ' Original ' }, prints)).toBe('original');
+    expect(artworkKind({ isService: false, kind: 'made_to_order' }, prints)).toBe('madeToOrder');
+    expect(artworkKind({ isService: false, kind: 'print' }, herbaria)).toBe('original');
+    expect(artworkKind({ isService: false, kind: null }, herbaria)).toBe('original');
     // A service is never an original.
     expect(artworkKind({ isService: true, customFields: kind('original') }, herbaria)).toBe('edition');
     expect(GALLERY_ORIGINAL_CATEGORIES).toContain('herbarii');
