@@ -63,10 +63,9 @@
 //   GET  /__test/promo     { failures }: the unknown promo codes sent (quotes and checkouts), each a wrong try
 //   GET  /__test/checkouts what each checkout was created with: { email, items, reminderConsent, language, source }
 //   POST /__test/pay       pays every open checkout, and an expired one whose payment was on its way
-//   POST /__test/processing  every open or expired checkout has a Bitcoin payment seen, not confirmed yet: paying again in
-//                          Bitcoin, cancelling and confirming cash on delivery answer 409 payment_processing, and nothing
-//                          changes, until it is paid (/__test/pay) or given up ({ processing: false }). A card is still
-//                          accepted, as by the real API, which only gives the hosted page's address
+//   POST /__test/processing  every open or expired checkout has a Bitcoin payment seen, not confirmed yet: paying again (a
+//                          card too), cancelling and confirming cash on delivery answer 409 payment_processing, and
+//                          nothing changes, until it is paid (/__test/pay) or given up ({ processing: false })
 //   POST /__test/expire    every open checkout runs out
 //   POST /__test/cod       { paymentStatus: 'paid' | 'not_collected' } for every confirmed cash-on-delivery order
 //   POST /__test/forget    forgets every checkout (their status is then 404, as after a long time)
@@ -1611,8 +1610,10 @@ const server = createServer(async (req, res) => {
       if (c.status === 'confirmed') return problem(res, 409, 'checkout_not_awaiting');
       if (c.status !== 'awaiting_payment') return problem(res, 409, 'checkout_expired');
       if (!onlineMethods().includes(method)) return problem(res, 409, 'payment_method_unavailable');
+      // As in the API, a refused card uses no attempt.
+      if (method === 'card' && inFlight(c)) return problem(res, 409, 'payment_processing');
       if (++c.payments > 5) return problem(res, 409, 'too_many_payment_attempts');
-      if (method !== 'card' && inFlight(c)) return problem(res, 409, 'payment_processing');
+      if (inFlight(c)) return problem(res, 409, 'payment_processing');
       if (state.config.failPayments > 0) {
         state.config.failPayments--;
         return problem(res, 502, 'payment_provider_error');

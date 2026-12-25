@@ -239,8 +239,8 @@ export class CheckoutStore {
     if (now?.token !== current.token) return payment;
     // A payment that lasts longer extends the reservation.
     const expiresAt = payment.expiresAt && Date.parse(payment.expiresAt) > Date.parse(now.expiresAt) ? payment.expiresAt : now.expiresAt;
-    // A new Bitcoin payment was accepted, so the one that waited for confirmation is over. A card says nothing of it: the
-    // API only gives the hosted page's address, without asking.
+    // A new Bitcoin payment was accepted, so the one that waited for confirmation is over. A card says nothing of it: an
+    // older API gives the hosted page's address without asking.
     this.save({ ...now, payment, expiresAt, processing: method === 'card' ? now.processing : undefined });
     return payment;
   }

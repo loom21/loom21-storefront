@@ -521,15 +521,20 @@ test.describe('cart and checkout', () => {
     await expect(page.getByTestId('pay-unconfirmed')).toContainText('Check your wallet');
   });
 
-  test('a card chosen while a Bitcoin payment waits: its page opens, and the warning is kept', async ({ page, request }) => {
+  test('a card chosen while a Bitcoin payment waits: refused, and the warning is kept', async ({ page, request }) => {
     await toPayment(page);
     await expect(page.getByTestId('lightning')).toBeVisible();
     await mock(request, '/__test/processing');
     await page.getByTestId('cancel').click();
     await page.getByTestId('cancel-yes').click();
     await page.getByTestId('pay-again').click();
+    const refused = page.waitForResponse(r => r.url().endsWith('/payments') && r.request().method() === 'POST');
     await page.getByTestId('pay-card').click();
-    await expect(page.getByTestId('open-page')).toBeVisible();
+    expect((await refused).status()).toBe(409);
+    await expect(page.getByTestId('pay-processing')).toContainText("Don't pay again");
+    await expect(page.getByTestId('open-page')).toHaveCount(0);
+    // The tab opened for the card is closed.
+    await expect.poll(() => page.context().pages().length).toBe(1);
     await page.reload();
     await expect(page.getByTestId('pay-processing')).toBeVisible();
     await mock(request, '/__test/expire');
