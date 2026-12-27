@@ -80,6 +80,24 @@ test.describe('compact-search header', () => {
     await expect(page.getByTestId('cart-link')).toBeVisible();
   });
 
+  test('a long shop name keeps the menu, search and cart icons in one row on a phone', async ({ page }) => {
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`${STORE}/`);
+      await page.waitForLoadState('networkidle');
+      await page.locator('.sheader__name').evaluate(el => (el.textContent = 'Greyfield Hardware & Home and Garden Supplies'));
+      const middles = await page.locator('.sheader__menu, .sheader__open, .sheader__cart').evaluateAll(els =>
+        els.map(el => {
+          const box = el.getBoundingClientRect();
+          return box.top + box.height / 2;
+        }),
+      );
+      expect(middles).toHaveLength(3);
+      expect(Math.max(...middles) - Math.min(...middles), `${width}px`).toBeLessThan(4);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width}px`).toBe(true);
+    }
+  });
+
   test('below 900px without JavaScript the icon is a link to the search page', async ({ browser }) => {
     const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
     const page = await context.newPage();

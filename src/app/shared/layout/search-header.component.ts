@@ -136,6 +136,8 @@ import { StoreConfig } from '../../core/store/store-config';
     .sheader__brand img {
       height: 40px;
       width: auto;
+      max-width: 100%;
+      object-fit: contain;
     }
     .sheader__name {
       white-space: nowrap;
@@ -255,6 +257,18 @@ import { StoreConfig } from '../../core/store/store-config';
       }
     }
     @media (max-width: 899.98px) {
+      /* Room for the menu, search and cart icons (118px) and the gaps: a long name takes two lines instead of wrapping the bar. */
+      .sheader__brand {
+        max-width: calc(100% - 156px);
+      }
+      .sheader__name {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        line-height: 1.2;
+      }
       .sheader__menu-text {
         position: absolute;
         width: 1px;

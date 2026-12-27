@@ -594,6 +594,23 @@ test.describe('gallery theme', () => {
     expect(calls).toContain('/products?category=prints&soldLast=true&pageSize=4');
   });
 
+  test('a store without the original_code field: only the server asks for prints, never the browser', async ({ page, request }) => {
+    await request.post(`${MOCK}/__test/config`, { data: { galleryPublicFields: ['kind'] } });
+    const failed: string[] = [];
+    page.on('response', r => r.status() >= 400 && failed.push(r.url()));
+    const urls = await requestsOf(page, `${GALLERY}/p/helleborus`);
+    expect((await productCalls(request)).filter(c => c.includes('original_code'))).toHaveLength(1);
+    expect(urls.filter(u => u.includes('original_code'))).toEqual([]);
+    await expect(page.getByTestId('prints')).toHaveCount(0);
+
+    // Another product, opened in the browser: not asked again.
+    await page.getByTestId('more').locator('a[href^="/p/"]').first().click();
+    await expect(page).not.toHaveURL(/helleborus$/);
+    await page.waitForLoadState('networkidle');
+    expect((await productCalls(request)).filter(c => c.includes('original_code'))).toHaveLength(1);
+    expect(failed).toEqual([]);
+  });
+
   test('an available original can be bought, without a quantity stepper', async ({ page }) => {
     await page.goto(`${GALLERY}/p/pulsatilla-vulgaris`);
     await page.waitForLoadState('networkidle');

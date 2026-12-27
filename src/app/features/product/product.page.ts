@@ -1,8 +1,20 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, linkedSignal, signal, viewChild } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  TransferState,
+  computed,
+  effect,
+  inject,
+  linkedSignal,
+  makeStateKey,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Observable, catchError, forkJoin, map, of, startWith, switchMap, tap } from 'rxjs';
-import { loadFailure } from '../../core/api/api-error';
+import { ApiError, loadFailure } from '../../core/api/api-error';
 import { ProductQuery, StorefrontApi } from '../../core/api/storefront-api';
 import type { Product, ProductImage, ProductSummary } from '../../core/api/types';
 import { CartStore } from '../../core/cart/cart.store';
@@ -45,6 +57,12 @@ interface Related {
   shipping: string | null;
 }
 const NO_RELATED: Related = { prints: [], original: null, more: [], shipping: null };
+
+/**
+ * The store has no public original_code field: the API answers 422 to a list by it. The server's render says so to the
+ * browser (a failed call isn't in the HTTP transfer cache), and no page asks again until the store is loaded anew.
+ */
+const NO_PRINTS_FIELD = makeStateKey<boolean>('l21-no-prints-field');
 
 /**
  * /p/:slug: the product page, rendered on the server with its JSON-LD. An unpublished or unknown product is a 404.
@@ -584,6 +602,7 @@ const NO_RELATED: Related = { prints: [], original: null, more: [], shipping: nu
 export class ProductPage {
   readonly config = inject(StoreConfig);
   private readonly api = inject(StorefrontApi);
+  private readonly transfer = inject(TransferState);
   private readonly cart = inject(CartStore);
   private readonly seo = inject(SeoService);
   private readonly i18n = inject(I18n);
@@ -709,6 +728,16 @@ export class ProductPage {
     { initialValue: NO_RELATED },
   );
 
+  private prints(code: string): Observable<ProductSummary[]> {
+    return this.api.products({ field: `${ARTWORK_FIELDS.originalCode}:${code}`, pageSize: 12 }).pipe(
+      map(page => page.items),
+      catchError(e => {
+        if (ApiError.from(e).status === 422) this.transfer.set(NO_PRINTS_FIELD, true);
+        return of([] as ProductSummary[]);
+      }),
+    );
+  }
+
   private loadRelated(p: Product): Observable<Related> {
     const others = (items: ProductSummary[]) => items.filter(i => i.id !== p.id);
     const list = (query: ProductQuery) =>
@@ -727,7 +756,7 @@ export class ProductPage {
             catchError(() => of(null)),
           )
         : of(null),
-      prints: p.code ? list({ field: `${ARTWORK_FIELDS.originalCode}:${p.code}`, pageSize: 12 }) : of([]),
+      prints: p.code && !this.transfer.get(NO_PRINTS_FIELD, false) ? this.prints(p.code).pipe(map(others)) : of([]),
       original: originalCode ? list({ code: originalCode, pageSize: 1 }).pipe(map(items => items[0] ?? null)) : of(null),
       more: p.categorySlug ? list({ category: p.categorySlug, soldLast: true, pageSize: 4 }).pipe(map(items => items.slice(0, 3))) : of([]),
     });

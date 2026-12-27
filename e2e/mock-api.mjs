@@ -359,7 +359,7 @@ const postSummary = ({ slug, language, title, excerpt, cover, publishedAt, updat
   updatedAt,
 });
 
-// The fields a store shows publicly; GET /products?field= on any other answers 422, like the real API.
+// The fields a store shows publicly (config.galleryPublicFields replaces them); GET /products?field= on any other answers 422, like the real API.
 const GALLERY_PUBLIC_FIELDS = ['size_cm', 'year', 'original_code', 'kind', 'frame'];
 const galleryPages = [
   {
@@ -540,7 +540,7 @@ const wholeCatalog = () =>
         categories: galleryCategories,
         products: [...galleryProducts, ...(state.config.variants ? galleryVariantProducts() : [])],
         pages: galleryPages,
-        publicFields: GALLERY_PUBLIC_FIELDS,
+        publicFields: state.config.galleryPublicFields ?? GALLERY_PUBLIC_FIELDS,
       }
     : {
         categories: categories.map(c => ({ ...c, pictureUrl: conf().categoryPictures?.[c.slug] ?? c.pictureUrl })),
