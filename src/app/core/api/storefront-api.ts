@@ -43,9 +43,9 @@ export interface ProductQuery {
   /** The price as shown (with VAT), both bounds inclusive. */
   priceMin?: number | null;
   priceMax?: number | null;
-  /** Brand slugs, comma-separated (only while the store shows brands). */
+  /** Brand slugs, joined with joinValues (only while the store shows brands). */
   brand?: string | null;
-  /** Filterable fields: name → values, comma-separated; sent as f.<name>=. */
+  /** Filterable fields: name → values, joined with joinValues; sent as f.<name>=. */
   fields?: Record<string, string> | null;
   page?: number;
   pageSize?: number;

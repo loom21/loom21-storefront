@@ -172,6 +172,11 @@ export interface ProductSummary {
   hasVariants: boolean;
   /** Another variant costs more than `price`: show "from". */
   priceFrom: boolean;
+  /**
+   * The public custom field `kind` (original, edition or made-to-order), as the merchant wrote it; null without one, and
+   * missing from an API older than the field.
+   */
+  kind?: string | null;
 }
 
 /**

@@ -453,6 +453,31 @@ test.describe('gallery theme', () => {
     await expect(page.getByTestId('commission-link')).toHaveText('Commission something similar');
   });
 
+  test('a tile says what the product page says: made to order, sold or out of stock by the kind field, else the collection', async ({
+    page,
+    request,
+  }) => {
+    const stores = [GALLERY, 'http://localhost:4103'];
+    // 202 is made to order in an originals' collection; 203 an original among the prints; 204 an edition among the
+    // cyanotypes; 206 has no kind, in an originals' collection.
+    await request.post(`${MOCK}/__test/config`, {
+      data: { stock: { 202: 0, 203: 0, 204: 0, 206: 0 }, kinds: { 203: 'original', 204: 'edition' } },
+    });
+    const cases = [
+      { collection: 'pressed-flowers', slug: 'eschscholzia-californica', tile: /€120\.00\s*· Made to order\s*$/, status: 'Made to order' },
+      { collection: 'prints', slug: 'helleborus-print', tile: /Sold\s*$/, status: 'Sold' },
+      { collection: 'cyanotypes', slug: 'octopus', tile: /Out of stock\s*$/, status: 'Out of stock' },
+      { collection: 'cyanotypes', slug: 'fern', tile: /Sold\s*$/, status: 'Sold' },
+    ];
+    for (const store of stores)
+      for (const c of cases) {
+        await page.goto(`${store}/c/${c.collection}`);
+        await expect(page.locator(`a.tile[href="/p/${c.slug}"]`)).toHaveText(c.tile);
+        await page.goto(`${store}/p/${c.slug}`);
+        await expect(page.getByTestId('status')).toHaveText(c.status);
+      }
+  });
+
   test('made to order (kind field) never shows a stock state; without stock it is asked about, not a dead button (F1)', async ({
     page,
     request,

@@ -173,6 +173,34 @@ test.describe('cash on delivery, after the order', () => {
     expect((await log(request)).filter(c => c.method === 'POST' && c.path === '/checkouts').length).toBe(1);
   });
 
+  test('refused because a Bitcoin payment of the order waits for confirmation: to the pay page, never cancelled or ordered twice', async ({
+    page,
+    request,
+  }) => {
+    await mock(request, '/__test/config', { cod: COD });
+    await addToCart(page, BASE, 'raw-honey');
+    await page.goto(`${BASE}/checkout`);
+    await details(page);
+    await page.getByTestId('method-cash_on_delivery').check();
+    await page.getByTestId('phone').fill('0888 123 456');
+    // The first confirmation never reaches the API: the order stays open, and a payment of it is seen meanwhile.
+    await page.route(/\/checkouts\/[^/]+\/payments$/, route => route.abort('failed'));
+    await page.getByTestId('pay').click();
+    await expect(page.getByTestId('checkout-error')).toBeVisible();
+    await page.unroute(/\/checkouts\/[^/]+\/payments$/);
+    await mock(request, '/__test/processing');
+
+    await page.getByTestId('pay').click();
+    await expect(page).toHaveURL(/\/checkout\/pay$/);
+    await expect(page.getByTestId('pay-processing')).toContainText("Don't pay again");
+    const sent = (await log(request)).filter(c => c.method === 'POST');
+    expect(sent.filter(c => c.path === '/checkouts').length).toBe(1);
+    expect(sent.filter(c => c.path.endsWith('/cancel')).length).toBe(0);
+
+    await mock(request, '/__test/pay');
+    await expect(page).toHaveURL(/\/checkout\/complete$/, { timeout: 10_000 });
+  });
+
   test('a phone of spaces alone is no phone, and paying by card again drops its "Required"', async ({ page, request }) => {
     await mock(request, '/__test/config', { cod: COD });
     await addToCart(page, BASE, 'raw-honey');

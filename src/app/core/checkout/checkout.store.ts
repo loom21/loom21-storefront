@@ -59,11 +59,17 @@ export interface CompletedOrder {
   codFee?: number | null;
   instructions?: string | null;
   promo?: OrderPromo | null;
+  /** What was bought: what leaves the cart (one that has changed since keeps the rest). */
+  items?: CartItem[];
   /** The confirmation page has emptied the cart for this order: opened again later, it leaves the cart alone. */
   cartCleared?: boolean;
 }
 
 export const POLL_MS = 2000;
+/** The poll of a checkout that ran out while a payment of it may still arrive. */
+export const EXPIRED_POLL_MS = 10_000;
+/** How often such a checkout is asked about that payment (a cancel: the API allows an IP 30 checkout calls an hour). */
+export const EXPIRED_ASK_MS = 5 * 60_000;
 
 /**
  * The checkout kept from before is an order already (confirmed cash on delivery, or paid): kept for the confirmation
@@ -109,6 +115,8 @@ export class CheckoutStore {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private etag: string | null = null;
   private polling = false;
+  /** When the poll may next ask whether a payment of an expired checkout is on its way (see mayStillBePaid). */
+  private askAt = 0;
   private readonly onVisibility = () => {
     if (!this.polling) return;
     clearTimeout(this.timer);
@@ -167,13 +175,19 @@ export class CheckoutStore {
 
   /**
    * Cash on delivery: confirms the open checkout as an order the courier collects for (a repeat is safe: the API answers
-   * the same). Nothing to poll: the order is finished, and kept for the confirmation page.
+   * the same). Nothing to poll: the order is finished, and kept for the confirmation page. While a Bitcoin payment of it
+   * waits for confirmation the API refuses, and this throws PaymentInProgress: the courier would collect for a paid order.
    */
   async confirmCashOnDelivery(): Promise<CompletedOrder> {
     const current = this.checkout();
     if (!current) throw new Error('No checkout');
     this.stopPolling();
-    const payment = await firstValueFrom(this.api.pay(current.token, 'cash_on_delivery'));
+    let payment: Payment;
+    try {
+      payment = await firstValueFrom(this.api.pay(current.token, 'cash_on_delivery'));
+    } catch (e) {
+      throw this.markProcessing(e, current) ? new PaymentInProgress() : e;
+    }
     const order: CompletedOrder = {
       orderNumber: payment.orderNumber,
       buyerEmail: null,
@@ -185,6 +199,7 @@ export class CheckoutStore {
       codFee: payment.codFee,
       instructions: payment.instructions,
       promo: current.promo ?? null,
+      items: current.items,
     };
     this.saveDone(order);
     this.forget();
@@ -216,8 +231,7 @@ export class CheckoutStore {
     try {
       payment = await firstValueFrom(this.api.pay(current.token, method));
     } catch (e) {
-      const open = this.checkout();
-      if (ApiError.from(e).code === 'payment_processing' && open?.token === current.token) this.save({ ...open, processing: true });
+      this.markProcessing(e, current);
       throw e;
     }
     // The checkout may have ended meanwhile (the poll found it paid, or expired): it isn't brought back.
@@ -225,9 +239,21 @@ export class CheckoutStore {
     if (now?.token !== current.token) return payment;
     // A payment that lasts longer extends the reservation.
     const expiresAt = payment.expiresAt && Date.parse(payment.expiresAt) > Date.parse(now.expiresAt) ? payment.expiresAt : now.expiresAt;
-    // A new payment was accepted, so the one that waited for confirmation is over.
-    this.save({ ...now, payment, expiresAt, processing: undefined });
+    // A new Bitcoin payment was accepted, so the one that waited for confirmation is over. A card says nothing of it: an
+    // older API gives the hosted page's address without asking.
+    this.save({ ...now, payment, expiresAt, processing: method === 'card' ? now.processing : undefined });
     return payment;
+  }
+
+  /**
+   * Whether the API refused because a Bitcoin payment of the checkout is seen, not confirmed yet; the checkout is then kept
+   * as `processing`, also over a reload.
+   */
+  private markProcessing(e: unknown, current: SavedCheckout): boolean {
+    if (ApiError.from(e).code !== 'payment_processing') return false;
+    const open = this.checkout();
+    if (open?.token === current.token) this.save({ ...open, processing: true });
+    return true;
   }
 
   /** Back to choosing a method (the open invoice just expires on its own). */
@@ -240,7 +266,8 @@ export class CheckoutStore {
    * The buyer cancels the checkout. A cancel the API refuses, or doesn't answer, is handled as `release` does: paid or
    * confirmed just before is kept as the finished order (OrderAlreadyPlaced), never "cancelled"; still awaiting payment,
    * or no answer at all, keeps the checkout (its invoice may still be paid, so the pay page goes on watching it) and
-   * throws; expired, cancelled or unknown to the API lets it go and throws, so the page can say why.
+   * throws; a Bitcoin payment waiting for confirmation keeps it too (PaymentInProgress); expired, cancelled or unknown to
+   * the API lets it go and throws, so the page can say why.
    */
   async cancel(): Promise<void> {
     await this.letGo(true);
@@ -251,7 +278,8 @@ export class CheckoutStore {
    * already: a cash-on-delivery confirmation whose answer was lost (a confirmed order can't be cancelled), or a payment
    * that just landed. Its status says: confirmed or paid is kept as the finished order (OrderAlreadyPlaced), so the
    * buyer never gets a second one; still awaiting payment (or no answer at all) keeps it and throws, so its stock isn't
-   * held twice; expired, cancelled or unknown to the API lets it go.
+   * held twice; expired, cancelled or unknown to the API lets it go. Refused because a Bitcoin payment waits for its
+   * confirmation, it is kept as `processing` without asking further, and this throws PaymentInProgress.
    */
   async release(): Promise<void> {
     await this.letGo(false);
@@ -267,6 +295,7 @@ export class CheckoutStore {
       this.forget();
       return;
     } catch (e) {
+      if (this.markProcessing(e, current)) throw new PaymentInProgress();
       const refused = ApiError.from(e);
       let status: CheckoutStatus | null;
       try {
@@ -292,6 +321,7 @@ export class CheckoutStore {
     if (!this.isBrowser || this.polling || !this.checkout()) return;
     this.polling = true;
     this.etag = null;
+    this.askAt = 0;
     this.onEnd = onEnd;
     document.addEventListener('visibilitychange', this.onVisibility);
     void this.tick();
@@ -301,6 +331,35 @@ export class CheckoutStore {
     this.polling = false;
     clearTimeout(this.timer);
     if (this.isBrowser) document.removeEventListener('visibilitychange', this.onVisibility);
+  }
+
+  /** Asks again now, also about a payment an expired checkout waits for (the buyer says it didn't go through). */
+  recheck(): void {
+    this.askAt = 0;
+    clearTimeout(this.timer);
+    void this.tick();
+  }
+
+  /**
+   * Whether an expired checkout is kept, because a Bitcoin payment of it is on its way: the API still accepts it, so a
+   * second order would be paid twice. The status doesn't say so; a cancel does (409 payment_processing), and changes
+   * nothing on a checkout that ran out. No answer keeps it too, to be asked again.
+   */
+  private async mayStillBePaid(current: SavedCheckout): Promise<boolean> {
+    if (!current.paymentMethods.some(m => m !== 'card')) return false;
+    if (Date.now() < this.askAt) return true;
+    this.askAt = Date.now() + EXPIRED_ASK_MS;
+    try {
+      await firstValueFrom(this.api.cancel(current.token));
+      return false;
+    } catch (e) {
+      const error = ApiError.from(e);
+      // checkout_paid: it settled at this moment, and the next poll says so.
+      if (this.markProcessing(e, current) || error.code === 'checkout_paid') return true;
+      if (error.status !== 0 && error.status !== 429 && error.status < 500) return false;
+      this.askAt = Date.now() + Math.max(error.retryAfter ?? 0, 60) * 1000;
+      return true;
+    }
   }
 
   private onEnd: (status: CheckoutStatus) => void = () => {};
@@ -315,7 +374,13 @@ export class CheckoutStore {
       this.etag = poll.etag;
       if (poll.status) {
         this.status.set(poll.status);
-        if (poll.status.status !== 'awaiting_payment') {
+        const kept = poll.status.status === 'expired' && (await this.mayStillBePaid(current));
+        if (!this.polling) return;
+        if (kept) {
+          // Without the ETag, so the next answer isn't "not changed" and it is asked about again in time.
+          this.etag = null;
+          wait = EXPIRED_POLL_MS;
+        } else if (poll.status.status !== 'awaiting_payment') {
           this.stopPolling();
           // Paid, or a cash-on-delivery order confirmed (from another tab, or the Buy button): a finished order, never
           // "expired".
@@ -348,8 +413,8 @@ export class CheckoutStore {
   }
 
   /**
-   * True the first time it is asked for the kept order, then never again for it: its items are bought, so the cart is
-   * emptied once. A cart filled after the order (the page opened again later) is the buyer's next one.
+   * True the first time it is asked for the kept order, then never again for it: its items are bought, so they leave the
+   * cart once. A cart filled after the order (the page opened again later) is the buyer's next one.
    */
   takeCartClear(): boolean {
     const order = this.completed();
@@ -359,7 +424,7 @@ export class CheckoutStore {
   }
 
   private complete(status: CheckoutStatus, checkout: SavedCheckout): void {
-    this.saveDone({ ...this.toCompleted(status, checkout.token, null), promo: checkout.promo ?? null });
+    this.saveDone({ ...this.toCompleted(status, checkout.token, null), promo: checkout.promo ?? null, items: checkout.items });
     this.forget();
   }
 
@@ -382,6 +447,7 @@ export class CheckoutStore {
       codFee: before?.codFee ?? null,
       instructions: before?.instructions ?? null,
       promo: before?.promo ?? null,
+      items: before?.items,
       cartCleared: before?.cartCleared ?? false,
     };
   }

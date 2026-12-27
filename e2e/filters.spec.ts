@@ -161,6 +161,55 @@ test.describe('filters sidebar', () => {
     await context.close();
   });
 
+  // By turn, so Honey has the first and the third: 5 products each, the only ones with a size.
+  const COMMAS = { ...SETUP, sizes: ['1,5 kg', '1', 'S\\M, 5 kg', '5 kg'] };
+
+  test('a value with a comma (or a backslash) is one value: counted, one chip, also after a reload and with a second one', async ({
+    page,
+    request,
+  }) => {
+    await config(request, COMMAS);
+    await page.goto(`${STORE}/c/honey`);
+    const sizes = sidebar(page).getByTestId('filter-field-size');
+    await sizes.getByRole('checkbox', { name: '1,5 kg (5)' }).check();
+    await expect(chips(page)).toHaveText(['Size: 1,5 kg ×']);
+    await expect(count(page)).toHaveText('5 products');
+
+    await page.reload();
+    await expect(chips(page)).toHaveText(['Size: 1,5 kg ×']);
+    await expect(count(page)).toHaveText('5 products');
+    await expect(sizes.getByRole('checkbox', { name: '1,5 kg (5)' })).toBeChecked();
+
+    await sizes.getByRole('checkbox', { name: 'S\\M, 5 kg (5)' }).check();
+    await expect(chips(page)).toHaveText(['Size: 1,5 kg ×', 'Size: S\\M, 5 kg ×']);
+    await expect(count(page)).toHaveText('10 products');
+    await page.reload();
+    await expect(chips(page)).toHaveText(['Size: 1,5 kg ×', 'Size: S\\M, 5 kg ×']);
+    await expect(count(page)).toHaveText('10 products');
+
+    await chips(page).first().click();
+    await expect(chips(page)).toHaveText(['Size: S\\M, 5 kg ×']);
+    await expect(count(page)).toHaveText('5 products');
+  });
+
+  test('a value with a comma, without JavaScript: the form and the chips keep it whole', async ({ browser, request }) => {
+    await config(request, COMMAS);
+    const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1280, height: 900 } });
+    const page = await context.newPage();
+    await page.goto(`${STORE}/c/honey`);
+    const sizes = sidebar(page).getByTestId('filter-field-size');
+    await sizes.getByRole('checkbox', { name: '1,5 kg' }).check();
+    await sizes.getByRole('checkbox', { name: 'S\\M, 5 kg' }).check();
+    await sidebar(page).getByRole('button', { name: 'Apply' }).click();
+    await expect(chips(page)).toHaveText(['Size: 1,5 kg ×', 'Size: S\\M, 5 kg ×']);
+    await expect(count(page)).toHaveText('10 products');
+    await expect(sizes.getByRole('checkbox', { name: '1,5 kg' })).toBeChecked();
+    await chips(page).last().click();
+    await expect(chips(page)).toHaveText(['Size: 1,5 kg ×']);
+    await expect(count(page)).toHaveText('5 products');
+    await context.close();
+  });
+
   test('a shared link with a brand or field the store no longer offers still opens, without them', async ({ page, request }) => {
     await config(request, { ...SETUP, showBrands: false, filterableFields: [] });
     await page.goto(`${STORE}/c/honey?brand=acme&f.size=S&priceMin=20`);

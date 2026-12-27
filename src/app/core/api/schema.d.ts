@@ -227,6 +227,15 @@ export interface paths {
             'application/json': components['schemas']['CheckoutStatusResponse'];
           };
         };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ProblemDetails'];
+          };
+        };
       };
     };
     delete?: never;
@@ -1059,6 +1068,7 @@ export interface components {
       canQuickAdd?: boolean;
       hasVariants?: boolean;
       priceFrom?: boolean;
+      kind?: string | null;
     };
     ProductSummaryResponsePagedResponse: {
       items?: components['schemas']['ProductSummaryResponse'][] | null;

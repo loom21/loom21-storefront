@@ -79,7 +79,7 @@ export function pagesIn(pages: PageSummary[], group: 'content' | 'legal'): PageS
 }
 
 /**
- * What a piece is (design pass section 6, F1), from its public custom field `kind`:
+ * What a piece is (design pass section 6, F1), from its public custom field `kind` (a grid's summary has it as `kind`):
  * - `original`: one of a kind; at stock 0 it is sold.
  * - `edition`: prints, cards, calendars; at stock 0 out of stock, and it can come back.
  * - `made-to-order`: made for the buyer; never a stock state. The cart shows while there is stock, else it is asked about.
@@ -116,11 +116,12 @@ export function isOriginalCategory(category: CategoryRef | null | undefined): bo
 const KINDS: Record<string, ArtworkKind> = { original: 'original', edition: 'edition', 'made-to-order': 'madeToOrder' };
 
 export function artworkKind(
-  product: Pick<ProductSummary, 'isService'> & { customFields?: CustomField[] | null },
+  product: Pick<ProductSummary, 'isService' | 'kind'> & { customFields?: CustomField[] | null },
   category: CategoryRef | null | undefined,
 ): ArtworkKind {
   const fields = artworkFields(product.customFields ?? []);
-  const kind = KINDS[(fields.kind ?? '').toLowerCase().replace(/[\s_]+/g, '-')] ?? (fields.madeToOrder ? 'madeToOrder' : null);
+  const kind =
+    KINDS[(fields.kind ?? text(product.kind) ?? '').toLowerCase().replace(/[\s_]+/g, '-')] ?? (fields.madeToOrder ? 'madeToOrder' : null);
   if (product.isService) return kind === 'madeToOrder' ? kind : 'edition';
   return kind ?? (isOriginalCategory(category) ? 'original' : 'edition');
 }

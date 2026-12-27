@@ -5,7 +5,7 @@ import { StorefrontApi } from '../api/storefront-api';
 import type { Checkout, CheckoutStatus, Payment, Quote } from '../api/types';
 import { TENANT, Tenant } from '../tenant/tenant';
 import { ServerClock } from '../server-clock';
-import { CheckoutStore, OrderAlreadyPlaced, PaymentInProgress } from './checkout.store';
+import { CheckoutStore, EXPIRED_ASK_MS, EXPIRED_POLL_MS, OrderAlreadyPlaced, PaymentInProgress } from './checkout.store';
 
 const tenant: Tenant = {
   id: 'cod-shop',
@@ -105,6 +105,7 @@ describe('cash on delivery in the checkout store', () => {
       codFee: 1.5,
       instructions: 'Pay the courier.',
       promo: null,
+      items: [{ productId: 1, quantity: 1 }],
     });
     expect(store.completed()).toEqual(order);
     expect(store.checkout()).toBeNull();
@@ -240,6 +241,54 @@ describe('a payment waiting for its confirmation', () => {
     expect(store.checkout()?.token).toBe('chk_1');
   });
 
+  it('a cancel refused for it keeps the checkout as processing: no second order, and its status is not asked', async () => {
+    const { store, api } = setup();
+    await store.start(request);
+    await store.pay('lightning');
+    api.cancel.mockReturnValue(processing() as never);
+
+    await expect(store.start({ ...request, note: 'changed' } as never)).rejects.toBeInstanceOf(PaymentInProgress);
+    expect(api.createCheckout).toHaveBeenCalledTimes(1);
+    expect(api.status).not.toHaveBeenCalled();
+    expect(store.checkout()).toMatchObject({ token: 'chk_1', processing: true });
+    expect(JSON.parse(sessionStorage.getItem('l21:checkout:cod-shop')!)).toMatchObject({ token: 'chk_1', processing: true });
+
+    // The next try knows it already.
+    await expect(store.start(request)).rejects.toBeInstanceOf(PaymentInProgress);
+    expect(api.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('the same when the buyer cancels, or the checkout is let go (release)', async () => {
+    for (const act of ['cancel', 'release'] as const) {
+      const { store, api } = setup();
+      await store.start(request);
+      api.cancel.mockReturnValue(processing() as never);
+      await expect(store[act]()).rejects.toBeInstanceOf(PaymentInProgress);
+      expect(store.checkout()).toMatchObject({ token: 'chk_1', processing: true });
+      expect(store.completed()).toBeNull();
+    }
+  });
+
+  it('cash on delivery refused for it: kept as processing, neither confirmed nor cancelled', async () => {
+    const { store, api } = setup();
+    await store.start(request);
+    api.pay.mockReturnValue(processing() as never);
+    await expect(store.confirmCashOnDelivery()).rejects.toBeInstanceOf(PaymentInProgress);
+    expect(store.checkout()).toMatchObject({ token: 'chk_1', processing: true });
+    expect(store.completed()).toBeNull();
+    expect(api.cancel).not.toHaveBeenCalled();
+  });
+
+  it('a card the API accepts does not: it was not asked about the Bitcoin payment', async () => {
+    const { store, api } = setup();
+    await store.start(request);
+    api.pay.mockReturnValueOnce(processing() as never);
+    await expect(store.pay('onchain')).rejects.toBeTruthy();
+    await store.pay('card');
+    expect(store.checkout()).toMatchObject({ processing: true, payment: { paymentId: 'cod_1' } });
+    await expect(store.start(request)).rejects.toBeInstanceOf(PaymentInProgress);
+  });
+
   it('a new payment the API accepts ends the wait', async () => {
     const { store, api } = setup();
     await store.start(request);
@@ -248,6 +297,72 @@ describe('a payment waiting for its confirmation', () => {
     expect(store.checkout()?.processing).toBe(true);
     await store.pay('lightning');
     expect(store.checkout()?.processing).toBeFalsy();
+  });
+});
+
+describe('a checkout that runs out', () => {
+  const refused = (code: string, httpStatus = 409) =>
+    throwError(() => new HttpErrorResponse({ status: httpStatus, error: { code } })) as never;
+  const expired = status({ status: 'expired', method: null, paymentStatus: null });
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  async function polled(cancel?: never) {
+    const { store, api } = setup(expired);
+    await store.start(request);
+    if (cancel) api.cancel.mockReturnValue(cancel);
+    const onEnd = vi.fn();
+    store.startPolling(onEnd);
+    await vi.advanceTimersByTimeAsync(0);
+    return { store, api, onEnd };
+  }
+
+  it('with no payment on its way: over, after asking once', async () => {
+    const { store, api, onEnd } = await polled();
+    expect(api.cancel).toHaveBeenCalledTimes(1);
+    expect(onEnd).toHaveBeenCalledWith(expired);
+    expect(store.checkout()).toBeNull();
+  });
+
+  it('with a Bitcoin payment on its way: kept, no second order, and finished once it is paid', async () => {
+    const { store, api, onEnd } = await polled(refused('payment_processing'));
+    expect(onEnd).not.toHaveBeenCalled();
+    expect(store.checkout()).toMatchObject({ token: 'chk_1', processing: true });
+    await expect(store.start(request)).rejects.toBeInstanceOf(PaymentInProgress);
+
+    // Polled on, but asked about the payment only now and then.
+    await vi.advanceTimersByTimeAsync(EXPIRED_POLL_MS * 3);
+    expect(api.status.mock.calls.length).toBeGreaterThan(2);
+    expect(api.cancel).toHaveBeenCalledTimes(1);
+
+    api.status.mockReturnValue(of({ status: status({ status: 'paid', method: 'onchain', paymentStatus: null }), etag: null }));
+    await vi.advanceTimersByTimeAsync(EXPIRED_POLL_MS);
+    expect(onEnd.mock.calls[0][0].status).toBe('paid');
+    expect(store.completed()).toMatchObject({ orderNumber: '0000000318', items: request.items });
+    expect(api.createCheckout).toHaveBeenCalledTimes(1);
+  });
+
+  it('that payment is given up: let go at the next asking, or at once when the buyer asks', async () => {
+    for (const ask of ['wait', 'recheck']) {
+      const { store, api, onEnd } = await polled(refused('payment_processing'));
+      api.cancel.mockReturnValue(of(expired));
+      if (ask === 'recheck') store.recheck();
+      await vi.advanceTimersByTimeAsync(ask === 'recheck' ? 0 : EXPIRED_ASK_MS + EXPIRED_POLL_MS);
+      expect(onEnd).toHaveBeenCalledTimes(1);
+      expect(store.checkout()).toBeNull();
+    }
+  });
+
+  it('no answer keeps it to be asked again; any other refusal ends it', async () => {
+    const lost = await polled(refused('internal_error', 500));
+    expect(lost.store.checkout()?.token).toBe('chk_1');
+    lost.api.cancel.mockReturnValue(of(expired));
+    await vi.advanceTimersByTimeAsync(60_000 + EXPIRED_POLL_MS);
+    expect(lost.onEnd).toHaveBeenCalledTimes(1);
+
+    const over = await polled(refused('not_found', 404));
+    expect(over.store.checkout()).toBeNull();
+    expect(over.onEnd).toHaveBeenCalledTimes(1);
   });
 });
 
