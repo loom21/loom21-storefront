@@ -78,6 +78,7 @@ test("two hosted stores don't share a cart", async ({ page }) => {
   await page.goto(at('bees', '/p/raw-honey'));
   await page.waitForLoadState('networkidle');
   await page.getByTestId('add-to-cart').click();
+  await expect(page.getByText('Added to your cart')).toBeVisible();
   await page.goto(at('bees', '/cart'));
   await expect(page.getByTestId('cart-count')).toHaveText('1');
 

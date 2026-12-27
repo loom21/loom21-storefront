@@ -547,9 +547,7 @@ test.describe('cart and checkout', () => {
     await toPayment(page);
     await expect(page.getByTestId('lightning')).toBeVisible();
     await mock(request, '/__test/processing');
-    await page.goto('/p/beeswax-candle');
-    await page.waitForLoadState('networkidle');
-    await page.getByTestId('add-to-cart').click();
+    await addToCart(page, 'beeswax-candle');
     await page.goto('/checkout');
     await page.getByTestId('email').fill('maria@example.com');
     await page.getByTestId('shipping-1').check();
