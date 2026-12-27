@@ -89,9 +89,9 @@ const AVAILABLE_GRID = 12;
       @let layout = config.layout();
       <!--
       The hero switch: full (the photo, its caption and the tagline under the theme's divider), split (the photo beside
-      the tagline and the link as a button: SplitHeroComponent) or none (name, description).
+      the tagline and the link as a button: SplitHeroComponent) or none (name, description). See heroStyle.
     -->
-      @if (layout.hero === 'full') {
+      @if (heroStyle() === 'full') {
         @let hero = store?.heroImage;
         @if (hero || heroLink()) {
           <div class="ghero" [class.ghero--bare]="!hero" data-testid="hero">
@@ -120,10 +120,10 @@ const AVAILABLE_GRID = 12;
             }
           </app-section-heading>
         </section>
-      } @else if (layout.hero === 'split') {
+      } @else if (heroStyle() === 'split') {
         <app-split-hero
           [image]="store?.heroImage ?? null"
-          [tagline]="tagline()"
+          [tagline]="splitLines()"
           [storeName]="store?.name ?? ''"
           [heroLink]="heroLink()"
           [linkText]="heroText()"
@@ -439,8 +439,21 @@ export class HomePage {
     }),
   );
   readonly shipping = computed(() => this.config.pages().find(p => p.type === 'shipping') ?? null);
+  /** The hero as this store shows it: split-photo is split with a hero picture, else none. */
+  readonly heroStyle = computed(() => {
+    const style = this.config.layout().hero;
+    if (style !== 'split-photo') return style;
+    return this.config.store()?.heroImage ? 'split' : 'none';
+  });
+  /** The split hero's text. In a split-photo theme without a tagline: the name and description it shows without a picture. */
+  readonly splitLines = computed(() => {
+    const store = this.config.store();
+    const lines = this.tagline();
+    if (lines.length || this.config.layout().hero !== 'split-photo') return lines;
+    return [store?.name ?? '', store?.seoDescription ?? ''];
+  });
   /** The split hero shows the store's hero picture. */
-  readonly splitPicture = computed(() => this.config.layout().hero === 'split' && !!this.config.store()?.heroImage);
+  readonly splitPicture = computed(() => this.heroStyle() === 'split' && !!this.config.store()?.heroImage);
 
   readonly data = toSignal<HomeData>(
     (this.config.gallery() ? this.gallery() : this.default()).pipe(
@@ -469,7 +482,7 @@ export class HomePage {
       title: store?.seoTitle || store?.name || '',
       description: store?.seoDescription,
       path: '/',
-      image: this.config.layout().hero !== 'none' ? (store?.heroImage?.large ?? store?.logoUrl) : store?.logoUrl,
+      image: this.heroStyle() !== 'none' ? (store?.heroImage?.large ?? store?.logoUrl) : store?.logoUrl,
     });
   }
 

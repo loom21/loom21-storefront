@@ -30,6 +30,53 @@ test.beforeEach(async ({ request }) => {
   await request.post(`${MOCK}/__test/reset`, { data: {} });
 });
 
+test.describe('default theme hero', () => {
+  const heroImage = {
+    thumb: `${MOCK}/img/shop/400/225.svg`,
+    normal: `${MOCK}/img/shop/1600/900.svg`,
+    large: `${MOCK}/img/shop/3200/1800.svg`,
+    width: null,
+    height: null,
+  };
+
+  test('without a photo the home keeps the name and description, a tagline or not', async ({ page, request }) => {
+    await config(request, { tagline: 'Honey from our own hives' });
+    await page.goto('/');
+    await expect(page.locator('section.hero').getByRole('heading', { level: 1 })).toHaveText('Bee shop');
+    await expect(page.getByTestId('split-hero')).toHaveCount(0);
+  });
+
+  test('a photo and a tagline: the photo beside the text, on top of it on a phone', async ({ page, request }) => {
+    await config(request, { heroImage, tagline: 'Honey from our own hives\nJarred by hand' });
+    await page.goto('/');
+    const hero = page.getByTestId('split-hero');
+    const picture = hero.getByTestId('hero-picture');
+    await expect(page.locator('h1')).toHaveCount(1);
+    await expect(hero.getByRole('heading', { level: 1 })).toHaveText('Honey from our own hives');
+    await expect(hero.locator('.shero__sub')).toHaveText('Jarred by hand');
+    await expect(page.locator('section.hero')).toHaveCount(0);
+    await expect(page.locator('img[loading="eager"]')).toHaveCount(0);
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', heroImage.large);
+    const wide = { pic: (await picture.boundingBox())!, text: (await hero.locator('.shero__text').boundingBox())! };
+    expect(wide.text.x).toBeGreaterThan(wide.pic.x + wide.pic.width);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const phone = { pic: (await picture.boundingBox())!, text: (await hero.locator('.shero__text').boundingBox())! };
+    expect(phone.text.y).toBeGreaterThanOrEqual(phone.pic.y + phone.pic.height);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+
+  test('a photo without a tagline: the name and description beside it', async ({ page, request }) => {
+    await config(request, { heroImage });
+    const answer = await request.get(`${MOCK}/storefront/v1/store`, { headers: { 'Loom21-Publishable-Key': 'l21_pk_live_test' } });
+    const store = await answer.json();
+    await page.goto('/');
+    const hero = page.getByTestId('split-hero');
+    await expect(hero.getByRole('heading', { level: 1 })).toHaveText(store.name);
+    await expect(hero.locator('.shero__sub')).toHaveText(store.seoDescription);
+  });
+});
+
 test.describe('theme settings', () => {
   // Dark on the device: colorScheme light must keep the light look.
   test.use({ colorScheme: 'dark' });

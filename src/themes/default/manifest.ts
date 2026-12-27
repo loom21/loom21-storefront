@@ -10,8 +10,8 @@ export const DEFAULT_THEME: ThemeManifest = {
   layout: {
     header: 'split',
     nav: 'pages',
-    // No hero photo: the store's name and description.
-    hero: 'none',
+    // The merchant's hero photo beside the text (as market's); without one, the store's name and description.
+    hero: 'split-photo',
     home: ['collections-bar', 'spotlights', 'new'],
     // The default grid fills columns of at least 200px: 5 on a desktop, 3 on a tablet, 1 on a phone.
     grid: { desktop: 5, tablet: 3, phone: 1, density: 'airy' },

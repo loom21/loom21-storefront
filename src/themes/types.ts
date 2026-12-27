@@ -15,8 +15,9 @@ export type NavSource = 'pages' | 'collections' | 'both';
 /**
  * full: the hero photo with its caption and the tagline under it. none: the store's name and description. split: the
  * photo beside the tagline and the hero link as a button; a band without the photo, nothing without any (SplitHeroComponent).
+ * split-photo: split while the store has a hero photo, else none (default: a store without one looks as it always did).
  */
-export type HeroStyle = 'full' | 'split' | 'none';
+export type HeroStyle = 'full' | 'split' | 'split-photo' | 'none';
 /**
  * collections-bar: the categories as links. collections-grid: a tile per category (its picture or a placeholder, its name
  * and product count). new: the newest products (newCount of them). journal: later, nothing yet.
