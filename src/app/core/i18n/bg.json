@@ -101,6 +101,8 @@
   "cart.remove": "Премахни",
   "cart.removeItem": "Премахни {name}",
   "cart.subtotal": "Междинна сума",
+  "cart.subtotalBeforeVat": "Междинна сума (без ДДС)",
+  "cart.beforeVat": "Цените тук са без ДДС; общата сума е с ДДС.",
   "cart.shipping": "Доставка",
   "cart.shippingLater": "Избира се при поръчката",
   "cart.vat": "ДДС {rate}%",

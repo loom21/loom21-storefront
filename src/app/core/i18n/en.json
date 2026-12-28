@@ -101,6 +101,8 @@
   "cart.remove": "Remove",
   "cart.removeItem": "Remove {name}",
   "cart.subtotal": "Subtotal",
+  "cart.subtotalBeforeVat": "Subtotal (before VAT)",
+  "cart.beforeVat": "Prices here are before VAT; the total includes it.",
   "cart.shipping": "Shipping",
   "cart.shippingLater": "Chosen at checkout",
   "cart.vat": "VAT {rate}%",

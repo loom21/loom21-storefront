@@ -105,9 +105,11 @@
                       <small class="muted choice__note">{{ 'checkout.cod.notWithShipping' | t }}</small>
                     }
                   </span>
-                  <span class="choice__price" [attr.data-testid]="'shipping-price-' + m.id">{{
-                    m.price > 0 ? config.price(m.price, null) : ''
-                  }}</span>
+                  <span class="choice__price" [attr.data-testid]="'shipping-price-' + m.id">
+                    @if (m.price > 0) {
+                      {{ config.price(m.price, null) }} <small>{{ config.vatNote() }}</small>
+                    }
+                  </span>
                 </label>
               }
               @if (invalid('shippingMethodId')) {
@@ -197,7 +199,9 @@
                 <span
                   >{{ 'checkout.cod.option' | t }}
                   @if (c.fee > 0) {
-                    <span class="muted">{{ 'checkout.cod.optionFee' | t: { fee: config.price(c.fee, null) } }}</span>
+                    <span class="muted">{{
+                      'checkout.cod.optionFee' | t: { fee: (config.price(c.fee, null) + ' ' + config.vatNote()).trim() }
+                    }}</span>
                   }
                   <small id="cod-note" class="muted choice__note" data-testid="cod-note">
                     @if (codUnavailable(); as reason) {
@@ -228,9 +232,12 @@
                 </li>
               }
             </ul>
+            @if (q.vat.amount > 0) {
+              <p class="muted small checkout__vat" data-testid="checkout-before-vat">{{ 'cart.beforeVat' | t }}</p>
+            }
             <app-promo-code [quote]="q" />
             <dl class="totals">
-              <dt>{{ 'cart.subtotal' | t }}</dt>
+              <dt>{{ (q.vat.amount > 0 ? 'cart.subtotalBeforeVat' : 'cart.subtotal') | t }}</dt>
               <dd>{{ config.amount(q.subtotal) }}</dd>
               @if (promo(); as p) {
                 @if (p.amount > 0) {
@@ -253,8 +260,10 @@
                 <dt>{{ 'cart.vat' | t: { rate: q.vat.rate } }}</dt>
                 <dd>{{ config.amount(q.vat.amount) }}</dd>
               }
-              <dt class="totals__total">{{ (isCod() ? 'checkout.cod.total' : 'cart.total') | t }}</dt>
-              <dd class="totals__total" data-testid="checkout-total">{{ config.amount(q.total, q.totalSats) }}</dd>
+              <div class="totals__total">
+                <dt>{{ (isCod() ? 'checkout.cod.total' : 'cart.total') | t }}</dt>
+                <dd data-testid="checkout-total">{{ config.amount(q.total, q.totalSats) }}</dd>
+              </div>
             </dl>
           } @else if (cart.promo() || cart.promoRefusal()) {
             <!-- No quote (it failed): the code still shows, and can be taken away. -->

@@ -608,6 +608,13 @@ textarea {
   margin: 0;
   text-align: right;
 }
+/* A row of its own, for a long value (the total with its sats, words): it would leave the other labels too little room. */
+.totals > div {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
 .totals__total {
   font-weight: 700;
   font-size: 1.1rem;
@@ -726,7 +733,8 @@ textarea {
 .checkout__summary .totals {
   max-width: none;
 }
-.checkout__summary .section__title {
+.checkout__summary .section__title,
+.checkout__vat {
   margin: 0;
 }
 fieldset {

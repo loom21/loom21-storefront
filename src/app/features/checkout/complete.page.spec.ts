@@ -92,6 +92,7 @@ describe('the confirmation page and the cart', () => {
     expect(line?.textContent).toContain('SAVE10');
     // What the buyer saved, with VAT: 3.60 + 20%.
     expect(line?.textContent).toContain('4.32');
+    expect(line?.textContent).toContain('(incl. 20% VAT)');
     expect(cart.promo()).toBeNull();
   });
 

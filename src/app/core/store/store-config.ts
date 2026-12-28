@@ -218,6 +218,12 @@ export class StoreConfig {
     return store ? formatPrice(this.display(), amount, store.currency, sats, this.i18n.locale) : '';
   }
 
+  /** "incl. 20% VAT", beside a price that has it; empty when the store charges none. */
+  readonly vatNote = computed(() => {
+    const vat = this.store()?.vat;
+    return vat?.charged ? this.i18n.t('price.inclVat', { rate: vat.rate }) : '';
+  });
+
   /** The price with VAT, as a number (for JSON-LD). */
   gross(amount: number): number {
     const store = this.store();
