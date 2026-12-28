@@ -286,7 +286,7 @@ test.describe('gallery theme', () => {
     await expect(print).toHaveAttribute('alt', '');
     await expect(print).toHaveAttribute('aria-hidden', 'true');
     await expect(print).toHaveAttribute('src', '/themes/rosha/cyanotype-botanicals.svg');
-    await expect(print).toHaveCSS('opacity', '0.16');
+    await expect(print).toHaveCSS('opacity', '0.09');
     // H1: masked to the two edges (opaque at the ends, clear in the middle).
     // Desktop: the plan's stops, in % of the print.
     await expect(print).toHaveCSS(
@@ -615,7 +615,7 @@ test.describe('gallery theme', () => {
     await page.goto(`${GALLERY}/p/pulsatilla-vulgaris`);
     await page.waitForLoadState('networkidle');
     await expect(page.getByTestId('product-price')).toHaveText('€120.00');
-    await expect(page.getByTestId('sats')).toHaveText(/^\s*or ≈ [\d,]+ sats with Bitcoin \(Lightning\)\s*$/);
+    await expect(page.getByTestId('sats')).toHaveText(/^\s*or ≈ [\d,]+\ssats with Bitcoin \(Lightning\)\s*$/);
     await expect(page.getByTestId('status')).toHaveText('Available · one of a kind');
     const assurances = page.getByTestId('assurances');
     await expect(assurances).toContainText('Pay by card or with Bitcoin (Lightning)');

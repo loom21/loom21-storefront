@@ -184,6 +184,8 @@ export class CheckoutPage {
    */
   private steeredFrom: { id: number | null } | null = null;
   private steering = false;
+  /** Says that choosing cash on delivery changed the delivery method, or that another must be picked, until the buyer picks one. */
+  readonly steered = signal<string | null>(null);
 
   constructor() {
     inject(SeoService).set({ title: `${this.i18n.t('checkout.title')} | ${this.config.store()?.name ?? ''}`, noindex: true });
@@ -225,11 +227,20 @@ export class CheckoutPage {
       if (allowed.length === 1 || current) {
         this.steeredFrom ??= { id: this.shippingId() };
         this.steer(allowed.length === 1 ? allowed[0].id : null);
+        this.steered.set(current ? this.steeredText(current.name, allowed.length === 1 ? allowed[0] : null) : null);
       }
     });
     this.form.controls.shippingMethodId.valueChanges.subscribe(() => {
-      if (!this.steering) this.steeredFrom = null;
+      if (this.steering) return;
+      this.steeredFrom = null;
+      this.steered.set(null);
     });
+  }
+
+  private steeredText(old: string, to: { name: string; price: number } | null): string {
+    if (!to) return this.i18n.t('checkout.cod.chooseDelivery', { old });
+    const price = to.price > 0 ? ` (${`${this.config.price(to.price, null)} ${this.config.vatNote()}`.trim()})` : '';
+    return this.i18n.t('checkout.cod.deliveryChanged', { name: to.name, price, old });
   }
 
   /** Changes the delivery method for the buyer (not their own pick). */
@@ -308,6 +319,11 @@ export class CheckoutPage {
     const errors = this.form.controls[name].errors ?? {};
     if (errors['maxlength']) return this.i18n.t('form.tooLong', { n: errors['maxlength'].requiredLength });
     return this.i18n.t(errors['email'] ? 'checkout.invalidEmail' : 'checkout.required');
+  }
+
+  /** The field's hint and its error, for its aria-describedby; null when it has neither. */
+  describedBy(name: keyof typeof this.form.controls, hint: string | null = null): string | null {
+    return [hint, this.invalid(name) ? `${name}-error` : null].filter(Boolean).join(' ') || null;
   }
 
   /** The phone, required for cash on delivery when the store says so: spaces alone are no phone (the request trims them). */

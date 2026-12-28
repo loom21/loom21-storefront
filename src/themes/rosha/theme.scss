@@ -35,7 +35,8 @@ $root: ":root:where([data-theme='rosha'])";
     max-width: none;
     height: auto;
     transform: translateX(-50%);
-    opacity: 0.16;
+    /* Faint: some of it is behind the outer columns' text. */
+    opacity: 0.09;
     pointer-events: none;
     /*
      * H1 (loom21 docs/SIGNATURE_PLAN.md, section 6): the print only at the two edges, clear behind the columns in the middle.

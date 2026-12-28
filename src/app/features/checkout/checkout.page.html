@@ -53,18 +53,25 @@
                 required
                 data-testid="email"
                 [attr.aria-invalid]="invalid('email')"
-                aria-describedby="email-hint"
+                [attr.aria-describedby]="describedBy('email', 'email-hint')"
               />
               <small id="email-hint" class="muted">{{ 'checkout.emailHint' | t }}</small>
               @if (fieldError('email'); as e) {
-                <small class="field__error">{{ e }}</small>
+                <small class="field__error" id="email-error">{{ e }}</small>
               }
             </label>
             <label class="field">
               <span>{{ 'checkout.name' | t }}</span>
-              <input type="text" formControlName="name" autocomplete="name" data-testid="name" [attr.aria-invalid]="invalid('name')" />
+              <input
+                type="text"
+                formControlName="name"
+                autocomplete="name"
+                data-testid="name"
+                [attr.aria-invalid]="invalid('name')"
+                [attr.aria-describedby]="describedBy('name')"
+              />
               @if (fieldError('name'); as e) {
-                <small class="field__error">{{ e }}</small>
+                <small class="field__error" id="name-error">{{ e }}</small>
               }
             </label>
             <label class="field">
@@ -76,19 +83,19 @@
                 data-testid="phone"
                 [required]="phoneRequired()"
                 [attr.aria-invalid]="invalid('phone')"
-                [attr.aria-describedby]="phoneRequired() ? 'phone-hint' : null"
+                [attr.aria-describedby]="describedBy('phone', phoneRequired() ? 'phone-hint' : null)"
               />
               @if (phoneRequired()) {
                 <small id="phone-hint" class="muted">{{ 'checkout.cod.phoneHint' | t }}</small>
               }
               @if (fieldError('phone'); as e) {
-                <small class="field__error" data-testid="phone-error">{{ e }}</small>
+                <small class="field__error" id="phone-error" data-testid="phone-error">{{ e }}</small>
               }
             </label>
           </fieldset>
 
           @if (shippingMethods().length) {
-            <fieldset data-testid="shipping">
+            <fieldset data-testid="shipping" [attr.aria-describedby]="describedBy('shippingMethodId')">
               <legend>{{ 'checkout.delivery' | t }} *</legend>
               @for (m of shippingMethods(); track m.id) {
                 <label class="choice" [class.choice--disabled]="shippingBlocked(m.allowsCashOnDelivery)">
@@ -113,7 +120,7 @@
                 </label>
               }
               @if (invalid('shippingMethodId')) {
-                <small class="field__error">{{ 'checkout.required' | t }}</small>
+                <small class="field__error" id="shippingMethodId-error">{{ 'checkout.required' | t }}</small>
               }
             </fieldset>
           }
@@ -123,51 +130,86 @@
               <legend>{{ 'checkout.address' | t }}</legend>
               <label class="field">
                 <span>{{ 'checkout.line1' | t }} *</span>
-                <input type="text" formControlName="line1" autocomplete="address-line1" [attr.aria-invalid]="invalid('line1')" />
+                <input
+                  type="text"
+                  formControlName="line1"
+                  autocomplete="address-line1"
+                  [attr.aria-invalid]="invalid('line1')"
+                  [attr.aria-describedby]="describedBy('line1')"
+                />
                 @if (fieldError('line1'); as e) {
-                  <small class="field__error">{{ e }}</small>
+                  <small class="field__error" id="line1-error">{{ e }}</small>
                 }
               </label>
               <label class="field">
                 <span>{{ 'checkout.line2' | t }}</span>
-                <input type="text" formControlName="line2" autocomplete="address-line2" [attr.aria-invalid]="invalid('line2')" />
+                <input
+                  type="text"
+                  formControlName="line2"
+                  autocomplete="address-line2"
+                  [attr.aria-invalid]="invalid('line2')"
+                  [attr.aria-describedby]="describedBy('line2')"
+                />
                 @if (fieldError('line2'); as e) {
-                  <small class="field__error">{{ e }}</small>
+                  <small class="field__error" id="line2-error">{{ e }}</small>
                 }
               </label>
               <div class="row">
                 <label class="field">
                   <span>{{ 'checkout.postcode' | t }}</span>
-                  <input type="text" formControlName="postcode" autocomplete="postal-code" [attr.aria-invalid]="invalid('postcode')" />
+                  <input
+                    type="text"
+                    formControlName="postcode"
+                    autocomplete="postal-code"
+                    [attr.aria-invalid]="invalid('postcode')"
+                    [attr.aria-describedby]="describedBy('postcode')"
+                  />
                   @if (fieldError('postcode'); as e) {
-                    <small class="field__error">{{ e }}</small>
+                    <small class="field__error" id="postcode-error">{{ e }}</small>
                   }
                 </label>
                 <label class="field">
                   <span>{{ 'checkout.city' | t }} *</span>
-                  <input type="text" formControlName="city" autocomplete="address-level2" [attr.aria-invalid]="invalid('city')" />
+                  <input
+                    type="text"
+                    formControlName="city"
+                    autocomplete="address-level2"
+                    [attr.aria-invalid]="invalid('city')"
+                    [attr.aria-describedby]="describedBy('city')"
+                  />
                   @if (fieldError('city'); as e) {
-                    <small class="field__error">{{ e }}</small>
+                    <small class="field__error" id="city-error">{{ e }}</small>
                   }
                 </label>
               </div>
               <label class="field">
                 <span>{{ 'checkout.region' | t }}</span>
-                <input type="text" formControlName="region" autocomplete="address-level1" [attr.aria-invalid]="invalid('region')" />
+                <input
+                  type="text"
+                  formControlName="region"
+                  autocomplete="address-level1"
+                  [attr.aria-invalid]="invalid('region')"
+                  [attr.aria-describedby]="describedBy('region')"
+                />
                 @if (fieldError('region'); as e) {
-                  <small class="field__error">{{ e }}</small>
+                  <small class="field__error" id="region-error">{{ e }}</small>
                 }
               </label>
               <label class="field">
                 <span>{{ 'checkout.country' | t }} *</span>
-                <select formControlName="country" autocomplete="country" [attr.aria-invalid]="invalid('country')">
+                <select
+                  formControlName="country"
+                  autocomplete="country"
+                  [attr.aria-invalid]="invalid('country')"
+                  [attr.aria-describedby]="describedBy('country')"
+                >
                   <option value=""></option>
                   @for (c of countries; track c.code) {
                     <option [value]="c.code">{{ c.name }}</option>
                   }
                 </select>
                 @if (invalid('country')) {
-                  <small class="field__error">{{ 'checkout.required' | t }}</small>
+                  <small class="field__error" id="country-error">{{ 'checkout.required' | t }}</small>
                 }
               </label>
             </fieldset>
@@ -214,6 +256,9 @@
                   </small>
                 </span>
               </label>
+              @if (isCod() && steered(); as text) {
+                <p class="notice small" role="status" data-testid="cod-steered">{{ text }}</p>
+              }
               @if (isCod() && c.instructions) {
                 <p class="notice small" data-testid="cod-instructions">{{ c.instructions }}</p>
               }

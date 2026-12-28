@@ -22,8 +22,9 @@ export function formatFiat(amount: number, currency: string, locale: string): st
   }
 }
 
+/** "13,450 sats", with a no-break space: in a narrow tile the unit never wraps apart from its number. */
 export function formatSats(sats: number, locale: string): string {
-  return new Intl.NumberFormat(locale).format(Math.round(sats)) + (locale.startsWith('bg') ? ' сат.' : ' sats');
+  return new Intl.NumberFormat(locale).format(Math.round(sats)) + (locale.startsWith('bg') ? '\u00a0сат.' : '\u00a0sats');
 }
 
 /** "€12.00 · 13,450 sats", or one of the two. Sats are left out when the API gave none. */
