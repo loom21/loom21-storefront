@@ -116,19 +116,23 @@ import { PromoCodeComponent } from '../../shared/promo-code.component';
               }
             }
             @if (config.store()?.shippingMethods?.length) {
-              <dt>{{ 'cart.shipping' | t }}</dt>
-              @if (promo()?.type === 'free_delivery') {
-                <dd data-testid="cart-free-delivery">{{ 'promo.freeDelivery' | t }}</dd>
-              } @else {
-                <dd class="muted">{{ 'cart.shippingLater' | t }}</dd>
-              }
+              <div>
+                <dt>{{ 'cart.shipping' | t }}</dt>
+                @if (promo()?.type === 'free_delivery') {
+                  <dd data-testid="cart-free-delivery">{{ 'promo.freeDelivery' | t }}</dd>
+                } @else {
+                  <dd class="muted">{{ 'cart.shippingLater' | t }}</dd>
+                }
+              </div>
             }
             @if (q.vat.amount > 0) {
               <dt>{{ 'cart.vat' | t: { rate: q.vat.rate } }}</dt>
               <dd>{{ config.amount(q.vat.amount) }}</dd>
             }
-            <dt class="totals__total">{{ 'cart.total' | t }}</dt>
-            <dd class="totals__total" data-testid="cart-total">{{ config.amount(q.total, q.totalSats) }}</dd>
+            <div class="totals__total">
+              <dt>{{ 'cart.total' | t }}</dt>
+              <dd data-testid="cart-total">{{ config.amount(q.total, q.totalSats) }}</dd>
+            </div>
           </dl>
           <p class="muted small">{{ 'cart.pricesExplained' | t }}</p>
           @if (!config.canOrder()) {

@@ -389,6 +389,33 @@ test.describe('cart and checkout', () => {
     await expect(page.getByTestId('add-to-cart')).toBeDisabled();
   });
 
+  test('on a phone the totals keep each label on one line', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    for (const [store, product, subtotal] of [
+      ['', 'raw-honey', 'Subtotal (before VAT)'],
+      [BG, 'raw-honey', 'Междинна сума (без ДДС)'],
+      ['http://localhost:4103', 'pulsatilla-vulgaris', 'Subtotal (before VAT)'],
+    ]) {
+      await page.goto(`${store}/p/${product}`);
+      await page.waitForLoadState('networkidle');
+      await page.getByTestId('add-to-cart').click();
+      await expect(page.getByTestId('cart-count')).toHaveText('1');
+      for (const path of ['/cart', '/checkout']) {
+        await page.goto(`${store}${path}`);
+        const labels = page.locator('.totals dt');
+        await expect(labels.first()).toHaveText(subtotal);
+        const lines = await labels.evaluateAll(all =>
+          all.map(label => {
+            const range = document.createRange();
+            range.selectNodeContents(label);
+            return new Set([...range.getClientRects()].map(r => Math.round(r.top))).size;
+          }),
+        );
+        expect(lines, `${store}${path}`).toEqual(lines.map(() => 1));
+      }
+    }
+  });
+
   test('a Bitcoin payment waiting for confirmation: nothing offers to pay again, also after a reload', async ({ page }) => {
     await toPayment(page);
     await page.getByTestId('other-way').click();

@@ -260,8 +260,10 @@
                 <dt>{{ 'cart.vat' | t: { rate: q.vat.rate } }}</dt>
                 <dd>{{ config.amount(q.vat.amount) }}</dd>
               }
-              <dt class="totals__total">{{ (isCod() ? 'checkout.cod.total' : 'cart.total') | t }}</dt>
-              <dd class="totals__total" data-testid="checkout-total">{{ config.amount(q.total, q.totalSats) }}</dd>
+              <div class="totals__total">
+                <dt>{{ (isCod() ? 'checkout.cod.total' : 'cart.total') | t }}</dt>
+                <dd data-testid="checkout-total">{{ config.amount(q.total, q.totalSats) }}</dd>
+              </div>
             </dl>
           } @else if (cart.promo() || cart.promoRefusal()) {
             <!-- No quote (it failed): the code still shows, and can be taken away. -->
