@@ -9,28 +9,8 @@ import { I18n } from '../i18n/i18n.service';
 import { THEME_STYLES, TENANT } from '../tenant/tenant';
 import { resolveTheme, themeAttributes } from '../../../themes/registry';
 import type { LayoutSwitches, ResolvedTheme, SlotName } from '../../../themes/types';
-import { defaultAccentRoles } from './accent';
+import { MARKET_ROLES, defaultAccentRoles, galleryAccentRoles } from './accent';
 import { storeIconHref } from './store-icon';
-
-/**
- * The gallery theme's colour roles, derived from the merchant's accent (a #rrggbb colour) so that any accent works. The
- * ratios give the design plan's values for the default Prussian blue (#24456e). In light mode the links (--accent-ink)
- * are the accent itself. In dark mode they are mostly white: at 30% they stay above 5:1 on the dark --bg and --surface
- * even for a black accent. The market theme uses them too, its soft dark role mixed with its own dark ground.
- */
-export function galleryAccentRoles(accent: string, darkGround = '#14202e'): Record<string, string> {
-  return {
-    '--store-accent': accent,
-    '--store-accent-deep': `color-mix(in oklab, ${accent} 85%, black)`,
-    '--store-accent-soft': `color-mix(in oklab, ${accent} 14%, white)`,
-    '--store-accent-deep-dark': `color-mix(in oklab, ${accent} 65%, black)`,
-    '--store-accent-soft-dark': `color-mix(in oklab, ${accent} 40%, ${darkGround})`,
-    '--store-accent-ink-dark': `color-mix(in oklab, ${accent} 30%, white)`,
-  };
-}
-
-/** The market theme's dark --surface (src/themes/market/theme.scss), which its soft dark accent is mixed with. */
-const MARKET_DARK_GROUND = '#1a1d21';
 
 /** A demo store's robots meta, on every page (loom21 D2). */
 export const DEMO_ROBOTS = 'noindex,nofollow';
@@ -142,7 +122,7 @@ export class StoreConfig {
       // -dark ones), so they are not set as --accent-* directly.
       const market = theme.lineage.includes('market');
       if (gallery || market)
-        for (const [name, value] of Object.entries(galleryAccentRoles(accent, market ? MARKET_DARK_GROUND : undefined)))
+        for (const [name, value] of Object.entries(galleryAccentRoles(accent, market ? MARKET_ROLES : undefined)))
           html.style.setProperty(name, value);
       else if (theme.id === 'default')
         for (const [name, value] of Object.entries(defaultAccentRoles(accent))) html.style.setProperty(name, value);

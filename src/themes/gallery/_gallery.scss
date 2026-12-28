@@ -118,16 +118,17 @@
  *
  * Colour roles instead of one accent. --accent: buttons, bands, the cart count. --accent-deep: button hover, the
  * footer's base. --accent-soft: the status pill, chips, selection. --accent-ink: links, the current item, eyebrows,
- * icons, the focus ring. --accent-text: text on --accent. The deep, soft and dark-mode values are derived from the
- * merchant's accent with color-mix (StoreConfig, galleryAccentRoles); the fallbacks here are Prussian blue's.
+ * icons, the focus ring. --accent-text: text on --accent; --accent-text-soft: the footer's quieter text. All are derived
+ * from the merchant's accent so that any accent reads (galleryAccentRoles); the fallbacks here are Prussian blue's.
  */
   #{$root},
   #{$root} body {
     --accent: var(--store-accent, #24456e);
     --accent-deep: var(--store-accent-deep, #1b3554);
     --accent-soft: var(--store-accent-soft, #dfe5ec);
-    --accent-ink: var(--accent);
-    --accent-text: #f4f1ea;
+    --accent-ink: var(--store-accent-ink, #24456e);
+    --accent-text: var(--store-accent-text, #f4f1ea);
+    --accent-text-soft: var(--store-accent-text-soft, #cbccce);
     --bg: #f4f1ea;
     --fg: #22211f;
     /* 5.7:1 on --bg, 5.1:1 on --surface */
@@ -283,6 +284,12 @@
     /* The base's primary button, also as a link (a's colour above would win). Before the dark rule, which changes it. */
     .button--primary {
       color: var(--accent-text);
+    }
+    /* As .btn: the deep accent, which the text reads on (the base brightens the accent instead). */
+    .button--primary:hover {
+      border-color: var(--accent-deep);
+      background: var(--accent-deep);
+      filter: none;
     }
     /* A button that reads as a link. */
     .link-button {
@@ -581,7 +588,8 @@
 
     /*
    * Footer (decision 13): an --accent band with four columns (brand, Shop, Studio, Contact over Information) and an
-   * --accent-deep base line; two columns on phones. The logo is inverted and screen-blended onto the band.
+   * --accent-deep base line; two columns on phones. The logo is inverted and screen-blended onto the band (on a light
+   * band, under black text: multiplied as it is).
    */
     /* H6: the same space above the footer on every page, the promise band included (it adds none of its own under it). */
     .gfooter {
@@ -627,7 +635,7 @@
     .gfooter__brand p {
       margin: 12px 0 0;
       max-width: 32ch;
-      color: color-mix(in oklab, var(--accent-text) 82%, var(--accent));
+      color: var(--accent-text-soft);
     }
     .gfooter__brand p + p {
       margin-top: 0;
@@ -641,8 +649,8 @@
       width: auto;
       max-width: 200px;
       object-fit: contain;
-      filter: invert(1);
-      mix-blend-mode: screen;
+      filter: invert(var(--store-logo-invert, 1));
+      mix-blend-mode: var(--store-logo-blend, screen);
     }
     .gfooter__name {
       @include display-font;
@@ -652,7 +660,7 @@
     .gfooter__title {
       @include type-s3;
       margin: 0 0 16px;
-      color: color-mix(in oklab, var(--accent-text) 82%, var(--accent));
+      color: var(--accent-text-soft);
     }
     .gfooter__stack {
       display: grid;

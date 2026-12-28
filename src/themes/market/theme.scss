@@ -24,8 +24,8 @@ $dark: ":root:where([data-theme='market']:not([data-scheme='light']))";
   --accent-deep: var(--store-accent-deep, #0b5f58);
   --accent-soft: var(--store-accent-soft, #e0eeec);
   /* 5.5:1 on --bg for the default teal */
-  --accent-ink: var(--accent);
-  --accent-text: #ffffff;
+  --accent-ink: var(--store-accent-ink, #0f766e);
+  --accent-text: var(--store-accent-text, #ffffff);
   --bg: #ffffff;
   --fg: #111827;
   /* 7.6:1 on --bg, 7.0:1 on --surface */

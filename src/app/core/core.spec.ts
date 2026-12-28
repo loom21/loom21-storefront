@@ -9,8 +9,8 @@ import { ApiError } from './api/api-error';
 import { SERVER_API_HEADERS, apiInterceptor } from './api/api.interceptor';
 import { StorefrontApi } from './api/storefront-api';
 import { CartStore, MAX_CART_LINES } from './cart/cart.store';
-import { defaultAccentRoles } from './store/accent';
-import { StoreConfig, galleryAccentRoles } from './store/store-config';
+import { defaultAccentRoles, galleryAccentRoles } from './store/accent';
+import { StoreConfig } from './store/store-config';
 import type { PageSummary, Store } from './api/types';
 import { DemoGate, demoCheckoutGuard } from './store/demo';
 import {

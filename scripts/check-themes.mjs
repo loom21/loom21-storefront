@@ -88,7 +88,9 @@ function blocks(css) {
     let depth = 1;
     while (i < css.length && depth) {
       const c = css[i];
-      if (c === '"' || c === "'") i = css.indexOf(c, i + 1);
+      // A comment's apostrophe is no quote.
+      if (c === '/' && css[i + 1] === '*') i = css.indexOf('*/', i + 2) + 1;
+      else if (c === '"' || c === "'") i = css.indexOf(c, i + 1);
       else if (c === '{') depth++;
       else if (c === '}') depth--;
       i++;
