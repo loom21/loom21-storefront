@@ -212,6 +212,10 @@ test.describe('message forms', () => {
     await expect(form.locator('.field__error', { hasText: 'Required' })).toHaveCount(3);
     await expect(form).toContainText('Please agree, so the message can be kept and answered');
     await expect(page.getByTestId('form-name')).toHaveAttribute('aria-invalid', 'true');
+    // Each is its field's description, so a screen reader says it with the field.
+    for (const field of ['form-name', 'form-email', 'form-message'])
+      await expect(page.getByTestId(field)).toHaveAccessibleDescription('Required');
+    await expect(page.getByTestId('form-consent')).toHaveAccessibleDescription(/^Please agree, so the message can be kept/);
     // The first of them, on screen under the sticky header.
     await expect(page.getByTestId('form-name')).toBeFocused();
     await expect(page.getByTestId('form-name')).toBeInViewport({ ratio: 1 });
@@ -223,6 +227,8 @@ test.describe('message forms', () => {
     await page.getByTestId('form-send').click();
     await expect(form).toContainText('Enter a valid email address');
     await expect(form).toContainText('Write at least 10 characters');
+    await expect(page.getByTestId('form-email')).toHaveAccessibleDescription('Enter a valid email address');
+    await expect(page.getByTestId('form-name')).toHaveAccessibleDescription('');
     await expect(form).toContainText('Enter the date as dd.mm.yyyy');
     await page.getByTestId('form-q-deadline').fill('01.01.2020');
     await expect(form).toContainText('Choose today or a later date');

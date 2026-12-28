@@ -131,10 +131,11 @@ const deadline: ValidatorFn = control => {
               maxlength="100"
               required
               [attr.aria-invalid]="!!error('name')"
+              [attr.aria-describedby]="error('name') ? 'mform-name-error' : null"
               data-testid="form-name"
             />
             @if (error('name'); as e) {
-              <small class="field__error">{{ e }}</small>
+              <small class="field__error" id="mform-name-error">{{ e }}</small>
             }
           </label>
           <label class="field">
@@ -146,10 +147,11 @@ const deadline: ValidatorFn = control => {
               maxlength="254"
               required
               [attr.aria-invalid]="!!error('email')"
+              [attr.aria-describedby]="error('email') ? 'mform-email-error' : null"
               data-testid="form-email"
             />
             @if (error('email'); as e) {
-              <small class="field__error">{{ e }}</small>
+              <small class="field__error" id="mform-email-error">{{ e }}</small>
             }
           </label>
 
@@ -256,10 +258,11 @@ const deadline: ValidatorFn = control => {
               maxlength="4000"
               required
               [attr.aria-invalid]="!!error('message')"
+              [attr.aria-describedby]="error('message') ? 'mform-message-error' : null"
               data-testid="form-message"
             ></textarea>
             @if (error('message'); as e) {
-              <small class="field__error">{{ e }}</small>
+              <small class="field__error" id="mform-message-error">{{ e }}</small>
             }
           </label>
 
@@ -272,7 +275,13 @@ const deadline: ValidatorFn = control => {
           </div>
 
           <label class="choice mform__consent">
-            <input type="checkbox" formControlName="consent" [attr.aria-invalid]="!!error('consent')" data-testid="form-consent" />
+            <input
+              type="checkbox"
+              formControlName="consent"
+              [attr.aria-invalid]="!!error('consent')"
+              [attr.aria-describedby]="error('consent') ? 'mform-consent-error' : null"
+              data-testid="form-consent"
+            />
             <span>
               <span>{{ 'form.consentBefore' | t }}</span>
               @if (privacyPage()) {
@@ -285,7 +294,7 @@ const deadline: ValidatorFn = control => {
             </span>
           </label>
           @if (error('consent'); as e) {
-            <small class="field__error mform__consent-error">{{ e }}</small>
+            <small class="field__error mform__consent-error" id="mform-consent-error">{{ e }}</small>
           }
 
           @if (st.kind === 'error') {
