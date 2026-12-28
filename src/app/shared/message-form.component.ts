@@ -156,7 +156,7 @@ const deadline: ValidatorFn = control => {
           @if (kind() === 'commission' && questions().length) {
             <fieldset class="mform__details" data-testid="form-details" [formGroup]="answers">
               <legend>
-                {{ 'form.details' | t }}
+                {{ (gallery() ? 'form.details' : 'form.detailsShop') | t }}
                 @if (allOptional()) {
                   <span class="muted">({{ 'form.optional' | t }})</span>
                 }
@@ -249,7 +249,7 @@ const deadline: ValidatorFn = control => {
           }
 
           <label class="field">
-            <span>{{ (kind() === 'commission' ? 'form.commissionMessage' : 'form.message') | t }} *</span>
+            <span>{{ messageLabel() | t }} *</span>
             <textarea
               formControlName="message"
               rows="6"
@@ -326,6 +326,12 @@ export class MessageFormComponent {
   readonly questions = computed<CommissionQuestion[]>(() => this.config.store()?.forms?.commissionQuestions ?? []);
   /** "(optional)" after the section's title only when no question is required. */
   readonly allOptional = computed(() => this.questions().every(q => !q.required));
+
+  /** A "piece" and "me" are an artist's words (the gallery family); a shop's form speaks of what it makes, as "us". */
+  readonly gallery = this.config.gallery;
+  readonly messageLabel = computed<TextKey>(() =>
+    this.kind() !== 'commission' ? 'form.message' : this.gallery() ? 'form.commissionMessage' : 'form.commissionMessageShop',
+  );
 
   readonly storeName = computed(() => this.config.store()?.name ?? '');
   readonly supportEmail = computed(() => this.config.store()?.supportEmail ?? null);
