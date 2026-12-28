@@ -17,6 +17,7 @@ import type { CommissionQuestion, MessageType } from '../core/api/types';
 import { I18n, TPipe, TextKey, TextParams } from '../core/i18n/i18n.service';
 import { MessageField, buildMessage, fieldErrors, isValidDeadline, maskDate, parseDeadline, parseNumber } from '../core/messages';
 import { StoreConfig } from '../core/store/store-config';
+import { injectFocusInvalid } from './focus-invalid';
 
 /** The piece a message is about ("Ask about this piece", "Commission something similar"). */
 export interface MessageProduct {
@@ -314,6 +315,7 @@ export class MessageFormComponent {
   private readonly api = inject(StorefrontApi);
   private readonly i18n = inject(I18n);
   private readonly config = inject(StoreConfig);
+  private readonly focusInvalid = injectFocusInvalid();
 
   readonly kind = input.required<MessageType>();
   readonly product = input<MessageProduct | null>(null);
@@ -408,6 +410,7 @@ export class MessageFormComponent {
     if (commission) this.answers.markAllAsTouched();
     if (this.form.invalid || (commission && this.answers.invalid)) {
       this.state.set({ kind: 'error', text: this.i18n.t('error.validation_failed') });
+      this.focusInvalid();
       return;
     }
     const body = buildMessage(
@@ -426,6 +429,7 @@ export class MessageFormComponent {
       const error = ApiError.from(e);
       if (error.status === 422) this.serverErrors.set(fieldErrors(error.problem));
       this.state.set({ kind: 'error', text: this.describe(error) });
+      if (error.status === 422) this.focusInvalid();
     }
   }
 

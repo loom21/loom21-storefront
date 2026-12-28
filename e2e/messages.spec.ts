@@ -210,6 +210,9 @@ test.describe('message forms', () => {
     await expect(form.locator('.field__error', { hasText: 'Required' })).toHaveCount(3);
     await expect(form).toContainText('Please agree, so the message can be kept and answered');
     await expect(page.getByTestId('form-name')).toHaveAttribute('aria-invalid', 'true');
+    // The first of them, on screen under the sticky header.
+    await expect(page.getByTestId('form-name')).toBeFocused();
+    await expect(page.getByTestId('form-name')).toBeInViewport({ ratio: 1 });
 
     await page.getByTestId('form-name').fill('Maria');
     await page.getByTestId('form-email').fill('maria@');

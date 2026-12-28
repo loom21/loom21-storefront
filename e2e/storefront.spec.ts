@@ -293,6 +293,29 @@ test.describe('cart and checkout', () => {
     await expect(page).toHaveURL(/\/checkout$/);
   });
 
+  test('on a phone, Pay goes to the first field that is missing, each time', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await addToCart(page, 'raw-honey');
+    await page.goto('/checkout');
+    await page.getByTestId('pay').click();
+    await expect(page.getByTestId('email')).toBeFocused();
+    await expect(page.getByTestId('email')).toBeInViewport({ ratio: 1 });
+
+    await page.getByTestId('email').fill('maria@example.com');
+    await page.getByTestId('pay').click();
+    await expect(page.getByTestId('shipping-1')).toBeFocused();
+    await expect(page.getByTestId('shipping-1')).toBeInViewport({ ratio: 1 });
+
+    await page.getByTestId('shipping-2').check();
+    await page.getByTestId('pay').click();
+    const street = page.locator('[formcontrolname=line1]');
+    await expect(street).toBeFocused();
+    await expect(street).toBeInViewport({ ratio: 1 });
+    // The same field again: the buyer went back down without filling it in.
+    await page.getByTestId('pay').click();
+    await expect(street).toBeFocused();
+  });
+
   test('not enough stock at checkout: the quantity is corrected with a message', async ({ page, request }) => {
     await addToCart(page, 'raw-honey', 3);
     await page.goto('/checkout');
