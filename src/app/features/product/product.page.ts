@@ -950,8 +950,8 @@ export class ProductPage {
   }
 
   /**
-   * Default theme: "Ask about this piece" (available) or "Commission something similar" (sold), when the store takes
-   * that form and has the page that carries it.
+   * The default family (default, market): "Ask about this product" (available; a "piece" is the gallery's word) or
+   * "Commission something similar" (sold), when the store takes that form and has the page that carries it.
    */
   readonly messageLink = computed(() => {
     // Sold out by the group, not a picked variant: a T-shirt still had in other sizes is asked about, not commissioned.
@@ -964,7 +964,9 @@ export class ProductPage {
       return forms.commission && hasPage('commissions')
         ? { path: '/pages/commissions', product, text: 'product.commissionSimilar', testid: 'commission-link' }
         : null;
-    return forms.contact && hasPage('contact') ? { path: '/pages/contact', product, text: 'product.askAbout', testid: 'ask-link' } : null;
+    return forms.contact && hasPage('contact')
+      ? { path: '/pages/contact', product, text: 'product.askAboutProduct', testid: 'ask-link' }
+      : null;
   });
 
   /** What this line may still take:the per-line maximum less what the cart already has. */

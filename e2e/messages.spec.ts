@@ -188,6 +188,7 @@ test.describe('message forms', () => {
     await config(request, { forms: { contact: true, commission: true } });
     await page.goto(`${GALLERY}/p/pulsatilla-vulgaris`);
     await expect(page.getByTestId('commission-link')).toHaveCount(0);
+    await expect(page.getByTestId('ask-link')).toHaveText('Ask about this piece');
     await expect(page.getByTestId('ask-link')).toHaveAttribute('href', '/pages/contact?product=pulsatilla-vulgaris');
     await page.getByTestId('ask-link').click();
     await expect(page.getByTestId('form-about')).toContainText('About: Pulsatilla vulgaris');
@@ -327,6 +328,18 @@ test.describe('message forms', () => {
     await expect(page.getByTestId('form-error')).toHaveText('Too many messages; try again later or write to studio@rosha.example.');
     await expect(page.getByTestId('form-sent')).toHaveCount(0);
     await expect(page.getByTestId('form-send')).toBeEnabled();
+  });
+
+  test('a shop asks about a product, not a piece, in its language', async ({ page, request }) => {
+    await config(request, { forms: { contact: true } });
+    for (const [store, text] of [
+      [DEFAULT, 'Ask about this product'],
+      ['http://localhost:4106', 'Ask about this product'],
+      ['http://localhost:4101', 'Попитайте за този продукт'],
+    ]) {
+      await page.goto(`${store}/p/raw-honey`);
+      await expect(page.getByTestId('ask-link')).toHaveText(text);
+    }
   });
 
   test('a default-theme store gets the same form in its own style', async ({ page, request }) => {
