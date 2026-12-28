@@ -226,10 +226,36 @@ test.describe('message forms', () => {
     await page.getByTestId('form-email').fill('maria@example.com');
     await page.getByTestId('form-message').fill('A wreath for the door, please.');
     await page.getByTestId('form-q-deadline').fill(nextYear().typed);
+    // The message goes with the last of the fields it is about.
+    await expect(page.getByTestId('form-error')).toBeVisible();
     await page.getByTestId('form-consent').check();
+    await expect(page.getByTestId('form-error')).toHaveCount(0);
     await page.getByTestId('form-send').click();
     await expect(page.getByTestId('form-sent')).toBeVisible();
     expect(await messagePosts(request)).toBe(1);
+  });
+
+  test('a field the API refused is highlighted until it is changed', async ({ page, request }) => {
+    await config(request, { forms: { contact: true } });
+    await page.goto(`${GALLERY}/pages/contact`);
+    await ready(page);
+    await fill(page);
+    await page.route('**/storefront/v1/messages', route =>
+      route.fulfill({
+        status: 422,
+        contentType: 'application/problem+json',
+        headers: { 'access-control-allow-origin': '*' },
+        body: JSON.stringify({ code: 'validation_failed', errors: { email: ['bad'] } }),
+      }),
+    );
+    await page.getByTestId('form-send').click();
+    await expect(page.getByTestId('form-error')).toHaveText('Please check the highlighted fields.');
+    await expect(page.getByTestId('form-email')).toHaveAttribute('aria-invalid', 'true');
+    await page.getByTestId('form-name').fill('Maria');
+    await expect(page.getByTestId('form-error')).toBeVisible();
+    await page.getByTestId('form-email').fill('maria.petrova@example.com');
+    await expect(page.getByTestId('form-email')).toHaveAttribute('aria-invalid', 'false');
+    await expect(page.getByTestId('form-error')).toHaveCount(0);
   });
 
   test("no questions written: the default set in the store's language (budget, wanted by)", async ({ page, request }) => {

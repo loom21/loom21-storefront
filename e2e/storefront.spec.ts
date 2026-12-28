@@ -280,6 +280,29 @@ test.describe('cart and checkout', () => {
     expect(created.length).toBe(1);
   });
 
+  test('"check the highlighted fields" goes once they are fine, or no longer asked for', async ({ page }) => {
+    await addToCart(page, 'raw-honey');
+    await page.goto('/checkout');
+    await page.getByTestId('shipping-2').check();
+    await expect(page.getByTestId('address')).toBeVisible();
+    await page.getByTestId('pay').click();
+    const error = page.getByTestId('checkout-error');
+    await expect(error).toContainText('check the highlighted fields');
+    await page.getByTestId('email').fill('maria@example.com');
+    await page.locator('[formcontrolname=line1]').fill('1 Rose St');
+    await page.locator('[formcontrolname=city]').fill('Sofia');
+    await expect(error).toBeVisible();
+    await page.locator('[formcontrolname=country]').selectOption('BG');
+    await expect(error).toHaveCount(0);
+
+    // The city is missing again, then the buyer picks a delivery without an address.
+    await page.locator('[formcontrolname=city]').fill('');
+    await page.getByTestId('pay').click();
+    await expect(error).toBeVisible();
+    await page.getByTestId('shipping-1').check();
+    await expect(error).toHaveCount(0);
+  });
+
   test('a delivery that needs an address asks for one', async ({ page }) => {
     await addToCart(page, 'raw-honey');
     await page.goto('/checkout');
