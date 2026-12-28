@@ -52,6 +52,34 @@ test.describe('compact-search header', () => {
     await expect(field).toHaveValue('honey');
   });
 
+  test('/search has one search field: the header on a desktop, the page on a phone', async ({ page }) => {
+    await page.goto(`${STORE}/search?q=honey`);
+    await expect(page.getByTestId('header-search')).toBeVisible();
+    await expect(page.getByTestId('page-search')).toBeHidden();
+    await page.setViewportSize({ width: 375, height: 812 });
+    await expect(page.getByTestId('header-search')).toBeHidden();
+    await expect(page.getByTestId('page-search')).toBeVisible();
+    await expect(page.getByTestId('page-search').getByRole('searchbox')).toHaveValue('honey');
+  });
+
+  test('a search nothing matches: no empty filters, links to all products and the categories', async ({ page }) => {
+    await page.goto(`${STORE}/search?q=zzzz`);
+    await expect(page.getByText('Nothing matches “zzzz”.')).toBeVisible();
+    await expect(page.getByTestId('filtered-catalog')).toHaveCount(0);
+    const instead = page.getByTestId('search-instead');
+    await expect(instead.getByRole('link')).toHaveText(['All products', 'Honey', 'Candles']);
+    await instead.getByRole('link', { name: 'All products' }).click();
+    await expect(page).toHaveURL(/\/search$/);
+    await expect(page.getByTestId('filtered-catalog')).toBeVisible();
+    await expect(page.getByTestId('bordered-card').first()).toBeVisible();
+
+    // Nothing left by the filters is another matter: they stay, to be taken off.
+    await page.goto(`${STORE}/search?q=honey&priceMin=9999`);
+    await expect(page.getByText('No products match these filters.')).toBeVisible();
+    await expect(page.getByTestId('clear-all')).toBeVisible();
+    await expect(page.getByTestId('search-instead')).toHaveCount(0);
+  });
+
   test('the collections menu lists every category and opens without JavaScript', async ({ page }) => {
     await page.goto(`${STORE}/`);
     const menu = page.getByTestId('collections-menu');
