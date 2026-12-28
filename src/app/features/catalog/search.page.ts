@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { catchError, map, of, startWith, switchMap, tap } from 'rxjs';
 import { loadFailure } from '../../core/api/api-error';
 import { ProductQuery, StorefrontApi } from '../../core/api/storefront-api';
@@ -32,12 +32,14 @@ interface State {
  * Never indexed. Gallery theme: the title block (centred, as on a collection), the collections bar, and soldLast: the
  * API puts work with stock first, then name matches, then the sort (design pass section 6, F2). The collectionFilters
  * switch's sidebar (loom21 docs/MARKET_PLAN.md, M4): the filters (a category among them) in the URL, the facets with the
- * products, the old list kept while a new choice loads.
+ * products, the old list kept while a new choice loads; a text nothing matches has no filters to offer, so links to all
+ * products and the categories instead. The compact-search header shows its own field from 900px: there the page's goes
+ * (narrower, the header has an icon, which without JavaScript leads to this form).
  */
 @Component({
   selector: 'app-search-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TPipe, ProductListComponent, CollectionsBarComponent, FilteredCatalogComponent, LoadFailedComponent],
+  imports: [RouterLink, TPipe, ProductListComponent, CollectionsBarComponent, FilteredCatalogComponent, LoadFailedComponent],
   template: `
     @let s = state();
     <div class="container" [class]="gallery() ? 'gpage' : 'section'">
@@ -50,7 +52,14 @@ interface State {
       } @else {
         <h1>{{ s.q ? ('search.results' | t: { q: s.q }) : ('home.all' | t) }}</h1>
       }
-      <form class="search search--page" role="search" action="/search" method="get">
+      <form
+        class="search search--page"
+        [class.search--narrow]="headerSearch()"
+        role="search"
+        action="/search"
+        method="get"
+        data-testid="page-search"
+      >
         <input
           type="search"
           name="q"
@@ -65,26 +74,38 @@ interface State {
         <app-load-failed />
       } @else if (sidebar()) {
         @if (s.products; as products) {
-          <app-filtered-catalog
-            [facets]="s.facets"
-            [filters]="s.filters"
-            action="/search"
-            categoryMode="param"
-            [current]="s.filters.category"
-            [busy]="s.busy"
-            [total]="products.totalCount"
-          >
-            @if (s.q && products.totalCount === 0 && !filtered(s.filters)) {
-              <p class="muted">{{ 'search.none' | t: { q: s.q } }}</p>
-            } @else {
+          @if (s.q && products.totalCount === 0 && !filtered(s.filters)) {
+            <p class="muted" role="status">{{ 'search.none' | t: { q: s.q } }}</p>
+            <nav [attr.aria-label]="'nav.categories' | t" data-testid="search-instead">
+              <ul class="chips">
+                <li>
+                  <a class="chip" routerLink="/search">{{ 'home.all' | t }}</a>
+                </li>
+                @for (c of categories(); track c.id) {
+                  <li>
+                    <a class="chip" [routerLink]="['/c', c.slug]">{{ c.name }}</a>
+                  </li>
+                }
+              </ul>
+            </nav>
+          } @else {
+            <app-filtered-catalog
+              [facets]="s.facets"
+              [filters]="s.filters"
+              action="/search"
+              categoryMode="param"
+              [current]="s.filters.category"
+              [busy]="s.busy"
+              [total]="products.totalCount"
+            >
               <app-product-list
                 [paged]="products"
                 [sort]="s.sort"
                 [perPage]="true"
                 [empty]="filtered(s.filters) ? 'filters.none' : 'catalog.empty'"
               />
-            }
-          </app-filtered-catalog>
+            </app-filtered-catalog>
+          }
         }
       } @else if (s.products; as products) {
         @if (s.q && products.totalCount === 0) {
@@ -95,6 +116,13 @@ interface State {
       }
     </div>
   `,
+  styles: `
+    @media (min-width: 900px) {
+      .search--narrow {
+        display: none;
+      }
+    }
+  `,
 })
 export class SearchPage {
   private readonly api = inject(StorefrontApi);
@@ -103,6 +131,8 @@ export class SearchPage {
   private readonly config = inject(StoreConfig);
   readonly gallery = this.config.gallery;
   readonly sidebar = computed(() => !this.gallery() && this.config.layout().collectionFilters === 'sidebar');
+  readonly headerSearch = computed(() => this.config.layout().header === 'compact-search');
+  readonly categories = this.config.categories;
   readonly filtered = isFiltered;
   /** The page shown last, kept on screen while the sidebar's next choice loads. */
   private last: State | null = null;
