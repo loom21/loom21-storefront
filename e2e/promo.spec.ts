@@ -250,6 +250,35 @@ test.describe('the bee shop in English', () => {
   });
 });
 
+for (const path of ['/cart', '/checkout']) {
+  test(`by keyboard on ${path}: the focus goes to what takes the place of the link, the field and the chip`, async ({ page }) => {
+    await addToCart(page, EN, 'raw-honey');
+    await page.goto(EN + path);
+    const have = page.getByTestId('promo-have');
+    const input = page.getByTestId('promo-input');
+    const chip = page.getByTestId('promo-chip');
+    await have.press('Enter');
+    await expect(input).toBeFocused();
+
+    // An unknown code: back in the field, to fix.
+    await page.keyboard.type('nope');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('promo-message')).toBeVisible();
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('nope');
+
+    await input.fill('SAVE10');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('promo-applied')).toBeVisible();
+    await expect(chip).toBeFocused();
+    // Tab from the chip is its ×; without the code, the link again.
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: 'Remove the code SAVE10' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(have).toBeFocused();
+  });
+}
+
 test.describe('the bee shop in Bulgarian', () => {
   test('a Cyrillic code in any case, and the texts in Bulgarian', async ({ page }) => {
     await addToCart(page, BG, 'raw-honey');

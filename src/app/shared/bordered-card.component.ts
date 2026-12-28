@@ -53,6 +53,8 @@ type StockLevel = 'in' | 'low' | 'out';
     :host {
       position: relative;
       display: block;
+      /* As tall as its row, so a card without Add (sold out) ends where its neighbours do. */
+      height: 100%;
       min-width: 0;
     }
     .bcard--action {

@@ -666,6 +666,37 @@ test.describe('cart and checkout', () => {
     expect(await posts(request, /^\/checkouts$/)).toBe(1);
   });
 
+  test('Cancel order asks in a dialog on screen: focus on keeping the order, Escape keeps it, and cancelling ends it', async ({
+    page,
+    request,
+  }) => {
+    // A phone where the link is at the bottom of the screen: the question used to open below it, out of sight.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await toPayment(page);
+    const link = page.getByTestId('cancel');
+    const dialog = page.getByRole('alertdialog', { name: 'Cancel this order?' });
+    await expect(dialog).toBeHidden();
+
+    await link.click();
+    await expect(dialog).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('cancel-no')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(link).toBeFocused();
+
+    await link.click();
+    await page.getByTestId('cancel-no').click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByTestId('lightning')).toBeVisible();
+    expect(await posts(request, /\/cancel$/)).toBe(0);
+
+    await link.click();
+    await page.getByTestId('cancel-yes').click();
+    await expect(page.getByTestId('pay-ended')).toBeVisible();
+    await expect(dialog).toBeHidden();
+    expect(await posts(request, /\/cancel$/)).toBe(1);
+  });
+
   test('cancelling on the pay page while a Bitcoin payment waits for confirmation: the notice, never "Order cancelled"', async ({
     page,
     request,

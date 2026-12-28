@@ -78,7 +78,9 @@
         @if (c.paymentMethods.length > 1) {
           <button type="button" class="link-button" (click)="otherWay()" data-testid="other-way">{{ 'pay.otherWay' | t }}</button>
         }
-        <button type="button" class="link-button" (click)="confirmCancel.set(true)" data-testid="cancel">{{ 'pay.cancel' | t }}</button>
+        <button type="button" class="link-button" (click)="cancelDialog.showModal()" aria-haspopup="dialog" data-testid="cancel">
+          {{ 'pay.cancel' | t }}
+        </button>
       </div>
     } @else {
       <div class="pay__box">
@@ -95,20 +97,28 @@
         }
       </div>
       <div class="actions actions--center">
-        <button type="button" class="link-button" (click)="confirmCancel.set(true)">{{ 'pay.cancel' | t }}</button>
+        <button type="button" class="link-button" (click)="cancelDialog.showModal()" aria-haspopup="dialog">{{ 'pay.cancel' | t }}</button>
       </div>
     }
 
-    @if (confirmCancel()) {
-      <div class="confirm" role="alertdialog" aria-labelledby="cancel-title">
-        <h2 id="cancel-title">{{ 'pay.cancelTitle' | t }}</h2>
-        <p>{{ 'pay.cancelText' | t }}</p>
-        <div class="actions">
-          <button type="button" class="button" (click)="confirmCancel.set(false)">{{ 'pay.cancelNo' | t }}</button>
-          <button type="button" class="button button--danger" (click)="cancel()" data-testid="cancel-yes">{{ 'pay.cancelYes' | t }}</button>
-        </div>
+    <!-- A native modal dialog: on screen wherever the page is scrolled, focus on "Keep the order", Escape closes it. -->
+    <dialog
+      #cancelDialog
+      class="confirm"
+      role="alertdialog"
+      aria-labelledby="cancel-title"
+      aria-describedby="cancel-text"
+      data-testid="cancel-dialog"
+    >
+      <h2 id="cancel-title">{{ 'pay.cancelTitle' | t }}</h2>
+      <p id="cancel-text">{{ 'pay.cancelText' | t }}</p>
+      <div class="actions">
+        <button type="button" class="button" (click)="cancelDialog.close()" data-testid="cancel-no">{{ 'pay.cancelNo' | t }}</button>
+        <button type="button" class="button button--danger" (click)="cancelDialog.close(); cancel()" data-testid="cancel-yes">
+          {{ 'pay.cancelYes' | t }}
+        </button>
       </div>
-    }
+    </dialog>
   } @else {
     <p class="muted">{{ 'pay.none' | t }}</p>
     <a class="button" routerLink="/cart">{{ 'pay.startAgain' | t }}</a>

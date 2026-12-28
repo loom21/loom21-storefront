@@ -35,7 +35,6 @@ export class PayPage implements OnInit {
   /** Starts with why the checkout page couldn't open the payment, when it couldn't (navigation state). */
   readonly error = signal<string | null>((history.state as { payError?: string | null } | null)?.payError ?? null);
   readonly copied = signal(false);
-  readonly confirmCancel = signal(false);
   /** The checkout page says so (navigation state) when the card payment's tab was blocked. */
   readonly popupBlocked = signal(!!(history.state as { popupBlocked?: boolean } | null)?.popupBlocked);
   /**
@@ -166,7 +165,6 @@ export class PayPage implements OnInit {
   }
 
   async cancel(): Promise<void> {
-    this.confirmCancel.set(false);
     try {
       await this.store.cancel();
     } catch (e) {

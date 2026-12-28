@@ -99,3 +99,24 @@ for (const { name, base, product } of STORES)
       await pay.hover();
       expect(await textContrast(pay), 'pay, hovered').toBeGreaterThanOrEqual(4.5);
     });
+
+for (const { name, base, product } of [...STORES, { name: 'default', base: 'http://localhost:4100', product: 'raw-honey' }])
+  for (const colorScheme of ['light', 'dark'] as const)
+    test(`${name}, ${colorScheme}: the buttons that keep or cancel an order read`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      await page.goto(`${base}/p/${product}`);
+      await page.waitForLoadState('networkidle');
+      await page.getByTestId('add-to-cart').click();
+      await expect(page.getByTestId('cart-count')).toHaveText('1');
+      await page.goto(`${base}/checkout`);
+      await page.getByTestId('email').fill('maria@example.com');
+      await page.getByTestId('shipping').getByRole('radio').first().check();
+      await page.getByTestId('pay').click();
+      await page.getByTestId('cancel').click();
+      await page.addStyleTag({ content: '* { transition: none !important; }' });
+      expect(await textContrast(page.getByTestId('cancel-no')), 'keep').toBeGreaterThanOrEqual(4.5);
+      const yes = page.getByTestId('cancel-yes');
+      expect(await textContrast(yes), 'cancel').toBeGreaterThanOrEqual(4.5);
+      await yes.hover();
+      expect(await textContrast(yes), 'cancel, hovered').toBeGreaterThanOrEqual(4.5);
+    });
