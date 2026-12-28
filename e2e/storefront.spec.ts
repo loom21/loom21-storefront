@@ -228,6 +228,77 @@ test.describe('catalog', () => {
     await expect(page.getByTestId('add-to-cart')).toBeDisabled();
   });
 
+  test('adding to the cart is confirmed by the button and a box with what was added, the cart and the collection', async ({ page }) => {
+    await page.goto('/p/raw-honey');
+    await page.waitForLoadState('networkidle');
+    const button = page.getByTestId('add-to-cart');
+    const box = page.getByTestId('added-box');
+    const what = page.getByTestId('added-what');
+    await expect(box).toHaveCount(0);
+    const width = (await button.boundingBox())!.width;
+    await page.getByRole('button', { name: 'More' }).click();
+    await button.click();
+    await expect(button).toHaveText('✓ Added');
+    expect((await button.boundingBox())!.width).toBeCloseTo(width, 0);
+    await expect(box).toHaveAttribute('role', 'status');
+    await expect(what).toHaveText('2 × Raw Honey 500g');
+    await expect(button).toHaveText('Add to cart');
+    await expect(box).toBeVisible(); // the box stays
+
+    // Again: a new box (so it is announced and seen anew), for what this press added.
+    const first = await box.elementHandle();
+    await button.click();
+    await expect(what).toHaveText('1 × Raw Honey 500g');
+    expect(await first!.evaluate(element => element.isConnected)).toBe(false);
+    await expect(page.getByTestId('cart-count')).toHaveText('3');
+
+    await expect(page.getByTestId('added-cart')).toHaveAttribute('href', '/cart');
+    await page.getByTestId('added-continue').click();
+    await expect(page).toHaveURL(/\/c\/honey$/);
+  });
+
+  test('pressed again while it says "Added", the button keeps its width', async ({ page }) => {
+    await page.goto('/p/raw-honey');
+    await page.waitForLoadState('networkidle');
+    const button = page.getByTestId('add-to-cart');
+    const width = await button.evaluate(element => (element as HTMLElement).offsetWidth);
+    // Both presses in the page, so that a slow machine can't let the 2 seconds pass between them.
+    const again = await button.evaluate(async element => {
+      const el = element as HTMLElement;
+      const drawn = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+      el.click();
+      await drawn();
+      const label = el.textContent!.trim();
+      el.click();
+      await drawn();
+      return { label, width: el.offsetWidth };
+    });
+    expect(again).toEqual({ label: '✓ Added', width });
+    await expect(page.getByTestId('cart-count')).toHaveText('2');
+    // Once it is over, nothing is left of it.
+    await expect(button).toHaveText('Add to cart');
+    await expect(button).not.toHaveAttribute('style', /min-width/);
+  });
+
+  test('a full cart says so in the box, and nothing was added', async ({ page }) => {
+    await page.goto('/p/raw-honey');
+    await page.waitForLoadState('networkidle');
+    await page.getByTestId('add-to-cart').click();
+    await expect(page.getByTestId('cart-count')).toHaveText('1');
+    await page.evaluate(() => {
+      const key = Object.keys(localStorage).find(k => k.includes('cart'))!;
+      const saved = JSON.stringify(Array.from({ length: 50 }, (_, i) => ({ productId: 5000 + i, quantity: 1 })));
+      localStorage.setItem(key, saved);
+    });
+    await page.reload();
+    await page.waitForLoadState('networkidle');
+    await page.getByTestId('add-to-cart').click();
+    await expect(page.getByTestId('added-box')).toContainText('Your cart is full');
+    await expect(page.getByTestId('added-continue')).toHaveCount(0);
+    await expect(page.getByTestId('add-to-cart')).toHaveText('Add to cart');
+    await expect(page.getByTestId('cart-count')).toHaveText('50');
+  });
+
   test('once the cart has all there is, Add to cart is off and says why, also on a later visit', async ({ page }) => {
     await page.goto('/p/beeswax-candle');
     await page.waitForLoadState('networkidle');
@@ -238,7 +309,7 @@ test.describe('catalog', () => {
     await expect(page.getByTestId('add-to-cart')).toBeDisabled();
     const reason = page.getByTestId('max-in-cart');
     await expect(reason).toContainText('You have the most you can order of this in your cart.');
-    await expect(reason.getByRole('link')).toHaveCount(0); // "Added to your cart" above has it
+    await expect(reason.getByRole('link')).toHaveCount(0); // the box it is in has its own
 
     await page.reload();
     await expect(page.getByText('Added to your cart')).toHaveCount(0);

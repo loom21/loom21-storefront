@@ -33,7 +33,7 @@ import { ToastComponent } from './shared/toast';
       @defer (hydrate on viewport) {
         <app-footer />
       }
-      @if (config.layout().cardAction === 'quick-add') {
+      @if (config.layout().cardAction === 'quick-add' || config.layout().stickyBuyBar) {
         <app-toast />
       }
       @if (store.isDemo) {

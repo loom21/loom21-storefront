@@ -1158,6 +1158,12 @@ test.describe('product page: fold-outs, phone buy bar, paying with Bitcoin (loom
 
     await bar.getByRole('button', { name: 'Add to cart' }).click();
     await expect(page.getByTestId('cart-count')).toHaveText('1');
+    // The box under the main button is out of sight, so the bar has its own message, above it.
+    const toast = page.getByTestId('toast');
+    await expect(toast).toContainText('Added to your cart');
+    await expect(page.getByTestId('added-box')).toHaveCount(0);
+    const toastBox = (await toast.boundingBox())!;
+    expect(toastBox.y + toastBox.height).toBeLessThanOrEqual((await bar.boundingBox())!.y);
     // One of a kind: now in the cart, so both buttons are spent.
     await expect(bar.getByRole('button')).toBeDisabled();
     await expect(page.getByTestId('add-to-cart')).toBeDisabled();

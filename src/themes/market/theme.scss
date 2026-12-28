@@ -242,6 +242,10 @@ $dark: ":root:where([data-theme='market']:not([data-scheme='light']))";
     body:has(.buybar) {
       padding-bottom: calc(68px + env(safe-area-inset-bottom));
     }
+    /* The bar's own message (ToastComponent) stands above it. */
+    body:has(.buybar.is-shown) .toasts {
+      bottom: calc(80px + env(safe-area-inset-bottom));
+    }
   }
   .buybar__price {
     font-weight: 500;

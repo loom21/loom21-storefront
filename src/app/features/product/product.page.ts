@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   TransferState,
   computed,
@@ -44,7 +45,9 @@ import { pageExcerpt } from '../../shared/page-excerpt';
 import { PriceComponent } from '../../shared/price.component';
 import { ProductCardComponent } from '../../shared/product-card.component';
 import { SectionHeadingComponent } from '../../shared/section-heading.component';
+import { ToastService } from '../../shared/toast';
 import { NotFoundPage } from '../not-found/not-found.page';
+import { Added, AddedBoxComponent } from './added-box.component';
 import { VariantPickerComponent } from './variant-picker.component';
 
 type State = { kind: 'loading' } | { kind: 'missing' } | { kind: 'failed' } | { kind: 'ready'; product: Product };
@@ -63,6 +66,9 @@ const NO_RELATED: Related = { prints: [], original: null, more: [], shipping: nu
  * browser (a failed call isn't in the HTTP transfer cache), and no page asks again until the store is loaded anew.
  */
 const NO_PRINTS_FIELD = makeStateKey<boolean>('l21-no-prints-field');
+
+/** How long the button says "Added" after an add. */
+const JUST_ADDED_MS = 2000;
 
 /**
  * /p/:slug: the product page, rendered on the server with its JSON-LD. An unpublished or unknown product is a 404.
@@ -95,6 +101,7 @@ const NO_PRINTS_FIELD = makeStateKey<boolean>('l21-no-prints-field');
     SectionHeadingComponent,
     BitcoinHelpComponent,
     VariantPickerComponent,
+    AddedBoxComponent,
   ],
   template: `
     @let s = state();
@@ -291,24 +298,26 @@ const NO_PRINTS_FIELD = makeStateKey<boolean>('l21-no-prints-field');
                         </button>
                       </div>
                     }
-                    <button #addButton type="button" class="btn" (click)="buy(p)" [disabled]="!canPress()" data-testid="add-to-cart">
+                    <button
+                      #addButton
+                      type="button"
+                      class="btn"
+                      (click)="buy(p, $event)"
+                      [disabled]="!canPress()"
+                      data-testid="add-to-cart"
+                    >
                       {{ buyText() }}
                     </button>
                     @if (askLink(); as product) {
                       <a routerLink="/pages/contact" [queryParams]="{ product }" data-testid="ask-link">{{ 'product.askAbout' | t }}</a>
                     }
                   </div>
-                  @if (added()) {
-                    <p class="added" role="status">
-                      {{ (full() ? 'cart.full' : 'product.added') | t }} · <a routerLink="/cart">{{ 'product.viewCart' | t }}</a>
-                    </p>
-                  }
-                  @if (allInCart()) {
+                  @if (added(); as a) {
+                    <app-added-box [added]="a" [max]="allInCart()" [category]="p.categorySlug" [gallery]="gallery()" />
+                  } @else if (allInCart()) {
                     <p class="added added--max" role="status" data-testid="max-in-cart">
                       {{ 'product.maxInCart' | t }}
-                      @if (!added()) {
-                        <a routerLink="/cart">{{ 'product.viewCart' | t }}</a>
-                      }
+                      <a routerLink="/cart">{{ 'product.viewCart' | t }}</a>
                     </p>
                   }
                 } @else if (commissionLink(); as product) {
@@ -426,7 +435,7 @@ const NO_PRINTS_FIELD = makeStateKey<boolean>('l21-no-prints-field');
               <!-- G13: phones only (CSS); shown once the main button has scrolled out of view above; the same cart action. -->
               <div class="gbar" [class.is-shown]="barShown()" [attr.inert]="barShown() ? null : ''" data-testid="buy-bar">
                 <span class="gbar__price">{{ price }}</span>
-                <button type="button" class="btn" (click)="buy(p)" [disabled]="!canPress()">{{ buyText() }}</button>
+                <button type="button" class="btn" (click)="buy(p, $event, true)" [disabled]="!canPress()">{{ buyText() }}</button>
               </div>
             }
           </article>
@@ -536,24 +545,19 @@ const NO_PRINTS_FIELD = makeStateKey<boolean>('l21-no-prints-field');
                     #addButton
                     type="button"
                     class="button button--primary"
-                    (click)="buy(p)"
+                    (click)="buy(p, $event)"
                     [disabled]="!canPress()"
                     data-testid="add-to-cart"
                   >
                     {{ buyText() }}
                   </button>
                 </div>
-                @if (added()) {
-                  <p class="added" role="status">
-                    {{ (full() ? 'cart.full' : 'product.added') | t }} · <a routerLink="/cart">{{ 'product.viewCart' | t }}</a>
-                  </p>
-                }
-                @if (allInCart()) {
+                @if (added(); as a) {
+                  <app-added-box [added]="a" [max]="allInCart()" [category]="p.categorySlug" [gallery]="gallery()" />
+                } @else if (allInCart()) {
                   <p class="added added--max" role="status" data-testid="max-in-cart">
                     {{ 'product.maxInCart' | t }}
-                    @if (!added()) {
-                      <a routerLink="/cart">{{ 'product.viewCart' | t }}</a>
-                    }
+                    <a routerLink="/cart">{{ 'product.viewCart' | t }}</a>
                   </p>
                 }
                 @if (messageLink(); as link) {
@@ -595,7 +599,7 @@ const NO_PRINTS_FIELD = makeStateKey<boolean>('l21-no-prints-field');
               <!-- The stickyBuyBar switch (market): phones only (the theme's CSS), as the gallery's G13 bar. -->
               <div class="buybar" [class.is-shown]="barShown()" [attr.inert]="barShown() ? null : ''" data-testid="buy-bar">
                 <span class="buybar__price">{{ price }}</span>
-                <button type="button" class="button button--primary" (click)="buy(p)" [disabled]="!canPress()">
+                <button type="button" class="button button--primary" (click)="buy(p, $event, true)" [disabled]="!canPress()">
                   {{ buyText() }}
                 </button>
               </div>
@@ -628,9 +632,12 @@ export class ProductPage {
 
   readonly photo = signal(0);
   readonly quantity = signal(1);
-  readonly added = signal(false);
-  /** The last add found the cart full (MAX_CART_LINES): the line under the button says so instead. */
-  readonly full = signal(false);
+  /** What the main button just did, for the box under it. */
+  readonly added = signal<Added | null>(null);
+  /** The button just pressed: both say "Added" for a moment. */
+  private readonly justAdded = signal<HTMLElement | null>(null);
+  private justAddedTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly toasts = inject(ToastService);
 
   readonly state = toSignal(
     this.route.paramMap.pipe(
@@ -646,7 +653,7 @@ export class ProductPage {
       tap(() => {
         this.photo.set(0);
         this.quantity.set(1);
-        this.added.set(false);
+        this.forgetAdded();
       }),
     ),
     { initialValue: { kind: 'loading' } as State },
@@ -703,7 +710,9 @@ export class ProductPage {
   });
   readonly buyText = computed(() => {
     const option = this.missing();
-    return option ? this.i18n.t('product.selectOption', { option }) : this.i18n.t('product.addToCart');
+    if (option) return this.i18n.t('product.selectOption', { option });
+    // Not once the cart has them all: the button is off then, and the box says why.
+    return this.i18n.t(this.justAdded() && this.canAdd() ? 'product.justAdded' : 'product.addToCart');
   });
   readonly canPress = computed(() => !!this.missing() || this.canAdd());
   private readonly picker = viewChild(VariantPickerComponent);
@@ -720,7 +729,7 @@ export class ProductPage {
   private select(selection: VariantSelection): void {
     const photos = this.product()?.images;
     this.selection.set(selection);
-    this.added.set(false);
+    this.forgetAdded();
     this.quantity.set(clampQuantity(this.quantity(), this.max()));
     if (this.product()?.images !== photos) {
       this.photo.set(0);
@@ -887,6 +896,7 @@ export class ProductPage {
   private readonly addButton = viewChild<ElementRef<HTMLElement>>('addButton');
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => this.forgetAdded());
     // G13: in the browser only (no IntersectionObserver on the server); follows the button as products change.
     effect(onCleanup => {
       const button = this.addButton()?.nativeElement;
@@ -998,7 +1008,7 @@ export class ProductPage {
     return !!p && p.price > 0 && this.config.canOrder() && p.availability.status !== 'out_of_stock' && p.availability.maxQuantity > 0;
   });
 
-  /** The cart already has the most that can be ordered of it: Add to cart is off, and the line under it says why. */
+  /** The cart already has the most that can be ordered of it: Add to cart is off, and the text under it says why. */
   readonly allInCart = computed(() => {
     const p = this.product();
     return !!p && this.orderable() && this.cart.quantityOf(p.id) >= p.availability.maxQuantity;
@@ -1023,16 +1033,53 @@ export class ProductPage {
   }
 
   /** The main button and the buy bar: adds to the cart, or leads to the first option still to pick. */
-  buy(product: Product): void {
+  buy(product: Product, event: Event, bar = false): void {
     if (this.missing()) this.picker()?.focusMissing();
-    else this.add(product);
+    else this.add(product, event.currentTarget as HTMLElement, bar);
   }
 
-  private add(product: Product): void {
-    const added = this.cart.add(product.id, this.quantity(), product.availability.maxQuantity);
-    this.full.set(!added);
-    this.added.set(true);
-    if (added) this.quantity.set(1);
+  /** The main button's add is confirmed in the box under it; the buy bar's in a toast above the bar, the box being out of sight. */
+  private add(product: Product, button: HTMLElement, bar: boolean): void {
+    // Measured before forgetAdded lets go of it: pressed again while it says "Added", the button is still held at its full width.
+    const width = button.offsetWidth;
+    const before = this.cart.quantityOf(product.id);
+    const ok = this.cart.add(product.id, this.quantity(), product.availability.maxQuantity);
+    this.forgetAdded();
+    if (bar)
+      this.toasts.show({
+        kind: ok ? 'ok' : 'error',
+        text: this.i18n.t(ok ? 'product.added' : 'cart.full'),
+        link: { text: this.i18n.t('product.viewCart'), path: ['/cart'] },
+      });
+    else {
+      this.toasts.dismiss();
+      const quantity = this.cart.quantityOf(product.id) - before;
+      this.added.set(ok ? { kind: 'added', quantity, name: this.nameWithOptions(product) } : { kind: 'full' });
+    }
+    if (!ok) return;
+    this.quantity.set(1);
+    // At least as wide as it was, so nothing beside it moves while it says "Added".
+    button.style.minWidth = `${width}px`;
+    this.justAdded.set(button);
+    this.justAddedTimer = setTimeout(() => this.restoreButton(), JUST_ADDED_MS);
+  }
+
+  private restoreButton(): void {
+    if (this.justAddedTimer) clearTimeout(this.justAddedTimer);
+    this.justAddedTimer = null;
+    this.justAdded()?.style.removeProperty('min-width');
+    this.justAdded.set(null);
+  }
+
+  private forgetAdded(): void {
+    this.restoreButton();
+    this.added.set(null);
+  }
+
+  /** As the cart names it: "Bee T-shirt — S / Black". */
+  private nameWithOptions(product: Product): string {
+    const picked = this.variant() ? this.selection().filter(value => value !== null) : [];
+    return picked.length ? `${product.name} — ${picked.join(' / ')}` : product.name;
   }
 
   /** The photo's own proportions from the API; without them 4:5 in the gallery theme, square otherwise (as before). */

@@ -52,6 +52,7 @@
   "catalog.page": "Страница {page} от {pages}",
   "product.addToCart": "Добави в количката",
   "product.added": "Добавено в количката",
+  "product.justAdded": "✓ Добавено",
   "product.viewCart": "Към количката",
   "product.quantity": "Количество",
   "product.less": "По-малко",
