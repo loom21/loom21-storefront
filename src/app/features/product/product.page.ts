@@ -1040,6 +1040,8 @@ export class ProductPage {
 
   /** The main button's add is confirmed in the box under it; the buy bar's in a toast above the bar, the box being out of sight. */
   private add(product: Product, button: HTMLElement, bar: boolean): void {
+    // Measured before forgetAdded lets go of it: pressed again while it says "Added", the button is still held at its full width.
+    const width = button.offsetWidth;
     const before = this.cart.quantityOf(product.id);
     const ok = this.cart.add(product.id, this.quantity(), product.availability.maxQuantity);
     this.forgetAdded();
@@ -1057,7 +1059,7 @@ export class ProductPage {
     if (!ok) return;
     this.quantity.set(1);
     // At least as wide as it was, so nothing beside it moves while it says "Added".
-    button.style.minWidth = `${button.offsetWidth}px`;
+    button.style.minWidth = `${width}px`;
     this.justAdded.set(button);
     this.justAddedTimer = setTimeout(() => this.restoreButton(), JUST_ADDED_MS);
   }

@@ -257,6 +257,29 @@ test.describe('catalog', () => {
     await expect(page).toHaveURL(/\/c\/honey$/);
   });
 
+  test('pressed again while it says "Added", the button keeps its width', async ({ page }) => {
+    await page.goto('/p/raw-honey');
+    await page.waitForLoadState('networkidle');
+    const button = page.getByTestId('add-to-cart');
+    const width = await button.evaluate(element => (element as HTMLElement).offsetWidth);
+    // Both presses in the page, so that a slow machine can't let the 2 seconds pass between them.
+    const again = await button.evaluate(async element => {
+      const el = element as HTMLElement;
+      const drawn = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+      el.click();
+      await drawn();
+      const label = el.textContent!.trim();
+      el.click();
+      await drawn();
+      return { label, width: el.offsetWidth };
+    });
+    expect(again).toEqual({ label: '✓ Added', width });
+    await expect(page.getByTestId('cart-count')).toHaveText('2');
+    // Once it is over, nothing is left of it.
+    await expect(button).toHaveText('Add to cart');
+    await expect(button).not.toHaveAttribute('style', /min-width/);
+  });
+
   test('a full cart says so in the box, and nothing was added', async ({ page }) => {
     await page.goto('/p/raw-honey');
     await page.waitForLoadState('networkidle');
