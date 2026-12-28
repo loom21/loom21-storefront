@@ -831,6 +831,29 @@ test.describe('cart and checkout', () => {
     expect(await posts(request, /^\/checkouts$/)).toBe(2);
   });
 
+  test('going back to the product after opening a checkout: what it holds can still be ordered', async ({ page, request }) => {
+    await mock(request, '/__test/config', { stock: { 100: 5 } });
+    await addToCart(page, 'raw-honey', 3);
+    await page.goto('/checkout');
+    await page.getByTestId('email').fill('maria@example.com');
+    await page.getByTestId('shipping-1').check();
+    await page.getByTestId('pay').click();
+    await expect(page.getByTestId('lightning')).toBeVisible();
+
+    // The API says 2 are left (3 are held by this buyer), and the cart has 3: two more can still be ordered.
+    await page.goto('/p/raw-honey');
+    await page.waitForLoadState('networkidle');
+    const add = page.getByTestId('add-to-cart');
+    await expect(add).toBeEnabled();
+    await expect(page.getByTestId('max-in-cart')).toHaveCount(0);
+    await add.click();
+    await expect(page.getByTestId('cart-count')).toHaveText('4');
+    await add.click();
+    await expect(page.getByTestId('cart-count')).toHaveText('5');
+    await expect(add).toBeDisabled();
+    await expect(page.getByTestId('max-in-cart')).toBeVisible();
+  });
+
   test('a phone whose clock is 20 minutes ahead still gets its invoice', async ({ page }) => {
     await page.clock.install({ time: Date.now() + 20 * 60_000 });
     await toPayment(page);
