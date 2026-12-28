@@ -171,6 +171,8 @@ export class CheckoutPage {
   private quoting: Subscription | null = null;
   /** The error text a failed quote showed, so the next good quote can take it away. */
   private quoteError: string | null = null;
+  /** The error on screen is "check the highlighted fields": gone once the last of them is fine. */
+  private fieldsWrong = false;
   /**
    * The request whose cash-on-delivery confirmation failed without an answer (a network error): its checkout is still
    * open, and the next try confirms that one again (safe: a repeat answers the same) instead of making a second order.
@@ -195,6 +197,15 @@ export class CheckoutPage {
     // The phone's rule follows the payment choice at once: paying online again drops a "Required" shown for cash on
     // delivery, instead of keeping it until the next submit.
     effect(() => this.phoneRules(this.phoneRequired()));
+    // Without a delivery to an address its fields are hidden: what they lack no longer stops the form.
+    effect(() => {
+      if (!this.needsAddress()) this.addressRules(false);
+    });
+    this.form.statusChanges.subscribe(() => {
+      if (!this.fieldsWrong || !this.form.valid) return;
+      this.fieldsWrong = false;
+      this.error.set(null);
+    });
     // The order stopped qualifying while cash on delivery was chosen (the cart grew past the maximum): back to paying
     // online, where the store has a way; the reason shows under the choice.
     effect(() => {
@@ -279,6 +290,7 @@ export class CheckoutPage {
         // The total on screen is for another cart, delivery or payment: none is shown rather than a wrong one.
         this.quote.set(null);
         this.quoteFailed.set(true);
+        this.fieldsWrong = false;
         this.quoteError = this.i18n.error(e);
         this.error.set(this.quoteError);
       },
@@ -305,8 +317,8 @@ export class CheckoutPage {
     phone.updateValueAndValidity();
   }
 
-  /** Address fields required only for a delivery that needs one; a delivery choice only when the store offers any. */
-  private validate(): boolean {
+  /** Address fields required only for a delivery that needs one. */
+  private addressRules(address: boolean): void {
     const c = this.form.controls;
     // Spaces alone are no street or city (the request trims them).
     const required = (name: 'line1' | 'city' | 'country', on: boolean) => {
@@ -314,12 +326,9 @@ export class CheckoutPage {
       c[name].setValidators(on ? [Validators.required, Validators.pattern(/\S/), max] : []);
       c[name].updateValueAndValidity();
     };
-    const address = this.needsAddress();
     required('line1', address);
     required('city', address);
     required('country', address);
-    c.shippingMethodId.setValidators(this.shippingMethods().length ? [Validators.required] : []);
-    c.shippingMethodId.updateValueAndValidity();
     // Hidden without a delivery that needs an address, and not sent: nothing in them can stop the order.
     for (const [name, max] of [
       ['line2', 200],
@@ -329,10 +338,19 @@ export class CheckoutPage {
       c[name].setValidators(address ? [Validators.maxLength(max)] : []);
       c[name].updateValueAndValidity();
     }
+  }
+
+  /** Sets what the order needs now and says whether the form has it; a delivery choice only when the store offers any. */
+  private validate(): boolean {
+    const c = this.form.controls;
+    this.addressRules(this.needsAddress());
+    c.shippingMethodId.setValidators(this.shippingMethods().length ? [Validators.required] : []);
+    c.shippingMethodId.updateValueAndValidity();
     c.method.setValidators([Validators.required]);
     c.method.updateValueAndValidity();
     this.phoneRules(this.phoneRequired());
     this.form.markAllAsTouched();
+    this.fieldsWrong = this.form.invalid;
     return this.form.valid;
   }
 

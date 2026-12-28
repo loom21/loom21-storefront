@@ -352,7 +352,24 @@ export class MessageFormComponent {
   constructor() {
     for (const q of this.questions())
       this.answers.addControl(q.key, new FormControl('', { nonNullable: true, validators: validatorsFor(q) }));
+    this.watch(this.form, '');
+    this.watch(this.answers, 'details.');
     afterNextRender(() => this.ready.set(true));
+  }
+
+  /**
+   * What the API said of a field holds until that field is changed, and "check the highlighted fields" goes with the last
+   * of them. A control tells of its change before its group does, so the group's word comes with the lists up to date.
+   */
+  private watch(group: FormGroup, prefix: string): void {
+    for (const [name, control] of Object.entries(group.controls))
+      control.valueChanges.subscribe(() => this.serverErrors.update(list => list.filter(f => f !== prefix + name)));
+    group.statusChanges.subscribe(() => {
+      const state = this.state();
+      if (state.kind !== 'error' || state.text !== this.i18n.t('error.validation_failed')) return;
+      if (this.form.invalid || (this.kind() === 'commission' && this.answers.invalid) || this.serverErrors().length) return;
+      this.state.set({ kind: 'idle' });
+    });
   }
 
   /** The help line and the error, for the field's aria-describedby; null when it has neither. */
