@@ -131,6 +131,7 @@ test.describe('message forms', () => {
 
     // The artist's five questions (as StorefrontCommissionQuestions.sql gave live forms), all optional, with their help.
     await expect(page.getByTestId('form-details').locator('legend')).toHaveText(/About the piece\s*\(optional\)/);
+    await expect(page.getByLabel('Tell me about the piece you have in mind')).toBeVisible();
     await expect(page.getByTestId('form-details').locator('.field > span:first-child')).toHaveText([
       'Occasion',
       'Plants that matter',
@@ -237,6 +238,9 @@ test.describe('message forms', () => {
     await page.goto(`${DEFAULT}/pages/commissions`);
     await ready(page);
     const details = page.getByTestId('form-details');
+    // A shop's words, not an artist's "piece".
+    await expect(details.locator('legend')).toHaveText(/^\s*Details\s*\(optional\)\s*$/);
+    await expect(page.getByLabel('Tell us what you would like made')).toBeVisible();
     await expect(details.locator('.field > span:first-child')).toHaveText(['Budget', 'Wanted by']);
     await expect(page.getByTestId('form-q-budget')).toHaveAttribute('inputmode', 'decimal');
 
@@ -294,7 +298,8 @@ test.describe('message forms', () => {
     await ready(page);
     const details = page.getByTestId('form-details');
     await expect(details.locator('.field > span:first-child')).toHaveText(['Бюджет', 'Нужна до']);
-    await expect(details.locator('legend')).toContainText('по желание');
+    await expect(details.locator('legend')).toHaveText(/^\s*Подробности\s*\(по желание\)\s*$/);
+    await expect(page.getByLabel('Разкажете какво искате да изработим')).toBeVisible();
     await expect(page.getByTestId('form-commission-note')).toContainText('Снимки или скици помагат. Можете да ги изпратите, когато');
     await page.getByTestId('form-q-budget').fill('много');
     await page.getByTestId('form-q-deadline').fill('31.02.2027');
