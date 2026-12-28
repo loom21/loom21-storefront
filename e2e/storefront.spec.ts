@@ -450,6 +450,30 @@ test.describe('cart and checkout', () => {
     await expect(page.getByTestId('lightning')).toBeVisible();
   });
 
+  test('the checkout lines up: totals under the items, and the note as far from both its neighbours', async ({ page }) => {
+    // The default theme and the gallery, which has its own form spacing.
+    for (const [store, product] of [
+      ['', 'raw-honey'],
+      ['http://localhost:4104', 'pulsatilla-vulgaris'],
+    ]) {
+      await page.goto(`${store}/p/${product}`);
+      await page.waitForLoadState('networkidle');
+      await page.getByTestId('add-to-cart').click();
+      await expect(page.getByTestId('cart-count')).toHaveText('1');
+      await page.goto(`${store}/checkout`);
+      const totals = (await page.locator('.totals').boundingBox())!;
+      const items = (await page.locator('.summary-lines').boundingBox())!;
+      expect(totals.x).toBeCloseTo(items.x, 0);
+      expect(totals.width).toBeCloseTo(items.width, 0);
+      const delivery = (await page.getByTestId('shipping').boundingBox())!;
+      const note = (await page.locator('.checkout__form > .field').boundingBox())!;
+      const methods = (await page.getByTestId('methods').boundingBox())!;
+      const above = note.y - (delivery.y + delivery.height);
+      expect(above).toBeGreaterThanOrEqual(16);
+      expect(methods.y - (note.y + note.height)).toBeCloseTo(above, 0);
+    }
+  });
+
   test('a product without a price cannot be put in the cart', async ({ page, request }) => {
     await mock(request, '/__test/config', { price: { 100: 0 } });
     await page.goto('/p/raw-honey');
