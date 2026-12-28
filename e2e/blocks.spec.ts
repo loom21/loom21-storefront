@@ -237,3 +237,17 @@ test.describe('grid switch', () => {
     await expect(page.locator('html')).not.toHaveAttribute('style', /--grid-desktop/);
   });
 });
+
+test('bordered cards in a row are equally tall, sold out (no Add button) or not', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`${STORE}/c/honey`);
+  const cards = await page.getByTestId('bordered-card').evaluateAll(els =>
+    els.map(el => {
+      const box = el.getBoundingClientRect();
+      return { top: Math.round(box.top), height: Math.round(box.height), soldOut: !!el.textContent?.includes('Sold out') };
+    }),
+  );
+  const row = cards.filter(c => c.top === cards[0].top);
+  expect(new Set(row.map(c => c.soldOut)).size).toBe(2);
+  expect(new Set(row.map(c => c.height)).size).toBe(1);
+});

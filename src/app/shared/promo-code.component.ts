@@ -1,4 +1,16 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DOCUMENT,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  linkedSignal,
+} from '@angular/core';
 import type { PromoWarning, Quote } from '../core/api/types';
 import { CartStore, MAX_PROMO_LENGTH } from '../core/cart/cart.store';
 import { promoView } from '../core/cart/promo';
@@ -10,6 +22,9 @@ import { StoreConfig } from '../core/store/store-config';
  * then a field and Apply; the code is kept beside the cart and every quote is asked with it. Applied: a chip with the
  * code and ×. Refused: the reason in the store's language; an unknown code (or too many wrong tries) is dropped and
  * stays in the field to fix, a known one (expired, below its minimum…) is kept with its reason until removed.
+ *
+ * What was focused goes away at each step (the link, the field, the chip), so the focus is moved to what takes its place,
+ * instead of falling back to the top of the page: the field, then the chip (not its ×, which a second Enter would press).
  *
  * Not a <form>: at checkout it sits inside the checkout's form, so Enter applies the code instead of placing the order.
  */
@@ -45,7 +60,7 @@ import { StoreConfig } from '../core/store/store-config';
               </button>
             </div>
           } @else {
-            <button type="button" class="link-button promo__have" (click)="open.set(true)" data-testid="promo-have">
+            <button type="button" class="link-button promo__have" (click)="openField()" data-testid="promo-have">
               {{ 'promo.have' | t }}
             </button>
           }
@@ -55,7 +70,7 @@ import { StoreConfig } from '../core/store/store-config';
         }
         @default {
           <div class="promo__row">
-            <span class="promo__chip" [class.promo__chip--off]="view().kind === 'refused'" data-testid="promo-chip">
+            <span class="promo__chip" tabindex="-1" [class.promo__chip--off]="view().kind === 'refused'" data-testid="promo-chip">
               <span class="promo__code">{{ chipCode() }}</span>
               <button type="button" class="promo__remove" (click)="remove()" [attr.aria-label]="'promo.remove' | t: { code: chipCode() }">
                 ×
@@ -82,6 +97,9 @@ export class PromoCodeComponent {
   private readonly cart = inject(CartStore);
   private readonly config = inject(StoreConfig);
   private readonly i18n = inject(I18n);
+  private readonly injector = inject(Injector);
+  private readonly document = inject(DOCUMENT);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   readonly maxLength = MAX_PROMO_LENGTH;
   readonly inputId = `promo-${nextId++}`;
@@ -108,15 +126,35 @@ export class PromoCodeComponent {
     return v.kind === 'refused' ? this.message(v.warning, v.minSubtotal) : null;
   });
 
+  constructor() {
+    // A code let go gives its place back to the field, to fix; only while the buyer is still here.
+    effect(() => {
+      if (this.cart.promoRefusal() && this.host.contains(this.document.activeElement)) this.focus('.promo__input');
+    });
+  }
+
+  openField(): void {
+    this.open.set(true);
+    this.focus('.promo__input');
+  }
+
   apply(): void {
     const code = this.text().trim();
-    if (code) this.cart.setPromo(code);
+    if (!code) return;
+    this.cart.setPromo(code);
+    this.focus('.promo__chip');
   }
 
   remove(): void {
     this.cart.setPromo(null);
     this.text.set('');
     this.open.set(false);
+    this.focus('.promo__have');
+  }
+
+  /** Focuses a part of this component once it is on the page. */
+  private focus(selector: string): void {
+    afterNextRender({ write: () => this.host.querySelector<HTMLElement>(selector)?.focus() }, { injector: this.injector });
   }
 
   private message(warning: PromoWarning, minSubtotal: number | null): string {
