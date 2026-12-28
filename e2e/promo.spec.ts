@@ -84,6 +84,9 @@ test.describe('the bee shop in English', () => {
     await page.goto(`${EN}/cart`);
     await expect(page.getByTestId('cart-total')).toContainText('€12.00');
     await applyCode(page, 'SAVE10');
+    // The product page's price has VAT, the cart's lines don't: the cart says so.
+    await expect(page.getByTestId('cart-before-vat')).toHaveText('Prices here are before VAT; the total includes it.');
+    await expect(page.getByText('Subtotal (before VAT)')).toBeVisible();
     // 10.00 − 1.00, + 20% VAT.
     await expect(page.getByTestId('cart-discount')).toContainText('€1.00');
     await expect(page.getByTestId('cart-total')).toContainText('€10.80');
@@ -96,6 +99,7 @@ test.describe('the bee shop in English', () => {
     await page.getByTestId('email').fill('maria@example.com');
     await page.getByTestId('shipping-1').check();
     await expect(page.getByTestId('checkout-total')).toContainText('€10.80');
+    await expect(page.getByTestId('checkout-before-vat')).toBeVisible();
     await page.getByTestId('pay').click();
     await expect(page).toHaveURL(/\/checkout\/pay$/);
     await expect(page.getByText('€10.80').first()).toBeVisible();

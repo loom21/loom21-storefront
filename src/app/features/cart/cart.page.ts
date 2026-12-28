@@ -102,9 +102,12 @@ import { PromoCodeComponent } from '../../shared/promo-code.component';
               </li>
             }
           </ul>
+          @if (q.vat.amount > 0) {
+            <p class="muted small" data-testid="cart-before-vat">{{ 'cart.beforeVat' | t }}</p>
+          }
           <app-promo-code [quote]="q" />
           <dl class="totals">
-            <dt>{{ 'cart.subtotal' | t }}</dt>
+            <dt>{{ (q.vat.amount > 0 ? 'cart.subtotalBeforeVat' : 'cart.subtotal') | t }}</dt>
             <dd>{{ config.amount(q.subtotal) }}</dd>
             @if (promo(); as p) {
               @if (p.amount > 0) {

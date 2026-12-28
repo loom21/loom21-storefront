@@ -70,6 +70,9 @@ import { StoreConfig } from '../../core/store/store-config';
               {{ 'complete.promoFreeDelivery' | t: { code: p.code } }}
             } @else {
               {{ 'complete.promo' | t: { code: p.code, amount: config.amount(config.gross(p.amount)) } }}
+              @if (config.vatNote()) {
+                ({{ config.vatNote() }})
+              }
             }
           </p>
         }

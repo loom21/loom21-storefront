@@ -356,8 +356,16 @@ describe('delivery prices on the checkout page', () => {
     const config = TestBed.inject(StoreConfig);
     config.store.set({ ...config.store()!, vat: { charged: true, rate: 20 } });
     await render();
-    expect(q('shipping-price-2')?.textContent).toContain('6.00');
+    expect(q('shipping-price-2')?.textContent).toMatch(/6\.00\s+incl\. 20% VAT/);
     expect(q('shipping-price-1')?.textContent?.trim()).toBe('');
+  });
+
+  it('say nothing of VAT in a store that charges none', async () => {
+    const { q, render } = setup();
+    await render();
+    expect(q('shipping-price-2')?.textContent?.trim()).toMatch(/5\.00$/);
+    expect(q('checkout-total')).not.toBeNull();
+    expect(q('checkout-before-vat')).toBeNull();
   });
 });
 

@@ -726,7 +726,8 @@ textarea {
 .checkout__summary .totals {
   max-width: none;
 }
-.checkout__summary .section__title {
+.checkout__summary .section__title,
+.checkout__vat {
   margin: 0;
 }
 fieldset {

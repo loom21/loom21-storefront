@@ -57,7 +57,7 @@ for (const store of STORES) {
       // Not chosen yet: the phone is optional and the total is the online one.
       await expect(page.getByTestId('cod')).toContainText('Cash on delivery');
       // The fee as the buyer pays it: with the bee shop's 20% VAT (the artist's store charges none).
-      await expect(page.getByTestId('cod')).toContainText(store.theme === 'default' ? '€1.80' : '€1.50');
+      await expect(page.getByTestId('cod')).toContainText(store.theme === 'default' ? '(+€1.80 incl. 20% VAT)' : '(+€1.50)');
       await expect(page.getByTestId('phone-hint')).toHaveCount(0);
 
       await page.getByTestId('method-cash_on_delivery').check();
