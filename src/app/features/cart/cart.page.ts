@@ -69,7 +69,7 @@ import { PromoCodeComponent } from '../../shared/promo-code.component';
           <ul class="lines" data-testid="cart-lines">
             @for (line of lines(); track line.productId) {
               <li class="line">
-                <span class="line__name">{{ line.name }}</span>
+                <a class="line__name" [routerLink]="['/p', line.productId]">{{ line.name }}</a>
                 <div class="stepper" role="group" [attr.aria-label]="'product.quantity' | t">
                   <button type="button" (click)="step(line, -1)" [attr.aria-label]="'product.less' | t">−</button>
                   <input

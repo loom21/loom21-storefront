@@ -76,6 +76,11 @@ for (const store of [
       await page.goto(`${store.url}/cart`);
       await expect(page.getByTestId('cart-lines')).toContainText('Bee T-shirt — S / Black');
       await expect(page.getByTestId('cart-total')).toContainText('€28.80');
+      // The name opens the group with this variant picked.
+      await page.getByTestId('cart-lines').getByRole('link', { name: 'Bee T-shirt — S / Black' }).click();
+      await expect(value(page, 'S')).toHaveAttribute('aria-pressed', 'true');
+      await expect(value(page, 'Black')).toHaveAttribute('aria-pressed', 'true');
+      await page.goto(`${store.url}/cart`);
       await page.getByTestId('checkout').click();
       await page.getByTestId('email').fill('maria@example.com');
       await page.getByTestId('shipping-1').check();

@@ -249,6 +249,14 @@ test.describe('cart and checkout', () => {
     await expect(page.getByTestId('cart-count')).toHaveText('3');
   });
 
+  test('a name in the cart opens its product, and the cart stays', async ({ page }) => {
+    await addToCart(page, 'raw-honey', 3);
+    await page.goto('/cart');
+    await page.getByTestId('cart-lines').getByRole('link', { name: 'Raw Honey 500g' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Raw Honey 500g' })).toBeVisible();
+    await expect(page.getByTestId('cart-count')).toHaveText('3');
+  });
+
   test('cart → checkout → Lightning → paid: the order number shows and the cart is empty', async ({ page, request }) => {
     await addToCart(page, 'raw-honey');
     await page.goto('/checkout');

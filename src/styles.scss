@@ -585,7 +585,12 @@ textarea {
 }
 .line__name {
   flex: 1 1 200px;
+  color: inherit;
   font-weight: 500;
+  text-decoration: none;
+}
+.line__name:hover {
+  text-decoration: underline;
 }
 .line__total {
   min-width: 90px;
