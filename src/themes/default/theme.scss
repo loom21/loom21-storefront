@@ -16,8 +16,12 @@
 :root:where([data-theme='default']) {
   --accent-deep: var(--accent);
   --accent-soft: var(--surface);
-  /* Links and the focus ring are the accent itself. */
-  --accent-ink: var(--accent);
+  /*
+   * Readable with any accent (defaultAccentRoles in core/store/accent.ts, set by StoreConfig): links and the focus ring
+   * are the accent, a little darker or lighter where it needs it; the text on buttons is white, or black on a light accent.
+   */
+  --accent-ink: var(--store-accent-ink, #1e6be2);
+  --accent-text: var(--store-accent-text, #ffffff);
   --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-display: var(--font-body);
   --display-weight: 700;
@@ -36,7 +40,29 @@
   --header-fg: var(--fg);
   --footer-bg: var(--surface);
   --footer-fg: var(--fg);
-  --focus-ring: var(--accent);
+  --focus-ring: var(--accent-ink);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:where([data-theme='default']:not([data-scheme='light'])) {
+    --accent-ink: var(--store-accent-ink-dark, #3e83ee);
+  }
+}
+
+/* The base rules' accent, where it is text or a thin line, in --accent-ink. */
+:where(:root[data-theme='default']) a {
+  color: var(--accent-ink);
+}
+:root:where([data-theme='default']) {
+  .link-button {
+    color: var(--accent-ink);
+  }
+  :focus-visible {
+    outline-color: var(--focus-ring);
+  }
+  .gallery__thumb.is-active {
+    border-color: var(--accent-ink);
+  }
 }
 
 /* fontPairing classic: Inter for the text, Cormorant Garamond (which has no bold) for headings and the store's name. */

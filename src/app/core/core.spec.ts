@@ -9,7 +9,8 @@ import { ApiError } from './api/api-error';
 import { SERVER_API_HEADERS, apiInterceptor } from './api/api.interceptor';
 import { StorefrontApi } from './api/storefront-api';
 import { CartStore, MAX_CART_LINES } from './cart/cart.store';
-import { StoreConfig, galleryAccentRoles } from './store/store-config';
+import { defaultAccentRoles, galleryAccentRoles } from './store/accent';
+import { StoreConfig } from './store/store-config';
 import type { PageSummary, Store } from './api/types';
 import { DemoGate, demoCheckoutGuard } from './store/demo';
 import {
@@ -345,7 +346,9 @@ describe('the gallery theme', () => {
 
     await load('default');
     expect(html.style.getPropertyValue('--accent')).toBe('#7a1f2b');
-    expect(html.getAttribute('style')).toBe('--accent: #7a1f2b;');
+    // The default theme's own roles, and none of the gallery's.
+    for (const [name, value] of Object.entries(defaultAccentRoles('#7a1f2b'))) expect(html.style.getPropertyValue(name), name).toBe(value);
+    expect(html.style.length).toBe(4);
     html.removeAttribute('style');
     html.removeAttribute('data-theme');
     sheet.remove();
@@ -409,7 +412,9 @@ describe('the gallery theme', () => {
       const config = await load(theme);
       expect(html.getAttribute('data-theme'), String(theme)).toBe('default');
       expect(config.gallery()).toBe(false);
-      expect(html.getAttribute('style')).toBe('--accent: #1F6FEB;');
+      expect(html.style.getPropertyValue('--accent')).toBe('#1F6FEB');
+      expect(html.style.getPropertyValue('--store-accent')).toBe('');
+      expect(html.style.getPropertyValue('--grid-desktop')).toBe('');
       expect(html.getAttribute('data-fonts')).toBe('modern');
       for (const name of ['data-scheme', 'data-tile-ratio', 'data-card', 'data-paper']) expect(html.hasAttribute(name), name).toBe(false);
     }

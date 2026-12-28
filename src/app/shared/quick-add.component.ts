@@ -54,6 +54,7 @@ type Failure = 'soldOut' | 'max' | 'error';
       cursor: pointer;
     }
     .qadd:hover {
+      background: var(--accent-deep, var(--accent));
       filter: brightness(1.08);
     }
     .qadd[aria-disabled='true'] {

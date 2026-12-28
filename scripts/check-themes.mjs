@@ -33,10 +33,7 @@ const PAIRS = [
 
 // Known contrast failures, kept as they are because T1 must not change a pixel. Each one is reported, not failed;
 // remove an entry once the theme is fixed (the check then fails if it comes back).
-const KNOWN = {
-  // Default links are the accent itself, #1f6feb, on the dark page: 4.0:1. Fixing it changes default stores' look.
-  'default dark --accent-ink on --bg': 'links on the dark default page are the accent (fix with a lighter --accent-ink)',
-};
+const KNOWN = {};
 
 let problems = 0;
 const fail = message => {
@@ -91,7 +88,9 @@ function blocks(css) {
     let depth = 1;
     while (i < css.length && depth) {
       const c = css[i];
-      if (c === '"' || c === "'") i = css.indexOf(c, i + 1);
+      // A comment's apostrophe is no quote.
+      if (c === '/' && css[i + 1] === '*') i = css.indexOf('*/', i + 2) + 1;
+      else if (c === '"' || c === "'") i = css.indexOf(c, i + 1);
       else if (c === '{') depth++;
       else if (c === '}') depth--;
       i++;
