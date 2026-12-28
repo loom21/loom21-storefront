@@ -33,10 +33,7 @@ const PAIRS = [
 
 // Known contrast failures, kept as they are because T1 must not change a pixel. Each one is reported, not failed;
 // remove an entry once the theme is fixed (the check then fails if it comes back).
-const KNOWN = {
-  // Default links are the accent itself, #1f6feb, on the dark page: 4.0:1. Fixing it changes default stores' look.
-  'default dark --accent-ink on --bg': 'links on the dark default page are the accent (fix with a lighter --accent-ink)',
-};
+const KNOWN = {};
 
 let problems = 0;
 const fail = message => {

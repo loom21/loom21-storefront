@@ -1,4 +1,4 @@
-import { APIRequestContext, Page, expect, test } from '@playwright/test';
+import { APIRequestContext, Locator, Page, expect, test } from '@playwright/test';
 
 // Theme settings and previews (loom21 docs/THEMES_PLAN.md, T4). GET /store's themeSettings come from the mock's
 // __test/config { themeSettings }, and a preview token from { previews: { [token]: { theme, themeSettings } } }; any other
@@ -161,6 +161,47 @@ test.describe('theme settings', () => {
     // The bee shop's accent from before theme settings is still its accent.
     expect(await bodyVar(page, '--accent')).toBe('#c47f00');
   });
+});
+
+test.describe('default theme accent', () => {
+  /** The contrast of an element's text with the first solid colour behind it. */
+  const textContrast = (locator: Locator) =>
+    locator.evaluate(element => {
+      const parts = (colour: string) => (colour.match(/[\d.]+/g) ?? []).map(Number);
+      const luminance = (colour: string) => {
+        const [r, g, b] = parts(colour).map(v => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      let ground: Element = element;
+      while (parts(getComputedStyle(ground).backgroundColor)[3] === 0 && ground.parentElement) ground = ground.parentElement;
+      const colours = [getComputedStyle(element).color, getComputedStyle(ground).backgroundColor];
+      const [hi, lo] = colours.map(luminance).sort((x, y) => y - x);
+      return (hi + 0.05) / (lo + 0.05);
+    });
+
+  for (const colorScheme of ['light', 'dark'] as const)
+    for (const accent of ['#c47f00', '#ffe600', '#101a40'])
+      test(`${accent} reads on buttons and links, ${colorScheme}`, async ({ page, request }) => {
+        await page.emulateMedia({ colorScheme });
+        await config(request, { themeSettings: { accent } });
+        await page.goto(`${DEFAULT}/p/raw-honey`);
+        await page.waitForLoadState('networkidle');
+        // No transition half way through the measuring.
+        await page.addStyleTag({ content: '* { transition: none !important; }' });
+        const button = page.getByTestId('add-to-cart');
+        const [r, g, b] = [1, 3, 5].map(i => parseInt(accent.slice(i, i + 2), 16));
+        // The button keeps the merchant's colour.
+        await expect(button).toHaveCSS('background-color', `rgb(${r}, ${g}, ${b})`);
+        expect(await textContrast(button)).toBeGreaterThanOrEqual(4.5);
+        expect(await textContrast(page.locator('.footer a').first())).toBeGreaterThanOrEqual(4.5);
+
+        await button.click();
+        expect(await textContrast(page.locator('.cart-link__count'))).toBeGreaterThanOrEqual(4.5);
+        await page.goto(`${DEFAULT}/cart`);
+        await expect(page.getByTestId('cart-lines')).toBeVisible();
+        expect(await textContrast(page.locator('.line .link-button'))).toBeGreaterThanOrEqual(4.5);
+        expect(await textContrast(page.getByTestId('checkout'))).toBeGreaterThanOrEqual(4.5);
+      });
 });
 
 test.describe('theme preview', () => {

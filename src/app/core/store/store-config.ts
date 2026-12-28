@@ -9,6 +9,7 @@ import { I18n } from '../i18n/i18n.service';
 import { THEME_STYLES, TENANT } from '../tenant/tenant';
 import { resolveTheme, themeAttributes } from '../../../themes/registry';
 import type { LayoutSwitches, ResolvedTheme, SlotName } from '../../../themes/types';
+import { defaultAccentRoles } from './accent';
 import { storeIconHref } from './store-icon';
 
 /**
@@ -143,6 +144,8 @@ export class StoreConfig {
       if (gallery || market)
         for (const [name, value] of Object.entries(galleryAccentRoles(accent, market ? MARKET_DARK_GROUND : undefined)))
           html.style.setProperty(name, value);
+      else if (theme.id === 'default')
+        for (const [name, value] of Object.entries(defaultAccentRoles(accent))) html.style.setProperty(name, value);
     }
     this.setIcon(storeIconHref(store.name ?? '', typeof accent === 'string' ? accent : ''));
     if (theme.id !== 'default') {
