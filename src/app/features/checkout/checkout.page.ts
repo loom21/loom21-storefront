@@ -15,6 +15,7 @@ import { StoreConfig } from '../../core/store/store-config';
 import { EmptyStateComponent } from '../../shared/empty-state.component';
 import { appliedPromo, promoDropped, promoView } from '../../core/cart/promo';
 import { cartWarnings } from '../../core/cart/warnings';
+import { injectFocusInvalid } from '../../shared/focus-invalid';
 import { PromoCodeComponent } from '../../shared/promo-code.component';
 
 /** EU and EEA countries, then a few common others; names in the store's language (Intl.DisplayNames). */
@@ -82,6 +83,7 @@ export class CheckoutPage {
   private readonly router = inject(Router);
   private readonly i18n = inject(I18n);
   private readonly fb = inject(FormBuilder);
+  private readonly focusInvalid = injectFocusInvalid();
 
   readonly methods = computed(() => (this.config.store()?.paymentMethods ?? []) as PaymentMethodName[]);
   /** The store's cash on delivery, null when it isn't offered. */
@@ -338,7 +340,10 @@ export class CheckoutPage {
     this.submitted.set(true);
     this.error.set(null);
     if (this.busy() || !this.validate() || !this.cart.items().length) {
-      if (this.form.invalid) this.error.set(this.i18n.t('error.validation_failed'));
+      if (this.form.invalid) {
+        this.error.set(this.i18n.t('error.validation_failed'));
+        this.focusInvalid();
+      }
       return;
     }
     if (this.isCod() && this.codUnavailable()) {
@@ -441,6 +446,7 @@ export class CheckoutPage {
     if (error.code === 'cod_not_available' && error.problem?.reason === 'phone_required') {
       this.form.controls.phone.setErrors({ required: true });
       this.form.controls.phone.markAsTouched();
+      this.focusInvalid();
     }
     if (error.code === 'promo_invalid') {
       // Checked again with the email (one use per buyer): the reason shows, and the buyer removes the code to go on. An
