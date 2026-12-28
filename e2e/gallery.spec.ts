@@ -627,6 +627,7 @@ test.describe('gallery theme', () => {
     await page.getByTestId('add-to-cart').click();
     await expect(page.getByText('Added to your cart')).toBeVisible();
     await expect(page.getByTestId('add-to-cart')).toBeDisabled();
+    await expect(page.getByTestId('max-in-cart')).toContainText('You have the most you can order of this in your cart.');
     await expect(page.getByTestId('cart-count')).toHaveText('1');
   });
 
