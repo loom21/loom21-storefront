@@ -280,6 +280,14 @@
       background: var(--accent-deep);
       border-color: var(--accent-deep);
     }
+    /* The base's primary button, also as a link (a's colour above would win). Before the dark rule, which changes it. */
+    .button--primary {
+      color: var(--accent-text);
+    }
+    /* A button that reads as a link. */
+    .link-button {
+      color: var(--accent-ink);
+    }
     /*
    * Dark mode (section 6, F4): --accent is too dark on the dark page (1.7:1 for the blue), so the primary button is
    * --accent-ink with --bg text: StoreConfig keeps --accent-ink at 5:1 or more on --bg for any accent (9.3:1 for the
@@ -359,9 +367,6 @@
     .button {
       border-radius: 0;
       letter-spacing: 0.08em;
-    }
-    .button--primary {
-      color: var(--accent-text);
     }
     .stepper,
     .search input,

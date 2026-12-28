@@ -97,7 +97,8 @@ $dark: ":root:where([data-theme='market']:not([data-scheme='light']))";
   }
 
   /* Links and the focus ring in --accent-ink (the accent itself in light mode, a light tint of it in dark mode). */
-  a {
+  a,
+  .link-button {
     color: var(--accent-ink);
   }
   :focus-visible {
