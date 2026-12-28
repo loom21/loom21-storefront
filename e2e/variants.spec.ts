@@ -215,6 +215,34 @@ test('a drop-down used before the scripts load keeps its choice', async ({ page 
   await expect.poll(() => cartItems(page)).toEqual([{ productId: 917, quantity: 1 }]);
 });
 
+test("the server's page and a choice made in it stay when the page's script comes last, with the footer in view", async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>(resolve => (release = resolve));
+  await page.route('**/*.js', async route => {
+    await held;
+    const response = await route.fetch();
+    const body = await response.text();
+    // The product page's own chunk: late enough for the rest of the app to start, and the footer to hydrate if it could.
+    if (body.includes('vpick__select')) await new Promise(resolve => setTimeout(resolve, 1000));
+    await route.fulfill({ response, body });
+  });
+  await page.goto(`${DEFAULT}/p/beekeeper-boots`, { waitUntil: 'commit' });
+  await expect(page.locator('app-footer')).toBeInViewport();
+  const select = page.getByTestId('variant-picker').getByRole('combobox', { name: 'EU size' });
+  await select.selectOption({ label: '42' });
+  const rendered = await page.locator('app-product-page').elementHandle();
+  release();
+  await expect(page).toHaveURL(/\?v=917$/);
+  await expect(select.locator('option:checked')).toHaveText('42');
+  expect(await rendered!.evaluate(el => el.isConnected)).toBe(true);
+  // The footer still hydrates: its links go without a page load.
+  await page.evaluate(() => ((window as { stayed?: boolean }).stayed = true));
+  await page.waitForLoadState('networkidle');
+  await page.locator('app-footer a[href^="/pages/"]').first().click();
+  await expect(page).toHaveURL(/\/pages\//);
+  expect(await page.evaluate(() => (window as { stayed?: boolean }).stayed)).toBe(true);
+});
+
 test.describe('the focus', () => {
   test('stays in the picker after "Clear choice" and after taking back a sold-out pick', async ({ page }) => {
     await open(page, `${DEFAULT}/p/bee-t-shirt?v=904`); // M / Black, sold out

@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { ChangeDetectionStrategy, Component, afterNextRender, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, afterNextRender, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter, skip, take } from 'rxjs';
@@ -30,7 +30,7 @@ import { ToastComponent } from './shared/toast';
       <main id="main" tabindex="-1">
         <router-outlet />
       </main>
-      @defer (hydrate on viewport) {
+      @defer (hydrate when routed()) {
         <app-footer />
       }
       @if (config.layout().cardAction === 'quick-add' || config.layout().stickyBuyBar) {
@@ -79,18 +79,22 @@ import { ToastComponent } from './shared/toast';
 export class App {
   readonly config = inject(StoreConfig);
   private readonly document = inject(DOCUMENT);
+  /**
+   * The first page is in the outlet. The footer hydrates only then: hydrating a @defer block makes Angular remove every
+   * server-rendered view not claimed yet, in the whole app. With the footer in view and the page's script still on its way
+   * ("hydrate on viewport"), that was the page itself: drawn again from nothing, without what the buyer had picked.
+   */
+  readonly routed = signal(false);
 
   constructor() {
     afterNextRender(() => this.fadeImages());
     // The expired-preview notice is for the page the link opened: the next navigation hides it.
-    inject(Router)
-      .events.pipe(
-        filter(e => e instanceof NavigationEnd),
-        skip(1),
-        take(1),
-        takeUntilDestroyed(),
-      )
-      .subscribe(() => this.config.previewExpired.set(false));
+    const navigated = inject(Router).events.pipe(
+      filter(e => e instanceof NavigationEnd),
+      takeUntilDestroyed(),
+    );
+    navigated.pipe(take(1)).subscribe(() => this.routed.set(true));
+    navigated.pipe(skip(1), take(1)).subscribe(() => this.config.previewExpired.set(false));
   }
 
   /**
