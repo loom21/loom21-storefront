@@ -19,6 +19,7 @@ import { ApiError, loadFailure } from '../../core/api/api-error';
 import { ProductQuery, StorefrontApi } from '../../core/api/storefront-api';
 import type { Product, ProductImage, ProductSummary } from '../../core/api/types';
 import { CartStore } from '../../core/cart/cart.store';
+import { CheckoutStore } from '../../core/checkout/checkout.store';
 import { clampQuantity, formatSats, withVat } from '../../core/format';
 import { ARTWORK_FIELDS, artworkFields, artworkKind, galleryStatus, paymentKey, returnable } from '../../core/gallery';
 import { responseStatus } from '../../core/http-status';
@@ -271,7 +272,7 @@ const JUST_ADDED_MS = 2000;
                     <p class="notice" data-testid="checkout-unavailable">{{ 'store.checkoutUnavailable' | t }}</p>
                   }
                   <div class="gactions">
-                    @if (p.availability.maxQuantity > 1) {
+                    @if (most() > 1) {
                       <div class="stepper" role="group" [attr.aria-label]="'product.quantity' | t">
                         <button
                           type="button"
@@ -632,6 +633,7 @@ export class ProductPage {
   private readonly api = inject(StorefrontApi);
   private readonly transfer = inject(TransferState);
   private readonly cart = inject(CartStore);
+  private readonly checkout = inject(CheckoutStore);
   private readonly seo = inject(SeoService);
   private readonly i18n = inject(I18n);
   private readonly status = responseStatus();
@@ -1012,10 +1014,20 @@ export class ProductPage {
       : { path: ['/search'], text: this.i18n.t('home.all') };
   });
 
-  /** What this line may still take:the per-line maximum less what the cart already has. */
+  /**
+   * The most of it one line may have. What the buyer's own open checkout holds is still theirs to order, as in the cart's
+   * quote (withHeld); a service has no stock to hold.
+   */
+  readonly most = computed(() => {
+    const p = this.product();
+    if (!p) return 0;
+    return p.availability.maxQuantity + (p.isService ? 0 : this.checkout.heldOf(p.id));
+  });
+
+  /** What this line may still take: the most it may have less what the cart already has. */
   readonly max = computed(() => {
     const p = this.product();
-    return p ? Math.max(1, p.availability.maxQuantity - this.cart.quantityOf(p.id)) : 1;
+    return p ? Math.max(1, this.most() - this.cart.quantityOf(p.id)) : 1;
   });
 
   /** What the page shows can be ordered at all, whatever the cart already has of it. */
@@ -1028,7 +1040,7 @@ export class ProductPage {
   /** The cart already has the most that can be ordered of it: Add to cart is off, and the text under it says why. */
   readonly allInCart = computed(() => {
     const p = this.product();
-    return !!p && this.orderable() && this.cart.quantityOf(p.id) >= p.availability.maxQuantity;
+    return !!p && this.orderable() && this.cart.quantityOf(p.id) >= this.most();
   });
 
   readonly canAdd = computed(() => this.orderable() && !this.allInCart());
@@ -1060,7 +1072,7 @@ export class ProductPage {
     // Measured before forgetAdded lets go of it: pressed again while it says "Added", the button is still held at its full width.
     const width = button.offsetWidth;
     const before = this.cart.quantityOf(product.id);
-    const ok = this.cart.add(product.id, this.quantity(), product.availability.maxQuantity);
+    const ok = this.cart.add(product.id, this.quantity(), this.most());
     this.forgetAdded();
     if (bar)
       this.toasts.show({

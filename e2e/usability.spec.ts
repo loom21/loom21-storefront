@@ -56,6 +56,16 @@ test.describe('cart', () => {
     const log: { path: string }[] = await (await request.get(`${MOCK}/__test/log`)).json();
     expect(log.filter(e => /^\/products\/\d+$/.test(e.path))).toHaveLength(1);
 
+    // Another visit to the cart shows it without asking.
+    let asked = 0;
+    page.on('request', r => (asked += /\/storefront\/v1\/products\/\d+$/.test(r.url()) ? 1 : 0));
+    await page.locator('.line__name').click();
+    await expect(page.getByTestId('add-to-cart')).toBeVisible();
+    await page.goBack();
+    await expect(photo.locator('img')).toHaveAttribute('src', /\/img\//);
+    await page.waitForLoadState('networkidle');
+    expect(asked).toBe(0);
+
     await page.route(/\/storefront\/v1\/products\/\d+/, route => route.abort());
     await page.reload();
     await expect(photo.getByTestId('no-photo')).toBeVisible();

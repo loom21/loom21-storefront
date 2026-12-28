@@ -141,6 +141,11 @@ export class CheckoutStore {
     });
   }
 
+  /** How many of a product the buyer's own open checkout holds: the API's availability leaves them out, but they are still theirs to order. */
+  heldOf(productId: number): number {
+    return this.held().find(i => i.productId === productId)?.quantity ?? 0;
+  }
+
   private held(): CartItem[] {
     const open = this.checkout();
     return open?.items && Date.parse(open.expiresAt) > this.clock.now() ? open.items : [];

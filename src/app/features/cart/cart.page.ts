@@ -1,8 +1,6 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Subscription, catchError, from, map, mergeMap, of } from 'rxjs';
-import { StorefrontApi } from '../../core/api/storefront-api';
+import { Subscription } from 'rxjs';
 import type { Quote, QuoteLine } from '../../core/api/types';
 import { CartStore } from '../../core/cart/cart.store';
 import { clampQuantity } from '../../core/format';
@@ -10,6 +8,7 @@ import { I18n, TPipe } from '../../core/i18n/i18n.service';
 import { SeoService } from '../../core/seo/seo.service';
 import { StoreConfig } from '../../core/store/store-config';
 import { EmptyStateComponent } from '../../shared/empty-state.component';
+import { LinePhotos } from '../../core/cart/line-photos';
 import { appliedPromo } from '../../core/cart/promo';
 import { cartWarnings } from '../../core/cart/warnings';
 import { CheckoutStore } from '../../core/checkout/checkout.store';
@@ -176,8 +175,7 @@ export class CartPage {
   readonly cart = inject(CartStore);
   readonly config = inject(StoreConfig);
   private readonly checkout = inject(CheckoutStore);
-  private readonly api = inject(StorefrontApi);
-  private readonly destroyRef = inject(DestroyRef);
+  private readonly linePhotos = inject(LinePhotos);
   private readonly i18n = inject(I18n);
 
   readonly quote = signal<Quote | null>(null);
@@ -193,14 +191,14 @@ export class CartPage {
   /** The line a larger quantity was typed for than may be ordered, and the most it takes: said under it until the next change. */
   readonly atMost = signal<{ productId: number; n: number } | null>(null);
   /** Each line's first photo (a quote has none): null when it has none or didn't load, absent while it loads. */
-  readonly photos = signal<Record<number, string | null>>({});
-  private readonly photosAsked = new Set<number>();
+  readonly photos = this.linePhotos.photos;
   private request: Subscription | null = null;
   /** Said once, on the visit /cart/restore opened: "Your cart is back" or "This link has expired". */
   readonly restoreNotice = signal(this.cart.restoreNotice());
 
   constructor() {
     this.cart.restoreNotice.set(null);
+    this.linePhotos.retryFailed();
     inject(SeoService).set({ title: `${this.i18n.t('cart.title')} | ${this.config.store()?.name ?? ''}`, noindex: true });
     effect(() => this.price(this.cart.items(), this.cart.promo()));
   }
@@ -233,25 +231,6 @@ export class CartPage {
     this.cart.remove(productId);
   }
 
-  /** Once per product, a few at a time; a cart without its photos works as well. A variant answers with its own or its group's. */
-  private loadPhotos(ids: number[]): void {
-    const missing = ids.filter(id => !this.photosAsked.has(id));
-    missing.forEach(id => this.photosAsked.add(id));
-    from(missing)
-      .pipe(
-        mergeMap(
-          id =>
-            this.api.product(String(id), { group: false }).pipe(
-              map(p => ({ id, photo: p.images[0]?.thumb ?? null })),
-              catchError(() => of({ id, photo: null })),
-            ),
-          4,
-        ),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe(({ id, photo }) => this.photos.update(all => ({ ...all, [id]: photo })));
-  }
-
   private price(items: { productId: number; quantity: number }[], promoCode: string | null): void {
     this.request?.unsubscribe();
     if (items.length === 0) {
@@ -269,7 +248,7 @@ export class CartPage {
         this.cart.settlePromo(quote);
         this.error.set(null);
         this.quote.set(quote);
-        this.loadPhotos(quote.lines.map(l => l.productId));
+        this.linePhotos.load(quote.lines.map(l => l.productId));
         // The quote after a reconcile has no warnings left; keep the ones that explained the change.
         const warnings = cartWarnings(this.i18n, quote);
         if (warnings.length || !this.reconciled) this.warnings.set(warnings);
