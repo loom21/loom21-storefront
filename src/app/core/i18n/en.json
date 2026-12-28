@@ -52,6 +52,7 @@
   "catalog.page": "Page {page} of {pages}",
   "product.addToCart": "Add to cart",
   "product.added": "Added to your cart",
+  "product.justAdded": "✓ Added",
   "product.viewCart": "View cart",
   "product.quantity": "Quantity",
   "product.less": "Fewer",

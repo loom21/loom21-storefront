@@ -1559,6 +1559,12 @@
     .gbuy .added {
       margin: 12px 0 0;
     }
+    .gbuy app-added-box {
+      margin-top: 16px;
+    }
+    .toasts .toast {
+      border-radius: 0;
+    }
     .gassure {
       display: grid;
       gap: 10px;
@@ -1672,6 +1678,10 @@
       }
       body:has(.gbar) {
         padding-bottom: calc(68px + env(safe-area-inset-bottom));
+      }
+      /* The bar's own message (ToastComponent) stands above it. */
+      body:has(.gbar.is-shown) .toasts {
+        bottom: calc(80px + env(safe-area-inset-bottom));
       }
     }
     .gbar__price {

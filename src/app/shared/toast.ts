@@ -13,7 +13,7 @@ export interface Toast {
 /** How long a toast stays: long enough to reach its link; hovering or focusing it keeps it (WCAG 2.2.1). */
 const SHOW_MS = 8000;
 
-/** The quick-add's messages (loom21 docs/MARKET_PLAN.md, M4), shown by ToastComponent: one at a time, the newest. */
+/** The quick-add's messages (loom21 docs/MARKET_PLAN.md, M4) and the product page's buy bar's, shown by ToastComponent: one at a time, the newest. */
 @Injectable({ providedIn: 'root' })
 export class ToastService {
   readonly current = signal<Toast | null>(null);
@@ -43,7 +43,8 @@ export class ToastService {
 
 /**
  * A polite live region in the shell, there (empty) from the first render so screen readers announce what is put in it.
- * Rendered only for themes with quick-add, so the other themes' pages are as before.
+ * Rendered only for themes with quick-add or the buy bar (whose theme.scss lifts it above the bar), so the default
+ * theme's pages are as before.
  */
 @Component({
   selector: 'app-toast',

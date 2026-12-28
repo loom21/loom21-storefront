@@ -71,6 +71,7 @@ for (const store of [
       await expect(add).toHaveText('Add to cart');
       await add.click();
       await expect(page.getByText('Added to your cart')).toBeVisible();
+      await expect(page.getByTestId('added-what')).toHaveText('1 × Bee T-shirt — S / Black');
       await expect.poll(() => cartItems(page)).toEqual([{ productId: 902, quantity: 1 }]);
 
       await page.goto(`${store.url}/cart`);

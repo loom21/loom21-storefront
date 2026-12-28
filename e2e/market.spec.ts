@@ -181,6 +181,13 @@ test.describe('market store', () => {
     await expect(bar).toBeInViewport();
     await bar.getByRole('button', { name: 'Add to cart' }).click();
     await expect(page.getByTestId('cart-count')).toHaveText('1');
+    await expect(bar.getByRole('button')).toHaveText('✓ Added');
+    // The box under the main button is out of sight, so the bar has its own message, above it.
+    const toast = page.getByTestId('toast');
+    await expect(toast).toContainText('Added to your cart');
+    await expect(page.getByTestId('added-box')).toHaveCount(0);
+    const toastBox = (await toast.boundingBox())!;
+    expect(toastBox.y + toastBox.height).toBeLessThanOrEqual((await bar.boundingBox())!.y);
     // Not on a desktop.
     await page.setViewportSize({ width: 1280, height: 900 });
     await expect(bar).toBeHidden();
