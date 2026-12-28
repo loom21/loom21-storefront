@@ -1,10 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { catchError, map, of, startWith, switchMap, tap } from 'rxjs';
 import { loadFailure } from '../../core/api/api-error';
 import { ProductQuery, StorefrontApi } from '../../core/api/storefront-api';
-import type { Paged, ProductFacets, ProductSort, ProductSummary } from '../../core/api/types';
+import type { Category, Paged, ProductFacets, ProductSort, ProductSummary } from '../../core/api/types';
 import { I18n, TPipe } from '../../core/i18n/i18n.service';
 import { SeoService } from '../../core/seo/seo.service';
 import { StoreConfig } from '../../core/store/store-config';
@@ -39,7 +40,15 @@ interface State {
 @Component({
   selector: 'app-search-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, TPipe, ProductListComponent, CollectionsBarComponent, FilteredCatalogComponent, LoadFailedComponent],
+  imports: [
+    NgTemplateOutlet,
+    RouterLink,
+    TPipe,
+    ProductListComponent,
+    CollectionsBarComponent,
+    FilteredCatalogComponent,
+    LoadFailedComponent,
+  ],
   template: `
     @let s = state();
     <div class="container" [class]="gallery() ? 'gpage' : 'section'">
@@ -76,18 +85,7 @@ interface State {
         @if (s.products; as products) {
           @if (s.q && products.totalCount === 0 && !filtered(s.filters)) {
             <p class="muted" role="status">{{ 'search.none' | t: { q: s.q } }}</p>
-            <nav [attr.aria-label]="'nav.categories' | t" data-testid="search-instead">
-              <ul class="chips">
-                <li>
-                  <a class="chip" routerLink="/search">{{ 'home.all' | t }}</a>
-                </li>
-                @for (c of categories(); track c.id) {
-                  <li>
-                    <a class="chip" [routerLink]="['/c', c.slug]">{{ c.name }}</a>
-                  </li>
-                }
-              </ul>
-            </nav>
+            <ng-container [ngTemplateOutlet]="instead" />
           } @else {
             <app-filtered-catalog
               [facets]="s.facets"
@@ -110,11 +108,28 @@ interface State {
       } @else if (s.products; as products) {
         @if (s.q && products.totalCount === 0) {
           <p class="muted">{{ 'search.none' | t: { q: s.q } }}</p>
+          @if (!gallery()) {
+            <ng-container [ngTemplateOutlet]="instead" />
+          }
         } @else {
           <app-product-list [paged]="products" [sort]="s.sort" />
         }
       }
     </div>
+    <ng-template #instead>
+      <nav [attr.aria-label]="'nav.categories' | t" data-testid="search-instead">
+        <ul class="chips">
+          <li>
+            <a class="chip" routerLink="/search">{{ 'home.all' | t }}</a>
+          </li>
+          @for (c of categories(); track c.id) {
+            <li>
+              <a class="chip" [routerLink]="['/c', c.slug]">{{ c.name }}</a>
+            </li>
+          }
+        </ul>
+      </nav>
+    </ng-template>
   `,
   styles: `
     @media (min-width: 900px) {
@@ -132,7 +147,9 @@ export class SearchPage {
   readonly gallery = this.config.gallery;
   readonly sidebar = computed(() => !this.gallery() && this.config.layout().collectionFilters === 'sidebar');
   readonly headerSearch = computed(() => this.config.layout().header === 'compact-search');
-  readonly categories = this.config.categories;
+  /** The default theme's config has no categories (nothing in its header lists them): asked for when a search finds nothing. */
+  private readonly asked = signal<Category[]>([]);
+  readonly categories = computed(() => (this.config.categories().length ? this.config.categories() : this.asked()));
   readonly filtered = isFiltered;
   /** The page shown last, kept on screen while the sidebar's next choice loads. */
   private last: State | null = null;
@@ -170,7 +187,18 @@ export class SearchPage {
   /** The products; with the sidebar, its facets too (loadFiltered). */
   private list(q: string, sort: ProductSort, page: number, pageSize: number, filters: CatalogFilters) {
     if (this.sidebar()) return loadFiltered(this.api, { q, sort, page, pageSize }, filters);
-    return this.api.products(this.query(q, sort, page)).pipe(map(products => ({ products, facets: null, filters })));
+    return this.api.products(this.query(q, sort, page)).pipe(
+      switchMap(products => (q && !products.totalCount && !this.gallery() ? this.askCategories().pipe(map(() => products)) : of(products))),
+      map(products => ({ products, facets: null, filters })),
+    );
+  }
+
+  private askCategories() {
+    if (this.categories().length) return of(null);
+    return this.api.categories().pipe(
+      tap(categories => this.asked.set(categories)),
+      catchError(() => of(null)),
+    );
   }
 
   /** While loading: the sidebar keeps the same search's list on screen (busy), so the page doesn't jump; else nothing. */

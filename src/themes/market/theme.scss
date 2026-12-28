@@ -212,7 +212,7 @@ $dark: ":root:where([data-theme='market']:not([data-scheme='light']))";
     }
   }
 
-  /* The stickyBuyBar switch: phones only, fixed at the bottom once the main button has scrolled away; the page ends with room for it. */
+  /* The stickyBuyBar switch: phones only, fixed at the bottom once the main button has scrolled away; the page ends with room for it then. */
   .buybar {
     display: none;
   }
@@ -239,7 +239,7 @@ $dark: ":root:where([data-theme='market']:not([data-scheme='light']))";
       visibility: visible;
       transition: transform 0.25s ease;
     }
-    body:has(.buybar) {
+    body:has(.buybar.is-shown) {
       padding-bottom: calc(68px + env(safe-area-inset-bottom));
     }
     /* The bar's own message (ToastComponent) stands above it. */

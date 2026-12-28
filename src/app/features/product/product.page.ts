@@ -38,6 +38,7 @@ import {
   shownProduct,
 } from '../../core/variants';
 import { AvailabilityBadgeComponent } from '../../shared/availability-badge.component';
+import { NoPhotoComponent } from '../../shared/no-photo.component';
 import { LoadFailedComponent } from '../../shared/load-failed.component';
 import { BitcoinHelpComponent } from '../../shared/bitcoin-help.component';
 import { MarkdownPipe } from '../../shared/markdown.pipe';
@@ -102,6 +103,7 @@ const JUST_ADDED_MS = 2000;
     BitcoinHelpComponent,
     VariantPickerComponent,
     AddedBoxComponent,
+    NoPhotoComponent,
   ],
   template: `
     @let s = state();
@@ -477,7 +479,7 @@ const JUST_ADDED_MS = 2000;
                     </div>
                   }
                 } @else {
-                  <div class="gallery__main gallery__empty"></div>
+                  <div class="gallery__main gallery__empty"><app-no-photo /></div>
                 }
               </div>
 
@@ -565,6 +567,12 @@ const JUST_ADDED_MS = 2000;
                     <a [routerLink]="link.path" [queryParams]="{ product: link.product }" [attr.data-testid]="link.testid">{{
                       link.text | t
                     }}</a>
+                  </p>
+                }
+
+                @if (soldOutLink(); as link) {
+                  <p class="ask">
+                    <a [routerLink]="link.path" data-testid="sold-out-link">{{ link.text }} →</a>
                   </p>
                 }
 
@@ -993,6 +1001,15 @@ export class ProductPage {
     return forms.contact && hasPage('contact')
       ? { path: '/pages/contact', product, text: 'product.askAboutProduct', testid: 'ask-link' }
       : null;
+  });
+
+  /** Outside the gallery family (its page has "More from…"): where to go on from a sold-out product, its category or all products. */
+  readonly soldOutLink = computed(() => {
+    const p = this.base();
+    if (this.gallery() || p?.availability.status !== 'out_of_stock') return null;
+    return p.category && p.categorySlug
+      ? { path: ['/c', p.categorySlug], text: this.i18n.t('gallery.moreFrom', { category: p.category }) }
+      : { path: ['/search'], text: this.i18n.t('home.all') };
   });
 
   /** What this line may still take:the per-line maximum less what the cart already has. */

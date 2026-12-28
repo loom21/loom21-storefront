@@ -165,6 +165,13 @@ import { CollectionFiltersComponent } from './collection-filters.component';
         max-height: calc(100vh - 104px);
         overflow-y: auto;
         padding-right: 4px;
+        /* A soft edge where there is more to scroll to: it stays with the box, and the two covers scroll away with the ends. */
+        --edge: color-mix(in srgb, var(--fg) 22%, transparent);
+        background:
+          linear-gradient(var(--bg) 50%, transparent) top / 100% 32px local no-repeat,
+          linear-gradient(transparent, var(--bg) 50%) bottom / 100% 32px local no-repeat,
+          linear-gradient(var(--edge), transparent) top / 100% 12px scroll no-repeat,
+          linear-gradient(transparent, var(--edge)) bottom / 100% 12px scroll no-repeat;
       }
       .fcat__open {
         display: none;

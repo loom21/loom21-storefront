@@ -56,14 +56,14 @@ for (const store of [
 
       await value(page, 'White').click();
       await expect(page).toHaveURL(`${store.url}/p/bee-t-shirt?v=901`);
-      await expect(price(page)).toHaveText(/^€24\.00 · 24,000 sats$/);
+      await expect(price(page)).toHaveText(/^€24\.00 · 24,000\ssats$/);
       await expect(badge(page)).toHaveText('In stock');
       await expect(page.locator('.details')).toContainText('TS-S-W');
       await expect(page.locator('.gallery__main')).not.toHaveAttribute('src', /bee-t-shirt-black/);
 
       await value(page, 'Black').click();
       await expect(page).toHaveURL(`${store.url}/p/bee-t-shirt?v=902`);
-      await expect(price(page)).toHaveText(/^€28\.80 · 28,800 sats$/);
+      await expect(price(page)).toHaveText(/^€28\.80 · 28,800\ssats$/);
       await expect(badge(page)).toHaveText('Low stock');
       await expect(page.locator('.details')).toContainText('TS-S-B');
       await expect(page.locator('.gallery__main')).toHaveAttribute('src', /bee-t-shirt-black/);
@@ -245,7 +245,7 @@ test.describe('the focus', () => {
 });
 
 test('market on a phone: the buy bar leads to the pickers, then buys the variant', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 600 });
+  await page.setViewportSize({ width: 390, height: 500 });
   await open(page, `${MARKET}/p/bee-t-shirt`);
   const bar = page.getByTestId('buy-bar');
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));

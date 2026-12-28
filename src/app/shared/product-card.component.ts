@@ -7,6 +7,7 @@ import { imageSize } from '../core/image-size';
 import { StoreConfig } from '../core/store/store-config';
 import { AvailabilityBadgeComponent } from './availability-badge.component';
 import { BorderedCardComponent } from './bordered-card.component';
+import { NoPhotoComponent } from './no-photo.component';
 import { PriceComponent } from './price.component';
 import { QuickAddComponent } from './quick-add.component';
 
@@ -21,7 +22,7 @@ import { QuickAddComponent } from './quick-add.component';
 @Component({
   selector: 'app-product-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, TPipe, PriceComponent, AvailabilityBadgeComponent, BorderedCardComponent, QuickAddComponent],
+  imports: [RouterLink, TPipe, PriceComponent, AvailabilityBadgeComponent, BorderedCardComponent, QuickAddComponent, NoPhotoComponent],
   template: `
     @let p = product();
     @if (config.gallery()) {
@@ -86,6 +87,8 @@ import { QuickAddComponent } from './quick-add.component';
               [attr.fetchpriority]="eager() ? 'high' : null"
               decoding="async"
             />
+          } @else {
+            <app-no-photo />
           }
         </div>
         <span class="card__name">{{ p.name }}</span>

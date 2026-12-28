@@ -49,7 +49,7 @@ describe('prices', () => {
   it('adds VAT when charged, and leaves sats out when there are none', () => {
     expect(withVat(10, { charged: true, rate: 20 })).toBe(12);
     expect(withVat(10, { charged: false, rate: 20 })).toBe(10);
-    expect(formatPrice('both', 12, 'EUR', 12_000, 'en-GB')).toBe('€12.00 · 12,000 sats');
+    expect(formatPrice('both', 12, 'EUR', 12_000, 'en-GB')).toBe('€12.00 · 12,000\u00a0sats');
     expect(formatPrice('both', 12, 'EUR', null, 'en-GB')).toBe('€12.00');
     expect(formatPrice('sats', 12, 'EUR', 12_000, 'bg-BG')).toContain('сат.');
   });

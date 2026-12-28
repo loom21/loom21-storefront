@@ -4,6 +4,7 @@ import type { ProductSummary } from '../core/api/types';
 import { I18n } from '../core/i18n/i18n.service';
 import { imageSize } from '../core/image-size';
 import { StoreConfig } from '../core/store/store-config';
+import { NoPhotoComponent } from './no-photo.component';
 import { PriceComponent } from './price.component';
 import { QuickAddComponent } from './quick-add.component';
 
@@ -19,7 +20,7 @@ type StockLevel = 'in' | 'low' | 'out';
 @Component({
   selector: 'app-bordered-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, PriceComponent, QuickAddComponent],
+  imports: [RouterLink, PriceComponent, QuickAddComponent, NoPhotoComponent],
   template: `
     @let p = product();
     <a class="bcard" [class.bcard--action]="quickAdd()" [routerLink]="link()" data-testid="bordered-card">
@@ -34,6 +35,8 @@ type StockLevel = 'in' | 'low' | 'out';
             [attr.fetchpriority]="eager() ? 'high' : null"
             decoding="async"
           />
+        } @else {
+          <app-no-photo />
         }
       </span>
       <span class="bcard__body">

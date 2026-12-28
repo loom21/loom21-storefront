@@ -1,6 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { Subscription } from 'rxjs';
+import { Subscription, catchError, from, map, mergeMap, of } from 'rxjs';
+import { StorefrontApi } from '../../core/api/storefront-api';
 import type { Quote, QuoteLine } from '../../core/api/types';
 import { CartStore } from '../../core/cart/cart.store';
 import { clampQuantity } from '../../core/format';
@@ -11,6 +13,7 @@ import { EmptyStateComponent } from '../../shared/empty-state.component';
 import { appliedPromo } from '../../core/cart/promo';
 import { cartWarnings } from '../../core/cart/warnings';
 import { CheckoutStore } from '../../core/checkout/checkout.store';
+import { NoPhotoComponent } from '../../shared/no-photo.component';
 import { PromoCodeComponent } from '../../shared/promo-code.component';
 
 /**
@@ -23,7 +26,7 @@ import { PromoCodeComponent } from '../../shared/promo-code.component';
 @Component({
   selector: 'app-cart-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, TPipe, EmptyStateComponent, PromoCodeComponent],
+  imports: [RouterLink, TPipe, EmptyStateComponent, NoPhotoComponent, PromoCodeComponent],
   template: `
     @if (config.gallery() && cart.items().length === 0) {
       <app-empty-state [title]="'cart.title' | t" [text]="'cart.empty' | t" lineTestId="cart-empty">
@@ -69,6 +72,14 @@ import { PromoCodeComponent } from '../../shared/promo-code.component';
           <ul class="lines" data-testid="cart-lines">
             @for (line of lines(); track line.productId) {
               <li class="line">
+                @let photo = photos()[line.productId];
+                <span class="line__photo" data-testid="line-photo">
+                  @if (photo) {
+                    <img [src]="photo" alt="" width="56" height="56" decoding="async" />
+                  } @else if (photo === null) {
+                    <app-no-photo />
+                  }
+                </span>
                 <a class="line__name" [routerLink]="['/p', line.productId]">{{ line.name }}</a>
                 <div class="stepper" role="group" [attr.aria-label]="'product.quantity' | t">
                   <button type="button" (click)="step(line, -1)" [attr.aria-label]="'product.less' | t">−</button>
@@ -99,6 +110,9 @@ import { PromoCodeComponent } from '../../shared/promo-code.component';
                 >
                   {{ 'cart.remove' | t }}
                 </button>
+                @if (atMost()?.productId === line.productId) {
+                  <p class="line__note" role="status" data-testid="line-max">{{ 'cart.atMost' | t: { n: atMost()!.n } }}</p>
+                }
               </li>
             }
           </ul>
@@ -162,6 +176,8 @@ export class CartPage {
   readonly cart = inject(CartStore);
   readonly config = inject(StoreConfig);
   private readonly checkout = inject(CheckoutStore);
+  private readonly api = inject(StorefrontApi);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly i18n = inject(I18n);
 
   readonly quote = signal<Quote | null>(null);
@@ -174,6 +190,11 @@ export class CartPage {
   readonly canCheckout = computed(() => this.config.canOrder() && this.lines().length > 0);
   /** The promo code the quote applied (its discount line), null when none applies. */
   readonly promo = computed(() => appliedPromo(this.cart.promo(), this.quote()));
+  /** The line a larger quantity was typed for than may be ordered, and the most it takes: said under it until the next change. */
+  readonly atMost = signal<{ productId: number; n: number } | null>(null);
+  /** Each line's first photo (a quote has none): null when it has none or didn't load, absent while it loads. */
+  readonly photos = signal<Record<number, string | null>>({});
+  private readonly photosAsked = new Set<number>();
   private request: Subscription | null = null;
   /** Said once, on the visit /cart/restore opened: "Your cart is back" or "This link has expired". */
   readonly restoreNotice = signal(this.cart.restoreNotice());
@@ -186,6 +207,7 @@ export class CartPage {
 
   /** − and +: from what the cart holds now, not from the quote, which is one answer behind after quick clicks. */
   step(line: QuoteLine, by: number): void {
+    this.atMost.set(null);
     const n = this.cart.quantityOf(line.productId) + by;
     if (n <= 0) return this.remove(line.productId);
     this.cart.set(line.productId, clampQuantity(n, line.maxQuantity));
@@ -194,6 +216,7 @@ export class CartPage {
   /** A quantity typed: 0 takes the line out; an empty field or no number changes nothing. The field shows what was taken. */
   typed(line: QuoteLine, input: HTMLInputElement): void {
     const n = input.value.trim() === '' ? NaN : Number(input.value);
+    this.atMost.set(line.maxQuantity > 0 && n > line.maxQuantity ? { productId: line.productId, n: line.maxQuantity } : null);
     if (n === 0) return this.remove(line.productId);
     if (n >= 1) this.cart.set(line.productId, clampQuantity(n, line.maxQuantity));
     // The binding doesn't write a quantity that stayed the same.
@@ -206,7 +229,27 @@ export class CartPage {
   }
 
   remove(productId: number): void {
+    this.atMost.set(null);
     this.cart.remove(productId);
+  }
+
+  /** Once per product, a few at a time; a cart without its photos works as well. A variant answers with its own or its group's. */
+  private loadPhotos(ids: number[]): void {
+    const missing = ids.filter(id => !this.photosAsked.has(id));
+    missing.forEach(id => this.photosAsked.add(id));
+    from(missing)
+      .pipe(
+        mergeMap(
+          id =>
+            this.api.product(String(id), { group: false }).pipe(
+              map(p => ({ id, photo: p.images[0]?.thumb ?? null })),
+              catchError(() => of({ id, photo: null })),
+            ),
+          4,
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(({ id, photo }) => this.photos.update(all => ({ ...all, [id]: photo })));
   }
 
   private price(items: { productId: number; quantity: number }[], promoCode: string | null): void {
@@ -226,6 +269,7 @@ export class CartPage {
         this.cart.settlePromo(quote);
         this.error.set(null);
         this.quote.set(quote);
+        this.loadPhotos(quote.lines.map(l => l.productId));
         // The quote after a reconcile has no warnings left; keep the ones that explained the change.
         const warnings = cartWarnings(this.i18n, quote);
         if (warnings.length || !this.reconciled) this.warnings.set(warnings);
