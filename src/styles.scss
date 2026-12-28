@@ -444,6 +444,10 @@ textarea {
   margin: 0;
   color: var(--ok);
 }
+/* Why Add to cart is off: the cart has the most of it already. */
+.added--max {
+  color: var(--muted);
+}
 .details {
   display: grid;
   grid-template-columns: max-content 1fr;

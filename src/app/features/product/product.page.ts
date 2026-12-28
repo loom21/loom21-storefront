@@ -303,6 +303,14 @@ const NO_PRINTS_FIELD = makeStateKey<boolean>('l21-no-prints-field');
                       {{ (full() ? 'cart.full' : 'product.added') | t }} · <a routerLink="/cart">{{ 'product.viewCart' | t }}</a>
                     </p>
                   }
+                  @if (allInCart()) {
+                    <p class="added added--max" role="status" data-testid="max-in-cart">
+                      {{ 'product.maxInCart' | t }}
+                      @if (!added()) {
+                        <a routerLink="/cart">{{ 'product.viewCart' | t }}</a>
+                      }
+                    </p>
+                  }
                 } @else if (commissionLink(); as product) {
                   <!-- A sold original (or made to order, without a contact form): commission something similar (or still ask about it). -->
                   <div class="gactions">
@@ -538,6 +546,14 @@ const NO_PRINTS_FIELD = makeStateKey<boolean>('l21-no-prints-field');
                 @if (added()) {
                   <p class="added" role="status">
                     {{ (full() ? 'cart.full' : 'product.added') | t }} · <a routerLink="/cart">{{ 'product.viewCart' | t }}</a>
+                  </p>
+                }
+                @if (allInCart()) {
+                  <p class="added added--max" role="status" data-testid="max-in-cart">
+                    {{ 'product.maxInCart' | t }}
+                    @if (!added()) {
+                      <a routerLink="/cart">{{ 'product.viewCart' | t }}</a>
+                    }
                   </p>
                 }
                 @if (messageLink(); as link) {
@@ -973,17 +989,20 @@ export class ProductPage {
     return p ? Math.max(1, p.availability.maxQuantity - this.cart.quantityOf(p.id)) : 1;
   });
 
-  readonly canAdd = computed(() => {
+  /** What the page shows can be ordered at all, whatever the cart already has of it. */
+  private readonly orderable = computed(() => {
     const p = this.product();
     if (this.options().length && !this.variant()) return false;
-    return (
-      !!p &&
-      p.price > 0 &&
-      this.config.canOrder() &&
-      p.availability.status !== 'out_of_stock' &&
-      p.availability.maxQuantity > this.cart.quantityOf(p.id)
-    );
+    return !!p && p.price > 0 && this.config.canOrder() && p.availability.status !== 'out_of_stock' && p.availability.maxQuantity > 0;
   });
+
+  /** The cart already has the most that can be ordered of it: Add to cart is off, and the line under it says why. */
+  readonly allInCart = computed(() => {
+    const p = this.product();
+    return !!p && this.orderable() && this.cart.quantityOf(p.id) >= p.availability.maxQuantity;
+  });
+
+  readonly canAdd = computed(() => this.orderable() && !this.allInCart());
 
   /** Without a price (0) it isn't sold online: never put in the cart, where it would be sold for nothing. */
   readonly notForSale = computed(() => {

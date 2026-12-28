@@ -228,6 +228,28 @@ test.describe('catalog', () => {
     await expect(page.getByTestId('add-to-cart')).toBeDisabled();
   });
 
+  test('once the cart has all there is, Add to cart is off and says why, also on a later visit', async ({ page }) => {
+    await page.goto('/p/beeswax-candle');
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByTestId('max-in-cart')).toHaveCount(0);
+    // One in stock.
+    await page.getByTestId('add-to-cart').click();
+    await expect(page.getByText('Added to your cart')).toBeVisible();
+    await expect(page.getByTestId('add-to-cart')).toBeDisabled();
+    const reason = page.getByTestId('max-in-cart');
+    await expect(reason).toContainText('You have the most you can order of this in your cart.');
+    await expect(reason.getByRole('link')).toHaveCount(0); // "Added to your cart" above has it
+
+    await page.reload();
+    await expect(page.getByText('Added to your cart')).toHaveCount(0);
+    await reason.getByRole('link', { name: 'View cart' }).click();
+    await expect(page).toHaveURL(/\/cart$/);
+    await page.evaluate(() => localStorage.clear());
+    await page.goto('/p/beeswax-candle');
+    await expect(page.getByTestId('add-to-cart')).toBeEnabled();
+    await expect(reason).toHaveCount(0);
+  });
+
   test('a Bulgarian store is in Bulgarian', async ({ page }) => {
     await page.goto(`${BG}/p/raw-honey`);
     await expect(page.locator('html')).toHaveAttribute('lang', 'bg');
