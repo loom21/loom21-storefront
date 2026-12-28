@@ -725,6 +725,7 @@ textarea {
 }
 .checkout__summary .totals {
   max-width: none;
+  margin-left: 0;
 }
 .checkout__summary .section__title {
   margin: 0;
@@ -738,6 +739,10 @@ fieldset {
 legend {
   font-weight: 600;
   padding: 0 6px;
+}
+/* The note, on its own between two boxes: as far from the next as they are from each other. */
+.checkout__form > .field {
+  margin-bottom: var(--gap);
 }
 .field {
   display: flex;
