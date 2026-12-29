@@ -78,7 +78,8 @@ const JUST_ADDED_MS = 2000;
  * Gallery theme (design pass, decision 10; artboard "A · Хартия: творба"): the photos in a scroll-snap track (swipe, or
  * the arrows and thumbnails scroll it) with a zoom into a full-screen <dialog>; beside them the category eyebrow, title,
  * price or "Price on request", the sats line, a status pill, the specs from public fields (never the product code), the
- * description, "Add to cart" or else "Ask about this piece" as the main action, and what the buyer can count on.
+ * description, "Add to cart" or else "Ask about this piece" as the main action, and what the buyer can count on. With
+ * options to pick, the description comes after those, so the pickers and the button are beside the photo.
  * Three lists load after the product (still on the server): its prints (original_code), the original of a print
  * (code), and three more from its collection; with them the shipping page, whose first paragraph opens the Delivery
  * section. Signature styling (loom21 docs/SIGNATURE_PLAN.md): fold-out Delivery, Frame and size, and Care sections under the
@@ -252,7 +253,7 @@ const JUST_ADDED_MS = 2000;
                     }
                   </dl>
                 }
-                @if (p.publicDescription) {
+                @if (p.publicDescription && !options().length) {
                   <div class="prose gbuy__text" [innerHTML]="p.publicDescription | markdown" data-testid="description"></div>
                 }
 
@@ -356,6 +357,11 @@ const JUST_ADDED_MS = 2000;
                       </li>
                     }
                   </ul>
+                }
+
+                <!-- With options, the text comes after them and the button: the pick changes the photo, so both stay in view. -->
+                @if (p.publicDescription && options().length) {
+                  <div class="prose gbuy__text" [innerHTML]="p.publicDescription | markdown" data-testid="description"></div>
                 }
 
                 <!-- G12: fold-out sections; native <details>, so they work without JavaScript. -->
