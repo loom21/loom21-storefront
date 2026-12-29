@@ -336,6 +336,22 @@ for (const store of ARTIST) {
   });
 }
 
+for (const store of ARTIST) {
+  test(`${store.theme}: the options and the button come before the description, which leads on a product without options`, async ({
+    page,
+  }) => {
+    const top = async (testId: string) => (await page.getByTestId(testId).boundingBox())!.y;
+    await open(page, `${store.url}/p/fern-print`);
+    await expect(page.getByTestId('description')).toHaveCount(1);
+    expect(await top('variant-picker')).toBeLessThan(await top('add-to-cart'));
+    expect(await top('add-to-cart')).toBeLessThan(await top('description'));
+
+    await open(page, `${store.url}/p/fern`);
+    await expect(page.getByTestId('description')).toHaveCount(1);
+    expect(await top('description')).toBeLessThan(await top('add-to-cart'));
+  });
+}
+
 test('a group in the cart (an old link or button) is left out, with the reason', async ({ page }) => {
   await open(page, `${DEFAULT}/cart`);
   await page.evaluate(() => {
