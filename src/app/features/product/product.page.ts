@@ -28,7 +28,9 @@ import { ImageSize, imageSize } from '../../core/image-size';
 import { SeoService, plainText } from '../../core/seo/seo.service';
 import { StoreConfig } from '../../core/store/store-config';
 import {
+  PagePhoto,
   VariantSelection,
+  groupPhotos,
   initialSelection,
   isGroup,
   optionStates,
@@ -113,7 +115,7 @@ const JUST_ADDED_MS = 2000;
       @case ('ready') {
         @let p = product() ?? s.product;
         @if (gallery()) {
-          @let images = p.images;
+          @let images = photos();
           @let current = photo() < images.length ? photo() : 0;
           @let pill = gstatus();
           <article class="container gproduct" data-testid="gallery-product">
@@ -137,7 +139,13 @@ const JUST_ADDED_MS = 2000;
                             <img
                               class="gphoto__img"
                               [src]="img.large"
-                              [alt]="i ? p.name + ' · ' + ('product.photo' | t: { n: i + 1, total: images.length }) : p.name"
+                              [alt]="
+                                img.option
+                                  ? p.name + ' — ' + img.option
+                                  : i
+                                    ? p.name + ' · ' + ('product.photo' | t: { n: i + 1, total: images.length })
+                                    : p.name
+                              "
                               [width]="size.width"
                               [height]="size.height"
                               [attr.fetchpriority]="i ? null : 'high'"
@@ -184,7 +192,7 @@ const JUST_ADDED_MS = 2000;
                   </div>
                 </div>
                 @if (images.length > 1) {
-                  <div class="gphoto__thumbs">
+                  <div class="gphoto__thumbs" [class.gphoto__thumbs--options]="images[images.length - 1].option">
                     @for (img of images; track img.large; let i = $index) {
                       @let thumb = thumbSize(img);
                       <button
@@ -193,7 +201,7 @@ const JUST_ADDED_MS = 2000;
                         [class.is-active]="i === current"
                         [attr.aria-current]="i === current ? 'true' : null"
                         (click)="show(i)"
-                        [attr.aria-label]="'product.photo' | t: { n: i + 1, total: images.length }"
+                        [attr.aria-label]="img.option ?? ('product.photo' | t: { n: i + 1, total: images.length })"
                       >
                         <img [src]="img.thumb" alt="" [width]="thumb.width" [height]="thumb.height" loading="lazy" />
                       </button>
@@ -714,6 +722,12 @@ export class ProductPage {
     const p = this.base();
     return p ? shownProduct(p, this.variant()) : null;
   });
+  /** Gallery: the photos beside the text. A group shows one of each variant too, until one is picked and its own take over. */
+  readonly photos = computed<PagePhoto[]>(() => {
+    const p = this.base();
+    if (!p) return [];
+    return isGroup(p) && !this.variant() ? groupPhotos(p) : (this.product()?.images ?? []).map(image => ({ ...image, option: null }));
+  });
   /** No variant picked yet, and they differ in price. */
   readonly from = computed(() => {
     const p = this.base();
@@ -741,13 +755,19 @@ export class ProductPage {
     this.select(this.selection().map(() => null));
   }
 
+  /** Which photos the page shows, as text: a pick that changes them starts from the first again. */
+  private shownPhotos(): string {
+    const images = this.gallery() ? this.photos() : (this.product()?.images ?? []);
+    return images.map(image => image.large).join('\n');
+  }
+
   /** New picks: the page follows at once, and the address (no new history entry, no scrolling) for sharing and reloads. */
   private select(selection: VariantSelection): void {
-    const photos = this.product()?.images;
+    const photos = this.shownPhotos();
     this.selection.set(selection);
     this.forgetAdded();
     this.quantity.set(clampQuantity(this.quantity(), this.max()));
-    if (this.product()?.images !== photos) {
+    if (this.shownPhotos() !== photos) {
       this.photo.set(0);
       this.track()?.nativeElement.scrollTo({ left: 0, behavior: 'instant' });
     }
@@ -974,7 +994,7 @@ export class ProductPage {
 
   show(index: number): void {
     const track = this.track()?.nativeElement;
-    const count = this.product()?.images.length ?? 0;
+    const count = this.photos().length;
     if (!track || !count) return;
     const i = Math.min(Math.max(index, 0), count - 1);
     this.photo.set(i);

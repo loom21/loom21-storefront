@@ -1409,6 +1409,12 @@
       margin: 18px auto 0;
       overflow-x: auto;
     }
+    /* With a photo of each option (nothing picked yet): all in view, in rows; on a phone still one row to swipe. */
+    @media (min-width: 900px) {
+      .gphoto__thumbs--options {
+        flex-wrap: wrap;
+      }
+    }
     .gphoto__thumb {
       flex: none;
       width: 88px;

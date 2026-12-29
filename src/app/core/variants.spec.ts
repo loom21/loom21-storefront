@@ -1,5 +1,5 @@
 import type { Availability, Product, ProductImage, ProductVariant } from './api/types';
-import { initialSelection, isGroup, optionStates, pick, pricedFrom, selectedVariant, shownProduct } from './variants';
+import { groupPhotos, initialSelection, isGroup, optionStates, pick, pricedFrom, selectedVariant, shownProduct } from './variants';
 
 const photo = (name: string): ProductImage => ({ thumb: name, normal: name, large: name, width: 800, height: 800 });
 const stock = (n: number): Availability => ({
@@ -116,6 +116,28 @@ describe('what the page shows', () => {
     expect(shown.availability).toEqual({ status: 'in_stock', quantity: null, maxQuantity: 8 });
     expect(pricedFrom(p)).toBe(true);
     expect(pricedFrom(product({ variants: [variant(1, ['S', 'White'], 20, 5), variant(3, ['M', 'White'], 20, 8)] }))).toBe(false);
+  });
+
+  it("before a pick, the group's photos and then the first of each variant that has its own, a shared one once", () => {
+    const shown = (p: Product) => groupPhotos(p).map(({ large, option }) => [large, option]);
+    expect(shown(product())).toEqual([
+      ['group', null],
+      ['black', 'S / Black'],
+    ]);
+    const p = product({
+      variants: [
+        variant(1, ['S', 'White'], 20, 5, [photo('white'), photo('white-back')]),
+        variant(2, ['S', 'Black'], 24, 2, [photo('black')]),
+        variant(3, ['M', 'White'], 20, 8, [photo('white')]),
+        variant(4, ['M', 'Black'], 24, 0),
+      ],
+    });
+    expect(shown(p)).toEqual([
+      ['group', null],
+      ['white', 'S / White'],
+      ['black', 'S / Black'],
+    ]);
+    expect(shown({ ...p, images: [] })[0]).toEqual(['white', 'S / White']);
   });
 
   it("the picked variant's id, price, sats, tiers, stock, code and photos", () => {
