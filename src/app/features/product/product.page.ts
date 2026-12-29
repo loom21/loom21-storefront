@@ -21,7 +21,15 @@ import type { Product, ProductImage, ProductSummary } from '../../core/api/types
 import { CartStore } from '../../core/cart/cart.store';
 import { CheckoutStore } from '../../core/checkout/checkout.store';
 import { clampQuantity, formatSats, withVat } from '../../core/format';
-import { ARTWORK_FIELDS, artworkFields, artworkKind, galleryStatus, paymentKey, returnable } from '../../core/gallery';
+import {
+  ARTWORK_FIELDS,
+  artworkFields,
+  artworkKind,
+  galleryStatus,
+  isPressedFlowerCategory,
+  paymentKey,
+  returnable,
+} from '../../core/gallery';
 import { responseStatus } from '../../core/http-status';
 import { I18n, TPipe, TextKey } from '../../core/i18n/i18n.service';
 import { ImageSize, imageSize } from '../../core/image-size';
@@ -375,7 +383,8 @@ const JUST_ADDED_MS = 2000;
                 <!-- G12: fold-out sections; native <details>, so they work without JavaScript. -->
                 @let delivery = deliveryInfo();
                 @let frame = frameInfo();
-                @if (delivery || frame || care()) {
+                @let careText = care();
+                @if (delivery || frame || careText) {
                   <div class="gfold" data-testid="fold">
                     @if (delivery) {
                       <details open data-testid="fold-delivery">
@@ -410,11 +419,11 @@ const JUST_ADDED_MS = 2000;
                         </dl>
                       </details>
                     }
-                    @if (care()) {
+                    @if (careText) {
                       <details data-testid="fold-care">
                         <summary>{{ 'product.fold.care' | t }}</summary>
                         <div class="gfold__body">
-                          <p>{{ 'product.careText' | t }}</p>
+                          <p>{{ careText }}</p>
                         </div>
                       </details>
                     }
@@ -917,10 +926,17 @@ export class ProductPage {
     return frame || size ? { frame, size } : null;
   });
 
-  /** G12, Care for the work: for anything that isn't a service. */
+  /**
+   * G12, Caring for the work: the product's own public field `care`. Without it, only a pressed-flower collection has
+   * advice of its own (it is about pressed flowers); any other piece has no such section (null).
+   */
   readonly care = computed(() => {
     const p = this.product();
-    return !!p && !p.isService;
+    if (!p) return null;
+    const own = this.artwork().care;
+    if (own) return own;
+    const pressed = !p.isService && isPressedFlowerCategory({ slug: p.categorySlug, name: p.category });
+    return pressed ? this.i18n.t('product.careText') : null;
   });
 
   /** G13: the buy bar's price, when the theme has the bar (stickyBuyBar) and the piece can go in the cart; null leaves it out. */

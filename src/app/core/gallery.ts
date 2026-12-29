@@ -20,6 +20,8 @@ export const ARTWORK_FIELDS = {
   series: 'series',
   /** The frame, e.g. "Black wooden frame, glass" (the product page's "Frame and size" section, G12). */
   frame: 'frame',
+  /** How to look after it, in the merchant's words (the product page's "Caring for the work" section). */
+  care: 'care',
   /** original, edition or made-to-order (see artworkKind). Must be public: the storefront only gets public fields. */
   kind: 'kind',
   /** Older: yes on a piece made for the buyer. Still counts as kind made-to-order. */
@@ -34,6 +36,7 @@ export interface ArtworkFields {
   originalCode: string | null;
   series: string | null;
   frame: string | null;
+  care: string | null;
   /** The `kind` field's raw value, or null. */
   kind: string | null;
   madeToOrder: boolean;
@@ -57,6 +60,7 @@ export function artworkFields(fields: CustomField[]): ArtworkFields {
     originalCode: value(ARTWORK_FIELDS.originalCode),
     series: value(ARTWORK_FIELDS.series),
     frame: value(ARTWORK_FIELDS.frame),
+    care: value(ARTWORK_FIELDS.care),
     kind: value(ARTWORK_FIELDS.kind),
     madeToOrder: /^(true|yes|1|да)$/i.test(value(ARTWORK_FIELDS.madeToOrder) ?? ''),
     rest: fields.filter(f => !known.includes(f.name)),
@@ -111,6 +115,13 @@ const ORIGINAL_CATEGORIES = new Set(GALLERY_ORIGINAL_CATEGORIES.map(c => c.toLow
 
 export function isOriginalCategory(category: CategoryRef | null | undefined): boolean {
   return [category?.slug, category?.name].some(v => !!v && ORIGINAL_CATEGORIES.has(v.trim().toLowerCase()));
+}
+
+/** The pressed-flower collections, by slug or name: their pieces have built-in care advice (product.careText). */
+const PRESSED_FLOWER_CATEGORIES = new Set(['herbarii', 'хербарии', 'pressed-flowers', 'pressed flowers']);
+
+export function isPressedFlowerCategory(category: CategoryRef | null | undefined): boolean {
+  return [category?.slug, category?.name].some(v => !!v && PRESSED_FLOWER_CATEGORIES.has(v.trim().toLowerCase()));
 }
 
 const KINDS: Record<string, ArtworkKind> = { original: 'original', edition: 'edition', 'made-to-order': 'madeToOrder' };
