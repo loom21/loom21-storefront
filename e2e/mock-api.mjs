@@ -256,6 +256,7 @@ const artwork = (id, slug, name, category, code, stock, created, fields, images 
 const size = v => ({ name: 'size_cm', label: 'Size', value: v });
 const year = v => ({ name: 'year', label: 'Year', value: v });
 const frame = v => ({ name: 'frame', label: 'Frame', value: v });
+const care = v => ({ name: 'care', label: 'Care', value: v });
 const [flowers, cyanotypes, prints] = galleryCategories;
 const galleryProducts = [
   artwork(205, 'papaver-rhoeas', 'Papaver rhoeas', flowers, 'RH-040', 0, 11, [size('21×30'), year(2025)]),
@@ -287,7 +288,7 @@ const galleryProducts = [
     [size('21×30'), year(2026), frame('Black wooden frame, glass')],
     3,
   ),
-  artwork(204, 'octopus', 'Octopus', cyanotypes, 'RH-102', 1, 7, [size('20×25'), year(2026)]),
+  artwork(204, 'octopus', 'Octopus', cyanotypes, 'RH-102', 1, 7, [size('20×25'), year(2026), care('Dust the glass with a dry cloth.')]),
   // A landscape frame (3:2) among the portrait ones, made to order (the public field kind): never sold or out of stock.
   {
     ...artwork(202, 'eschscholzia-californica', 'Eschscholzia californica', flowers, 'RH-031', 1, 6, [
@@ -360,7 +361,7 @@ const postSummary = ({ slug, language, title, excerpt, cover, publishedAt, updat
 });
 
 // The fields a store shows publicly (config.galleryPublicFields replaces them); GET /products?field= on any other answers 422, like the real API.
-const GALLERY_PUBLIC_FIELDS = ['size_cm', 'year', 'original_code', 'kind', 'frame'];
+const GALLERY_PUBLIC_FIELDS = ['size_cm', 'year', 'original_code', 'kind', 'frame', 'care'];
 const galleryPages = [
   {
     type: 'about',

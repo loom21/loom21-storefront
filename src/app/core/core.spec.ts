@@ -15,6 +15,7 @@ import type { PageSummary, Store } from './api/types';
 import { DemoGate, demoCheckoutGuard } from './store/demo';
 import {
   GALLERY_ORIGINAL_CATEGORIES,
+  isPressedFlowerCategory,
   artworkFields,
   artworkKind,
   galleryStatus,
@@ -265,7 +266,7 @@ describe('the gallery theme', () => {
     expect(taglineLines(null)).toEqual([]);
   });
 
-  it("reads an artwork's size, year, original code, series, frame and made-to-order; the other fields stay as specs", () => {
+  it("reads an artwork's size, year, original code, series, frame, care and made-to-order; the other fields stay as specs", () => {
     const fields = [
       { name: 'size_cm', label: 'Size', value: '30×40' },
       { name: 'year', label: 'Year', value: 2025 },
@@ -274,6 +275,7 @@ describe('the gallery theme', () => {
       { name: 'series', label: 'Series', value: 'Zodiac' },
       { name: 'made_to_order', label: 'Made to order', value: true },
       { name: 'frame', label: 'Frame', value: 'Black wooden frame, glass' },
+      { name: 'care', label: 'Care', value: ' Wipe with a dry cloth. ' },
     ];
     expect(artworkFields(fields)).toEqual({
       size: '30×40',
@@ -281,6 +283,7 @@ describe('the gallery theme', () => {
       originalCode: 'RH-013',
       series: 'Zodiac',
       frame: 'Black wooden frame, glass',
+      care: 'Wipe with a dry cloth.',
       kind: null,
       madeToOrder: true,
       rest: [fields[3]],
@@ -291,12 +294,22 @@ describe('the gallery theme', () => {
       originalCode: null,
       series: null,
       frame: null,
+      care: null,
       kind: null,
       madeToOrder: false,
       rest: [],
     });
     expect(artworkFields([{ name: 'made_to_order', label: 'Made to order', value: 'Да' }]).madeToOrder).toBe(true);
     expect(artworkFields([{ name: 'made_to_order', label: 'Made to order', value: false }]).madeToOrder).toBe(false);
+  });
+
+  it('knows a pressed-flower collection by slug or name, and nothing else', () => {
+    expect(isPressedFlowerCategory({ slug: 'herbarii' })).toBe(true);
+    expect(isPressedFlowerCategory({ slug: 'custom-slug', name: ' ХЕРБАРИИ ' })).toBe(true);
+    expect(isPressedFlowerCategory({ slug: 'pressed-flowers', name: null })).toBe(true);
+    expect(isPressedFlowerCategory({ slug: 'tsianotipii', name: 'Цианотипии' })).toBe(false);
+    expect(isPressedFlowerCategory({ slug: 'vases', name: 'Vases' })).toBe(false);
+    expect(isPressedFlowerCategory(null)).toBe(false);
   });
 
   it('a status pill: originals one of a kind or sold, editions in stock or out of stock, made to order always', () => {

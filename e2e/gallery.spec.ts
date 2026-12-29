@@ -1109,6 +1109,22 @@ test.describe('product page: fold-outs, phone buy bar, paying with Bitcoin (loom
     expect(calls.filter(c => c.origin && c.method === 'GET')).toEqual([]);
   });
 
+  test('Care shows the product’s own text; without one, only pressed flowers have advice', async ({ page }) => {
+    // Its own public field care, which isn't repeated in the specs.
+    await page.goto(`${GALLERY}/p/octopus`);
+    await page.waitForLoadState('networkidle');
+    const care = page.getByTestId('fold-care');
+    await care.locator('summary').click();
+    await expect(care.locator('p')).toHaveText('Dust the glass with a dry cloth.');
+    await expect(page.getByTestId('specs')).not.toContainText('Dust the glass');
+
+    // Neither the field nor pressed flowers: no section, and no word about flowers.
+    await page.goto(`${GALLERY}/p/fern`);
+    await expect(page.getByTestId('fold-delivery')).toBeVisible();
+    await expect(page.getByTestId('fold-care')).toHaveCount(0);
+    await expect(page.locator('main')).not.toContainText('pressed flowers fade');
+  });
+
   test('the fold-outs work without JavaScript; Frame and size is left out without a frame or a size', async ({ page, browser }) => {
     const context = await browser.newContext({ javaScriptEnabled: false });
     const noJs = await context.newPage();
