@@ -322,7 +322,15 @@ for (const store of ARTIST) {
     await expect(page.getByTestId('product-price')).toContainText('from €25.00');
     await expect(page.getByTestId('sats')).toHaveCount(0);
     await expect(soldOut(page, '50×70')).toBeDisabled();
-    await page.getByTestId('photo-next').click();
+    // Before a pick: the print's own two photos, then the one of the size that has its own.
+    const photos = page.locator('.gphoto__img');
+    await expect(photos).toHaveCount(3);
+    await expect(photos.last()).toHaveAttribute('src', /fern-print-framed/);
+    await expect(photos.last()).toHaveAttribute('alt', 'Fern, print — 30×40');
+    await page.locator('.gphoto__thumbs').getByRole('button', { name: '30×40', exact: true }).click();
+    await expect(page.getByTestId('photo-next')).toBeDisabled();
+    await expect.poll(() => page.locator('.gphoto__track').evaluate(e => Math.round(e.scrollLeft / e.clientWidth))).toBe(2);
+    await expect(page).toHaveURL(/\/p\/fern-print$/); // looking is not picking
 
     await value(page, '30×40').click();
     await expect(page).toHaveURL(/\/p\/fern-print\?v=922$/);

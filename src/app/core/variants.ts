@@ -1,4 +1,4 @@
-import type { Product, ProductVariant } from './api/types';
+import type { Product, ProductImage, ProductVariant } from './api/types';
 
 /**
  * A product's variants (loom21 docs/loom21-variants-plan.md §7). The page shows one product, the group, and the buyer picks
@@ -77,6 +77,23 @@ export function optionStates(product: Product, selection: VariantSelection): Opt
 /** Some variants cost more than the group's price (its cheapest one's): "from €12.00" until one is picked. */
 export function pricedFrom(product: Product): boolean {
   return variantsOf(product).some(v => v.price > product.price);
+}
+
+/** A photo on the product page; `option` names the variant it is of ("S / Black"), null for the product's own. */
+export interface PagePhoto extends ProductImage {
+  option: string | null;
+}
+
+/**
+ * The photos of a group with no variant picked: its own, then the first of each variant that has any, so the buyer sees
+ * what there is to choose from. A photo several variants share is there once, under the first one's name.
+ */
+export function groupPhotos(product: Product): PagePhoto[] {
+  const photos = product.images.map((image): PagePhoto => ({ ...image, option: null }));
+  for (const { images, optionValues } of variantsOf(product)) {
+    if (images.length && !photos.some(p => p.large === images[0].large)) photos.push({ ...images[0], option: optionValues.join(' / ') });
+  }
+  return photos;
 }
 
 /**
