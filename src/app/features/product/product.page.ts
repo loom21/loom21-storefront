@@ -902,7 +902,9 @@ export class ProductPage {
     const p = this.product();
     const store = this.config.store();
     if (!p || !store || !this.buyable()) return null;
-    const payment = this.config.canOrder() ? paymentKey(store.paymentMethods) : null;
+    // A service has no delivery to pay on.
+    const cod = this.config.offersCod() && !p.isService;
+    const payment = this.config.canOrder() ? paymentKey(store.paymentMethods, cod) : null;
     return payment ? { payment } : null;
   });
 

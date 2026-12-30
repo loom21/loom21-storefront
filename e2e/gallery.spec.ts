@@ -224,6 +224,27 @@ test.describe('gallery theme', () => {
     await expect(payment).toContainText('Pay with Bitcoin over Lightning');
   });
 
+  test('cash on delivery is named on the home page and on the product, only when a delivery allows it', async ({ page, request }) => {
+    await request.post(`${MOCK}/__test/config`, { data: { cod: {} } });
+    await page.goto(`${GALLERY}/`);
+    const payment = page.getByTestId('promise-payment');
+    await expect(payment.getByRole('heading', { level: 2 }).first()).toHaveText('Card, Bitcoin or cash on delivery');
+    await expect(payment.getByTestId('promise-btc')).toBeVisible();
+    await page.goto(`${GALLERY}/p/pulsatilla-vulgaris`);
+    await expect(page.getByTestId('assurances')).toContainText('Pay by card, with Bitcoin (Lightning) or cash on delivery');
+
+    // Cash on delivery alone: no Bitcoin help beside it.
+    await request.post(`${MOCK}/__test/config`, { data: { cod: { alone: true } } });
+    await page.goto(`${GALLERY}/`);
+    await expect(payment.getByRole('heading')).toHaveText('Cash on delivery');
+    await expect(payment.getByTestId('promise-btc')).toHaveCount(0);
+
+    await request.post(`${MOCK}/__test/config`, { data: { cod: { shipping: [] } } });
+    await page.goto(`${GALLERY}/`);
+    await expect(payment).toContainText('Card or Bitcoin');
+    await expect(payment).not.toContainText('cash on delivery');
+  });
+
   test('home: no payment promise while the store takes no orders', async ({ page, request }) => {
     await request.post(`${MOCK}/__test/config`, { data: { checkoutAvailable: false } });
     await page.goto(`${GALLERY}/`);

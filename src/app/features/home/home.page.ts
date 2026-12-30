@@ -39,6 +39,22 @@ interface HomeData {
 interface PaymentPromise {
   title: TextKey;
   text: TextKey;
+  /** Lightning is one of the ways: its icon and "How do I pay with Bitcoin?". */
+  bitcoin: boolean;
+}
+
+/** The promise band's payment column; null for card alone, which every shop has. */
+function paymentPromise(card: boolean, bitcoin: boolean, cod: boolean): PaymentPromise | null {
+  if (cod) {
+    if (card && bitcoin) return { title: 'home.promise.cardBitcoinOrCodTitle', text: 'home.promise.cardBitcoinOrCodText', bitcoin };
+    if (card) return { title: 'home.promise.cardOrCodTitle', text: 'home.promise.cardOrCodText', bitcoin };
+    if (bitcoin) return { title: 'home.promise.bitcoinOrCodTitle', text: 'home.promise.bitcoinOrCodText', bitcoin };
+    return { title: 'home.promise.codTitle', text: 'home.promise.codText', bitcoin };
+  }
+  if (!bitcoin) return null;
+  return card
+    ? { title: 'home.promise.cardOrBitcoinTitle', text: 'home.promise.cardOrBitcoinText', bitcoin }
+    : { title: 'home.promise.bitcoinTitle', text: 'home.promise.bitcoinText', bitcoin };
 }
 
 /** A spotlight tile with its link resolved (storeLink); a tile whose link the store doesn't follow is left out. */
@@ -358,12 +374,21 @@ const AVAILABLE_GRID = 12;
                 <ul class="gpromise">
                   @if (promise.payment; as pay) {
                     <li data-testid="promise-payment">
-                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 5 14h6l-1 8 8-12h-6z" /></svg>
+                      @if (pay.bitcoin) {
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 5 14h6l-1 8 8-12h-6z" /></svg>
+                      } @else {
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <rect x="3" y="6" width="18" height="12" rx="1.5" />
+                          <path d="M3 10h18" />
+                        </svg>
+                      }
                       <div>
                         <h2 class="gpromise__title">{{ pay.title | t }}</h2>
                         <p>{{ pay.text | t }}</p>
                         <!-- G14: outside the p (its dialog would close a p when the HTML is parsed). -->
-                        <app-bitcoin-help testId="promise-btc" />
+                        @if (pay.bitcoin) {
+                          <app-bitcoin-help testId="promise-btc" />
+                        }
                       </div>
                     </li>
                   }
@@ -410,17 +435,16 @@ export class HomePage {
   private readonly router = inject(Router);
   readonly tagline = computed(() => taglineLines(this.config.store()?.tagline));
   /**
-   * The promise band (G7): payment only when the store takes orders and has Lightning (card too or not); delivery when
-   * it has a shipping page; "one of a kind" when it has a collection of originals, which the column links to.
+   * The promise band (G7): payment only when the store takes orders and has Lightning or cash on delivery (card too or
+   * not); delivery when it has a shipping page; "one of a kind" when it has a collection of originals, which the column
+   * links to.
    */
   readonly promises = computed(() => {
     const store = this.config.store();
     const methods = store?.paymentMethods ?? [];
-    const payment: PaymentPromise | null =
-      store && this.config.canOrder() && methods.includes('lightning')
-        ? methods.includes('card')
-          ? { title: 'home.promise.cardOrBitcoinTitle', text: 'home.promise.cardOrBitcoinText' }
-          : { title: 'home.promise.bitcoinTitle', text: 'home.promise.bitcoinText' }
+    const payment =
+      store && this.config.canOrder()
+        ? paymentPromise(methods.includes('card'), methods.includes('lightning'), this.config.offersCod())
         : null;
     return {
       payment,
