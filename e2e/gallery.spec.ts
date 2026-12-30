@@ -302,24 +302,21 @@ test.describe('gallery theme', () => {
     await expect(page.locator('img.gphoto__img').first()).toHaveCSS('object-fit', 'contain');
     await expect(page.locator('.gbuy')).toHaveCSS('position', 'sticky');
     await expect(page.locator('.gbuy')).toHaveCSS('top', '104px');
+    await expect(page.locator('.gphoto')).toHaveCSS('position', 'sticky');
     // G8: the print is decoration at the band's bottom.
     const print = page.getByTestId('gallery-footer').locator('img.gfooter__print');
     await expect(print).toHaveAttribute('alt', '');
     await expect(print).toHaveAttribute('aria-hidden', 'true');
     await expect(print).toHaveAttribute('src', '/themes/rosha/cyanotype-botanicals.svg');
     await expect(print).toHaveCSS('opacity', '0.09');
-    // H1: masked to the two edges (opaque at the ends, clear in the middle).
-    // Desktop: the plan's stops, in % of the print.
-    await expect(print).toHaveCSS(
-      'mask-image',
-      /^linear-gradient\(to right, rgb\(0, 0, 0\) .*20%.*rgba\(0, 0, 0, 0\) 32%.*68%.*rgb\(0, 0, 0\) 80%/,
-    );
+    // H1: masked to the left edge, clear behind the columns of links.
+    await expect(print).toHaveCSS('mask-image', /^linear-gradient\(to right, rgb\(0, 0, 0\) .*20%, rgba\(0, 0, 0, 0\) 32%\)$/);
     await expect(page.locator('.gfooter__cols')).toHaveCSS('padding-top', '88px');
 
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.locator('.gbuy')).toHaveCSS('position', 'static');
-    // Phones: the stops follow the screen, so the edges stay in view on the wider print.
-    await expect(print).toHaveCSS('mask-image', /^linear-gradient\(to right, rgb\(0, 0, 0\) calc\(.*rgba\(0, 0, 0, 0\) calc\(/);
+    // Phones: the links fill the width, so no print.
+    await expect(print).toBeHidden();
   });
 
   test('dark mode: no paper grain; reduced motion: no lift and no fade', async ({ browser }) => {
@@ -541,6 +538,47 @@ test.describe('gallery theme', () => {
     const other = bar.getByRole('link', { name: 'Pressed flowers' });
     await expect(other).not.toHaveAttribute('aria-current', 'page');
     await expect(other).not.toHaveCSS('color', ink);
+  });
+
+  test('on a phone the collections are one row to swipe, starting at the current one', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.goto(`${GALLERY}/c/prints`);
+    await page.waitForLoadState('networkidle');
+    const bar = page.getByTestId('collections-bar');
+    const tops = await bar.locator('li').evaluateAll(items => items.map(i => Math.round(i.getBoundingClientRect().top)));
+    expect(tops.length).toBeGreaterThan(2);
+    expect(new Set(tops).size).toBe(1);
+    await expect(bar.locator('[aria-current]')).toBeInViewport({ ratio: 0.99 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+
+    // An arrow while more follow, gone at the end; none where they all fit.
+    await bar.locator('ul').evaluate(e => (e.scrollLeft = 0));
+    await expect(bar).toHaveClass(/has-more/);
+    await bar.locator('ul').evaluate(e => (e.scrollLeft = e.scrollWidth));
+    await expect(bar).not.toHaveClass(/has-more/);
+    await bar.locator('ul').evaluate(e => (e.scrollLeft = 0));
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(bar).not.toHaveClass(/has-more/);
+  });
+
+  test('a search that finds nothing shows the newest works under it', async ({ page }) => {
+    await page.goto(`${GALLERY}/search?q=zzzz`);
+    await expect(page.getByText('Nothing matches “zzzz”.')).toBeVisible();
+    await expect(page.getByTestId('search-newest').getByTestId('tile')).toHaveCount(3);
+    await page.goto(`${GALLERY}/search?q=pulsatilla`);
+    await expect(page.getByTestId('search-newest')).toHaveCount(0);
+  });
+
+  test('beside a longer text the photos stay in view, their bottom too', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 700 });
+    await page.goto(`${GALLERY}/p/pulsatilla-vulgaris`);
+    await page.waitForLoadState('networkidle');
+    await page.addStyleTag({ content: '.gbuy { min-height: 2400px; }' });
+    await page.evaluate(() => window.scrollTo(0, 900));
+    const box = (await page.locator('.gphoto').boundingBox())!;
+    expect(box.y).toBeLessThanOrEqual(104);
+    expect(box.y + box.height).toBeGreaterThan(300);
+    expect(box.y + box.height).toBeLessThanOrEqual(700);
   });
 
   test('"Available only" is in the URL: shareable, rendered on the server, and it toggles back', async ({ page, request }) => {

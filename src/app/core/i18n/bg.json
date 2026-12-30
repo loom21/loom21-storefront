@@ -80,6 +80,7 @@
   "product.maxInCart": "В количката ви е най-голямото количество, което може да се поръча.",
   "product.notForSale": "Този продукт не може да се поръча онлайн.",
   "product.selectOption": "Изберете {option}",
+  "product.chooseFirst": "Моля, първо изберете {option}.",
   "product.from": "от",
   "product.combinationUnavailable": "Няма в наличност",
   "product.clearOptions": "Изчисти избора",

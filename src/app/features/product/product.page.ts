@@ -135,7 +135,7 @@ const JUST_ADDED_MS = 2000;
               / <span aria-current="page">{{ p.name }}</span>
             </nav>
             <div class="gproduct__layout">
-              <div class="gphoto">
+              <div class="gphoto" #photoColumn>
                 <!-- G4: the photo mounted in a mat; the box inside keeps --tile-ratio and never crops (contain). -->
                 <div class="gmat gphoto__mat">
                   <div class="gphoto__stage">
@@ -282,6 +282,14 @@ const JUST_ADDED_MS = 2000;
                     (cleared)="clearChoice()"
                     data-testid="variant-picker"
                   />
+                  @if (pickedPhoto(); as image) {
+                    <!-- Phones only (CSS): the photos above have scrolled away, so the pick's own shows here; opens it large. -->
+                    <button type="button" class="gpicked" (click)="openZoom()" data-testid="picked-photo">
+                      <img [src]="image.thumb" alt="" width="72" height="72" />
+                      <span>{{ pickedName() }}</span>
+                      <span class="visually-hidden">: {{ 'product.zoom' | t }}</span>
+                    </button>
+                  }
                 }
 
                 @if (buyable()) {
@@ -460,7 +468,12 @@ const JUST_ADDED_MS = 2000;
             @if (barPrice(); as price) {
               <!-- G13: phones only (CSS); shown once the main button has scrolled out of view above; the same cart action. -->
               <div class="gbar" [class.is-shown]="barShown()" [attr.inert]="barShown() ? null : ''" data-testid="buy-bar">
-                <span class="gbar__price">{{ price }}</span>
+                <span class="gbar__what">
+                  @if (pickedName(); as name) {
+                    <span class="gbar__pick" data-testid="bar-pick">{{ name }}</span>
+                  }
+                  <span class="gbar__price">{{ price }}</span>
+                </span>
                 <button type="button" class="btn" (click)="buy(p, $event, true)" [disabled]="!canPress()">{{ buyText() }}</button>
               </div>
             }
@@ -630,7 +643,12 @@ const JUST_ADDED_MS = 2000;
             @if (barPrice(); as price) {
               <!-- The stickyBuyBar switch (market): phones only (the theme's CSS), as the gallery's G13 bar. -->
               <div class="buybar" [class.is-shown]="barShown()" [attr.inert]="barShown() ? null : ''" data-testid="buy-bar">
-                <span class="buybar__price">{{ price }}</span>
+                <span class="buybar__what">
+                  @if (pickedName(); as name) {
+                    <span class="buybar__pick" data-testid="bar-pick">{{ name }}</span>
+                  }
+                  <span class="buybar__price">{{ price }}</span>
+                </span>
                 <button type="button" class="button button--primary" (click)="buy(p, $event, true)" [disabled]="!canPress()">
                   {{ buyText() }}
                 </button>
@@ -718,6 +736,10 @@ export class ProductPage {
     const p = this.base();
     return p ? selectedVariant(p, this.selection()) : null;
   });
+  /** The picked variant as text ("S / Black"), in the buy bar and beside its photo. */
+  readonly pickedName = computed(() => this.variant()?.optionValues.join(' / ') ?? null);
+  /** Gallery: the picked variant's own first photo, when it has one. */
+  readonly pickedPhoto = computed(() => this.variant()?.images[0] ?? null);
   readonly options = computed(() => {
     const p = this.base();
     return p && isGroup(p) ? optionStates(p, this.selection()) : [];
@@ -749,7 +771,7 @@ export class ProductPage {
   });
   readonly buyText = computed(() => {
     const option = this.missing();
-    if (option) return this.i18n.t('product.selectOption', { option });
+    if (option) return this.i18n.t('product.selectOption', { option: this.i18n.inPhrase(option) });
     // Not once the cart has them all: the button is off then, and the box says why.
     return this.i18n.t(this.justAdded() && this.canAdd() ? 'product.justAdded' : 'product.addToCart');
   });
@@ -948,6 +970,7 @@ export class ProductPage {
   /** G13: the main button has scrolled out of view above (under the sticky header). */
   readonly barShown = signal(false);
   private readonly addButton = viewChild<ElementRef<HTMLElement>>('addButton');
+  private readonly photoColumn = viewChild<ElementRef<HTMLElement>>('photoColumn');
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.forgetAdded());
@@ -963,6 +986,15 @@ export class ProductPage {
         rootMargin: '-64px 0px 100000px 0px',
       });
       observer.observe(button);
+      onCleanup(() => observer.disconnect());
+    });
+    // Gallery: the photos stay beside a longer text. Its stylesheet needs their height: taller than the window, they stop
+    // with their bottom (the thumbnails) in view rather than their top.
+    effect(onCleanup => {
+      const column = this.photoColumn()?.nativeElement;
+      if (!column || typeof ResizeObserver === 'undefined') return;
+      const observer = new ResizeObserver(() => column.style.setProperty('--gphoto-height', `${column.offsetHeight}px`));
+      observer.observe(column);
       onCleanup(() => observer.disconnect());
     });
   }

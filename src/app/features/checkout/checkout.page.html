@@ -308,7 +308,7 @@
               }
               <div class="totals__total">
                 <dt>{{ (isCod() ? 'checkout.cod.total' : 'cart.total') | t }}</dt>
-                <dd data-testid="checkout-total">{{ config.amount(q.total, q.totalSats) }}</dd>
+                <dd data-testid="checkout-total">{{ config.amount(q.total, isCod() ? null : q.totalSats) }}</dd>
               </div>
             </dl>
           } @else if (cart.promo() || cart.promoRefusal()) {
