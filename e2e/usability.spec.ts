@@ -111,16 +111,16 @@ test.describe('checkout', () => {
     await addToCart(page, STORE, 'raw-honey');
     await page.goto(`${STORE}/checkout`);
     const email = page.getByTestId('email');
-    await expect(email).toHaveAccessibleDescription('For your receipt');
+    await expect(email).toHaveAccessibleDescription('For the order details and your receipt');
     await page.getByTestId('shipping-2').check();
     await page.getByTestId('pay').click();
-    await expect(email).toHaveAccessibleDescription('For your receipt Required');
+    await expect(email).toHaveAccessibleDescription('For the order details and your receipt Required');
     await expect(page.locator('input[autocomplete="address-line1"]')).toHaveAccessibleDescription('Required');
     await expect(page.locator('select[autocomplete="country"]')).toHaveAccessibleDescription('Required');
     await email.fill('nobody');
-    await expect(email).toHaveAccessibleDescription('For your receipt Enter a valid email address');
+    await expect(email).toHaveAccessibleDescription('For the order details and your receipt Enter a valid email address');
     await email.fill('maria@example.com');
-    await expect(email).toHaveAccessibleDescription('For your receipt');
+    await expect(email).toHaveAccessibleDescription('For the order details and your receipt');
   });
 });
 

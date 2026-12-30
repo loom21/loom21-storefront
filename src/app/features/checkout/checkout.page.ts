@@ -7,6 +7,7 @@ import { ApiError } from '../../core/api/api-error';
 import { StorefrontApi } from '../../core/api/storefront-api';
 import type { CartItem, CheckoutMethod, CheckoutRequest, PaymentMethodName, PromoWarning, Quote } from '../../core/api/types';
 import { CartStore } from '../../core/cart/cart.store';
+import { LinePhotos } from '../../core/cart/line-photos';
 import { CheckoutStore, OrderAlreadyPlaced, OrderPromo, PaymentInProgress } from '../../core/checkout/checkout.store';
 import { webUrl } from '../../core/format';
 import { I18n, TPipe } from '../../core/i18n/i18n.service';
@@ -16,6 +17,7 @@ import { EmptyStateComponent } from '../../shared/empty-state.component';
 import { appliedPromo, promoDropped, promoView } from '../../core/cart/promo';
 import { cartWarnings } from '../../core/cart/warnings';
 import { injectFocusInvalid } from '../../shared/focus-invalid';
+import { NoPhotoComponent } from '../../shared/no-photo.component';
 import { PromoCodeComponent } from '../../shared/promo-code.component';
 
 /** EU and EEA countries, then a few common others; names in the store's language (Intl.DisplayNames). */
@@ -72,7 +74,7 @@ const COUNTRIES = [
 @Component({
   selector: 'app-checkout-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, TPipe, EmptyStateComponent, PromoCodeComponent],
+  imports: [ReactiveFormsModule, RouterLink, TPipe, EmptyStateComponent, NoPhotoComponent, PromoCodeComponent],
   templateUrl: './checkout.page.html',
 })
 export class CheckoutPage {
@@ -84,6 +86,9 @@ export class CheckoutPage {
   private readonly i18n = inject(I18n);
   private readonly fb = inject(FormBuilder);
   private readonly focusInvalid = injectFocusInvalid();
+  private readonly linePhotos = inject(LinePhotos);
+  /** Gallery: the summary's photos by product id. */
+  readonly photos = this.linePhotos.photos;
 
   readonly methods = computed(() => (this.config.store()?.paymentMethods ?? []) as PaymentMethodName[]);
   /** The store's cash on delivery, null when it isn't offered. */
@@ -291,6 +296,7 @@ export class CheckoutPage {
         this.cart.settlePromo(quote);
         this.quote.set(quote);
         this.quoteFailed.set(false);
+        if (this.config.gallery()) this.linePhotos.load(quote.lines.map(l => l.productId));
         // The quote after a reconcile has no warnings left; keep the ones that explained the change.
         const warnings = cartWarnings(this.i18n, quote);
         if (warnings.length || !this.reconciled) this.warnings.set(warnings);

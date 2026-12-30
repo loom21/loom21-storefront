@@ -1197,3 +1197,9 @@ input[type='radio'] {
 .store-down p {
   color: var(--muted);
 }
+/* The store didn't load, so its accent isn't known: the button in the text's colours, not in the default blue. */
+.store-down .button--primary {
+  border-color: var(--fg);
+  background: var(--fg);
+  color: var(--bg);
+}
