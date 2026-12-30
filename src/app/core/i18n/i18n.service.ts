@@ -35,6 +35,11 @@ export class I18n {
   /** For Intl number and date formats. */
   readonly locale = this.language === 'bg' ? 'bg-BG' : 'en-GB';
 
+  /** A merchant's label inside a sentence: in Bulgarian its capital goes ("Изберете размер"), unless it is an abbreviation. */
+  inPhrase(label: string): string {
+    return this.language === 'bg' && /^\p{Lu}\p{Ll}/u.test(label) ? label[0].toLowerCase() + label.slice(1) : label;
+  }
+
   t(key: TextKey, params?: TextParams): string {
     return format(TEXTS[this.language][key] ?? TEXTS.en[key] ?? key, params);
   }

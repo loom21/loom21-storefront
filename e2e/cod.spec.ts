@@ -61,8 +61,11 @@ for (const store of STORES) {
       await expect(page.getByTestId('cod')).toContainText(store.theme === 'default' ? '(+€1.80 incl. 20% VAT)' : '(+€1.50)');
       await expect(page.getByTestId('phone-hint')).toHaveCount(0);
 
+      await expect(page.getByTestId('checkout-total')).toContainText('sats');
       await page.getByTestId('method-cash_on_delivery').check();
       await expect(page.getByTestId('cod-fee')).toContainText('€1.50');
+      // Cash is paid in euros: no sats.
+      await expect(page.getByTestId('checkout-total')).not.toContainText('sats');
       await expect(page.getByText('Total to pay on delivery')).toBeVisible();
       await expect(page.getByTestId('cod-instructions')).toHaveText(COD.instructions);
       await expect(page.getByTestId('shipping-1')).toBeDisabled();

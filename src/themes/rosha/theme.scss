@@ -39,26 +39,16 @@ $root: ":root:where([data-theme='rosha'])";
     opacity: 0.09;
     pointer-events: none;
     /*
-     * H1 (loom21 docs/SIGNATURE_PLAN.md, section 6): the print only at the two edges, clear behind the columns in the middle.
-     * On phones the 900px print is centred and much wider than the screen, so % of the print would leave nothing in view:
-     * there the stops are measured from its centre in vw.
+     * H1 (loom21 docs/SIGNATURE_PLAN.md, section 6): the print only at the left edge, clear behind the columns of links.
+     * On phones the links fill the width, so there is none.
      */
-    --edge-mask: linear-gradient(to right, #000 0 20%, transparent 32% 68%, #000 80%);
-    @media (max-width: 899.98px) {
-      --edge-mask: linear-gradient(
-        to right,
-        #000 calc(50% - 30vw),
-        transparent calc(50% - 14vw),
-        transparent calc(50% + 14vw),
-        #000 calc(50% + 30vw)
-      );
-    }
+    --edge-mask: linear-gradient(to right, #000 0 20%, transparent 32%);
     -webkit-mask-image: var(--edge-mask);
     mask-image: var(--edge-mask);
   }
   @media (max-width: 899.98px) {
     .gfooter__print {
-      width: 900px;
+      display: none;
     }
   }
 }

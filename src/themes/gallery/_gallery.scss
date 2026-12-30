@@ -1124,6 +1124,45 @@
       color: var(--accent-ink);
       font-weight: 600;
     }
+    /* Below 900px one row to swipe, never uneven lines (CollectionsBarComponent brings the current one into view). */
+    @media (max-width: 899.98px) {
+      .collections ul {
+        flex-wrap: nowrap;
+        justify-content: safe center;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .collections.has-more {
+        position: relative;
+      }
+      .collections.has-more ul {
+        mask-image: linear-gradient(to left, transparent 20px, #000 56px);
+      }
+      .collections.has-more::after {
+        content: '›';
+        content: '›' / '';
+        position: absolute;
+        top: 0;
+        right: 0;
+        padding: 2px 0;
+        color: var(--accent-ink);
+        font-size: 1.3em;
+        line-height: 1.4;
+        pointer-events: none;
+      }
+      .collections ul::-webkit-scrollbar {
+        display: none;
+      }
+      .collections li {
+        flex: none;
+      }
+      .collections a {
+        white-space: nowrap;
+      }
+      .collections a:focus-visible {
+        outline-offset: -2px;
+      }
+    }
 
     /*
    * Grid and tiles: 3 columns, 2 below 900px (decision 11), boxes of --tile-ratio, the photo never cropped. The column
@@ -1292,6 +1331,11 @@
       .gbuy {
         position: sticky;
         top: 104px;
+      }
+      /* The photos the same beside a longer text; --gphoto-height is ProductPage's. */
+      .gphoto {
+        position: sticky;
+        top: min(104px, 100vh - var(--gphoto-height, 0px) - 24px);
       }
     }
     /*
@@ -1559,6 +1603,32 @@
     .gbuy__variants {
       margin-top: 26px;
     }
+    /* The pick's own photo beside the pickers, on phones: the photos above are out of view there. */
+    .gpicked {
+      display: none;
+    }
+    @media (max-width: 899px) {
+      .gpicked {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        margin-top: 14px;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        cursor: zoom-in;
+      }
+      .gpicked img {
+        flex: none;
+        width: 72px;
+        height: 72px;
+        background: var(--surface);
+        object-fit: contain;
+      }
+    }
     .gbuy .notice {
       margin: 28px 0 0;
     }
@@ -1689,6 +1759,18 @@
       body:has(.gbar.is-shown) .toasts {
         bottom: calc(80px + env(safe-area-inset-bottom));
       }
+    }
+    .gbar__what {
+      display: grid;
+      gap: 4px;
+      min-width: 0;
+    }
+    .gbar__pick {
+      overflow: hidden;
+      font-size: 14px;
+      line-height: 1.2;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .gbar__price {
       @include display-font;

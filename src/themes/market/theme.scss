@@ -247,6 +247,16 @@ $dark: ":root:where([data-theme='market']:not([data-scheme='light']))";
       bottom: calc(80px + env(safe-area-inset-bottom));
     }
   }
+  .buybar__what {
+    display: grid;
+    min-width: 0;
+  }
+  .buybar__pick {
+    overflow: hidden;
+    font-size: 0.875rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .buybar__price {
     font-weight: 500;
     font-size: 1.15rem;

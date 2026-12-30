@@ -182,12 +182,16 @@ test('above 8 values the picker is a drop-down, its sold-out value disabled', as
   await expect(select.locator('option').first()).toHaveText('Choose EU size');
   await expect(select.locator('option', { hasText: '37 (Sold out)' })).toBeDisabled();
 
-  // The main button leads to the choice.
+  // The main button leads to the choice, and says so under it until one is made.
+  const ask = page.getByTestId('choose-first');
+  await expect(ask).toHaveCount(0);
   await page.getByTestId('add-to-cart').click();
   await expect(select).toBeFocused();
+  await expect(ask).toHaveText('Please choose EU size first.');
   await expect.poll(() => cartItems(page)).toEqual([]);
 
   await select.selectOption({ label: '42' });
+  await expect(ask).toHaveCount(0);
   await expect(page).toHaveURL(/\?v=917$/);
   await expect(page.getByTestId('add-to-cart')).toHaveText('Add to cart');
   await select.selectOption({ label: 'Choose EU size' });
@@ -269,6 +273,7 @@ test.describe('the focus', () => {
     await page.getByTestId('add-to-cart').click();
     await expect(page.getByTestId('clear-options')).toBeFocused();
     await expect(page.getByTestId('clear-options')).toBeInViewport();
+    await expect(page.getByTestId('choose-first')).toHaveCount(0);
   });
 });
 
@@ -279,6 +284,7 @@ test('market on a phone: the buy bar leads to the pickers, then buys the variant
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await expect(bar).toHaveClass(/is-shown/);
   await expect(bar).toContainText('from €24.00');
+  await expect(bar.getByTestId('bar-pick')).toHaveCount(0);
   await bar.getByRole('button', { name: 'Choose Size' }).click();
   await expect(value(page, 'S')).toBeFocused();
   await expect(value(page, 'S')).toBeInViewport();
@@ -286,6 +292,7 @@ test('market on a phone: the buy bar leads to the pickers, then buys the variant
   await value(page, 'White').click();
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await expect(bar).toContainText('€26.40');
+  await expect(bar.getByTestId('bar-pick')).toHaveText('L / White');
   await bar.getByRole('button', { name: 'Add to cart' }).click();
   await expect.poll(() => cartItems(page)).toEqual([{ productId: 905, quantity: 1 }]);
 });
@@ -360,6 +367,31 @@ for (const store of ARTIST) {
   });
 }
 
+for (const store of ARTIST) {
+  test(`${store.theme} on a phone: the pick shows its own photo beside the pickers and its name in the buy bar`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, `${store.url}/p/fern-print`);
+    const picked = page.getByTestId('picked-photo');
+    await value(page, '21×30').click();
+    await expect(page).toHaveURL(/\?v=921$/);
+    await expect(picked).toHaveCount(0); // it has no photo of its own
+    await value(page, '30×40').click();
+    await expect(picked).toBeVisible();
+    await expect(picked).toContainText('30×40');
+    await expect(picked.locator('img')).toHaveAttribute('src', /fern-print-framed/);
+    await picked.click();
+    await expect(page.getByTestId('zoom-dialog').locator('img')).toHaveAttribute('src', /fern-print-framed/);
+    await page.keyboard.press('Escape');
+    await expect(picked).toBeFocused();
+
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(page.getByTestId('buy-bar').getByTestId('bar-pick')).toHaveText('30×40');
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(picked).toBeHidden();
+  });
+}
+
 test('a group in the cart (an old link or button) is left out, with the reason', async ({ page }) => {
   await open(page, `${DEFAULT}/cart`);
   await page.evaluate(() => {
@@ -411,7 +443,9 @@ test('Bulgarian texts', async ({ page }) => {
   // Its own address, so the 30-second page cache has no page from another test.
   await open(page, `${BG}/p/bee-t-shirt?test=variants`);
   await expect(page.locator('.buy__price .price')).toHaveText(/^от 24,00/);
-  await expect(page.getByTestId('add-to-cart')).toHaveText('Изберете Размер');
+  await expect(page.getByTestId('add-to-cart')).toHaveText('Изберете размер');
+  await page.getByTestId('add-to-cart').click();
+  await expect(page.getByTestId('choose-first')).toHaveText('Моля, първо изберете размер.');
   await value(page, 'M').click();
   await expect(value(page, 'Черна (Няма в наличност)')).toBeDisabled();
   await expect(page.getByTestId('clear-options')).toHaveText('Изчисти избора');

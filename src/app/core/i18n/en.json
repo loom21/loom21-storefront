@@ -80,6 +80,7 @@
   "product.maxInCart": "You have the most you can order of this in your cart.",
   "product.notForSale": "This product can't be ordered online.",
   "product.selectOption": "Choose {option}",
+  "product.chooseFirst": "Please choose {option} first.",
   "product.from": "from",
   "product.combinationUnavailable": "Sold out",
   "product.clearOptions": "Clear choice",

@@ -12,6 +12,7 @@ import { StoreConfig } from '../../core/store/store-config';
 import { CollectionsBarComponent } from '../../shared/collections-bar.component';
 import { FilteredCatalogComponent } from '../../shared/filters/filtered-catalog.component';
 import { LoadFailedComponent } from '../../shared/load-failed.component';
+import { NewestWorksComponent } from '../../shared/newest-works.component';
 import { loadFiltered } from './catalog-loader';
 import { CatalogFilters, NO_FILTERS, isFiltered, readFilters } from './filters';
 import { PAGE_SIZE, ProductListComponent, readPage, readPageSize, readSort } from './product-list.component';
@@ -31,7 +32,8 @@ interface State {
 /**
  * /search?q=: products whose name, category or description has the text (the API's search); no text lists them all.
  * Never indexed. Gallery theme: the title block (centred, as on a collection), the collections bar, and soldLast: the
- * API puts work with stock first, then name matches, then the sort (design pass section 6, F2). The collectionFilters
+ * API puts work with stock first, then name matches, then the sort (design pass section 6, F2); a text nothing matches
+ * gets the newest works. The collectionFilters
  * switch's sidebar (loom21 docs/MARKET_PLAN.md, M4): the filters (a category among them) in the URL, the facets with the
  * products, the old list kept while a new choice loads; a text nothing matches has no filters to offer, so links to all
  * products and the categories instead. The compact-search header shows its own field from 900px: there the page's goes
@@ -48,6 +50,7 @@ interface State {
     CollectionsBarComponent,
     FilteredCatalogComponent,
     LoadFailedComponent,
+    NewestWorksComponent,
   ],
   template: `
     @let s = state();
@@ -108,7 +111,9 @@ interface State {
       } @else if (s.products; as products) {
         @if (s.q && products.totalCount === 0) {
           <p class="muted">{{ 'search.none' | t: { q: s.q } }}</p>
-          @if (!gallery()) {
+          @if (gallery()) {
+            <app-newest-works testId="search-newest" />
+          } @else {
             <ng-container [ngTemplateOutlet]="instead" />
           }
         } @else {
