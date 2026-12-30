@@ -46,6 +46,7 @@
   "catalog.count.one": "{n} продукт",
   "catalog.count.other": "{n} продукта",
   "catalog.pages": "Страници",
+  "catalog.description": "{name} от {store}: {products}.",
   "catalog.empty": "Все още няма продукти тук.",
   "catalog.prev": "Предишна",
   "catalog.next": "Следваща",

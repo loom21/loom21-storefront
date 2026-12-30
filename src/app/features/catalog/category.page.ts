@@ -6,7 +6,7 @@ import { loadFailure } from '../../core/api/api-error';
 import { ProductQuery, StorefrontApi } from '../../core/api/storefront-api';
 import type { Category, Paged, ProductFacets, ProductSort, ProductSummary } from '../../core/api/types';
 import { responseStatus } from '../../core/http-status';
-import { TPipe } from '../../core/i18n/i18n.service';
+import { I18n, TPipe } from '../../core/i18n/i18n.service';
 import { SeoService } from '../../core/seo/seo.service';
 import { StoreConfig } from '../../core/store/store-config';
 import { CollectionsBarComponent } from '../../shared/collections-bar.component';
@@ -17,6 +17,9 @@ import { NotFoundPage } from '../not-found/not-found.page';
 import { loadFiltered } from './catalog-loader';
 import { CatalogFilters, NO_FILTERS, isFiltered, readFilters } from './filters';
 import { PAGE_SIZE, ProductListComponent, readPage, readPageSize, readSort } from './product-list.component';
+
+/** How many of its products a collection's description names. */
+const DESCRIBED_PRODUCTS = 5;
 
 type State =
   | { kind: 'loading' }
@@ -124,6 +127,7 @@ export class CategoryPage {
   private readonly route = inject(ActivatedRoute);
   private readonly seo = inject(SeoService);
   private readonly config = inject(StoreConfig);
+  private readonly i18n = inject(I18n);
   private readonly status = responseStatus();
   readonly gallery = this.config.gallery;
   /** The collection filters switch: toggle is "Available only" (gallery family), sidebar the filters sidebar (M4); chips has none yet. */
@@ -179,6 +183,14 @@ export class CategoryPage {
     return this.gallery() ? { ...query, soldLast: true, available } : query;
   }
 
+  /** The collection's own description: what is in it, then the store's. An empty one has only the store's. */
+  private description(name: string, store: string, products: ProductSummary[]): string {
+    const about = this.config.store()?.seoDescription ?? '';
+    if (!products.length) return about;
+    const names = products.slice(0, DESCRIBED_PRODUCTS).map(p => p.name);
+    return `${this.i18n.t('catalog.description', { name, store, products: names.join(', ') })} ${about}`;
+  }
+
   private describe(state: State, slug: string, page: number): void {
     if (state.kind === 'missing') {
       this.status(404);
@@ -190,7 +202,7 @@ export class CategoryPage {
     const store = this.config.store()?.name ?? '';
     this.seo.set({
       title: `${state.category.name} | ${store}`,
-      description: this.config.store()?.seoDescription,
+      description: this.description(state.category.name, store, state.products.items),
       path: filtered ? `/c/${slug}` : `/c/${slug}${page > 1 ? `?page=${page}` : ''}`,
       image: state.category.pictureUrl,
       filtered,

@@ -28,7 +28,7 @@ import { clampQuantity, formatCountdown, formatDate, formatPrice, priceDisplay, 
 import { I18n } from './i18n/i18n.service';
 import { buildMessage, fieldErrors, isValidDeadline, maskDate, parseDeadline, parseNumber, todayIso } from './messages';
 import type { CommissionQuestion } from './api/types';
-import { SeoService, plainText } from './seo/seo.service';
+import { SeoService, metaDescription, pageDescription, plainText } from './seo/seo.service';
 import { TENANT, Tenant } from './tenant/tenant';
 import { isSafeImageUrl, renderMarkdown } from '../shared/markdown.pipe';
 
@@ -116,6 +116,23 @@ describe('Markdown the merchant wrote', () => {
 
   it('is plain text in a meta description', () => {
     expect(plainText('# Title\n\n**Raw** [honey](https://x) <b>now</b>')).toBe('Title Raw honey now');
+  });
+
+  it('a long meta description ends after a whole word, a short one stays as it is', () => {
+    expect(metaDescription('Raw **honey**.')).toBe('Raw honey.');
+    expect(metaDescription('a'.repeat(300))).toBe('a'.repeat(300));
+    const long = metaDescription('Цветя, '.repeat(60));
+    expect(long).toMatch(/ Цветя…$/);
+    expect(long.length).toBeLessThanOrEqual(300);
+    expect(metaDescription('a'.repeat(400))).toBe('a'.repeat(299) + '…');
+  });
+
+  it("a page's description leaves out its headings and pictures", () => {
+    expect(pageDescription('# About\n\nFrom my **garden**.\n\n![Garden](https://x/g.png)\n\n## Glass\n\nMade in Sofia.')).toBe(
+      'From my garden. Made in Sofia.',
+    );
+    expect(pageDescription('# About')).toBe('');
+    expect(pageDescription(null)).toBe('');
   });
 
   it('in a journal post, shows each image as a figure with its alt text as the caption, by the same rules', () => {

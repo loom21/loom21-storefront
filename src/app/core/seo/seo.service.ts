@@ -19,6 +19,24 @@ export function inlineText(text: string): string {
     .trim();
 }
 
+/** The longest description a page gives; search engines show about half of it. */
+const DESCRIPTION_MAX = 300;
+
+/** Markdown as a meta description: plain text, cut after a whole word with "…" when it is too long. */
+export function metaDescription(text: string | null | undefined): string {
+  const plain = plainText(text);
+  if (plain.length <= DESCRIPTION_MAX) return plain;
+  const cut = plain.slice(0, DESCRIPTION_MAX);
+  const space = cut.lastIndexOf(' ');
+  // One endless "word" has no space to cut at.
+  return (space > 0 ? cut.slice(0, space) : cut.slice(0, -1)).replace(/[\s,;:.–—-]+$/, '') + '…';
+}
+
+/** A store page's text for its description: without its headings (the title says the first) and pictures. */
+export function pageDescription(markdown: string | null | undefined): string {
+  return metaDescription((markdown ?? '').replace(/^\s{0,3}#{1,6}\s.*$/gm, '').replace(/!\[[^\]]*\]\([^)]*\)/g, ''));
+}
+
 export interface SeoTags {
   title: string;
   description?: string | null;
@@ -61,7 +79,7 @@ export function articleJsonLd(a: ArticleData): object {
     '@context': 'https://schema.org',
     '@type': 'Article',
     headline: a.title.slice(0, 110),
-    description: plainText(a.excerpt).slice(0, 300) || undefined,
+    description: metaDescription(a.excerpt) || undefined,
     datePublished: a.publishedAt,
     dateModified: a.updatedAt,
     image: a.image ? [a.image] : undefined,
@@ -89,7 +107,7 @@ export class SeoService {
     const demo = this.config.store()?.isDemo === true;
     const tags = demo || this.config.preview() ? { ...seo, noindex: true } : seo;
     this.title.setTitle(tags.title);
-    const description = plainText(tags.description).slice(0, 300);
+    const description = metaDescription(tags.description);
     this.tag('name', 'description', description);
     this.tag('name', 'robots', demo ? DEMO_ROBOTS : tags.noindex ? 'noindex' : tags.filtered ? 'noindex,follow' : null);
     this.tag('property', 'og:title', tags.title);
