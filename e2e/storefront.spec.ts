@@ -140,6 +140,15 @@ test.describe('server rendering', () => {
     expect((await product('raw-honey'))['offers']).toBeUndefined();
   });
 
+  test('a collection and a store page each have their own description', async ({ request }) => {
+    const description = async (path: string) =>
+      /<meta name="description" content="([^"]*)"/.exec(await (await request.get(path)).text())?.[1];
+    expect(await description('/')).toBe('Honey, candles and hive inspections.');
+    expect(await description('/c/honey')).toMatch(/^Honey from Bee shop: .*Raw Honey 500g.*\. Honey, candles and hive inspections\.$/);
+    expect(await description('/pages/about')).toBe('Bees since 1990.');
+    expect(await description(`${BG}/c/honey`)).toMatch(/^\S+ от /);
+  });
+
   test('one product is "1 product", one item "Cart, 1 item"', async ({ page }) => {
     await page.goto('/c/candles');
     await expect(page.getByTestId('count')).toHaveText('1 product');

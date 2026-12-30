@@ -5,7 +5,7 @@ import { catchError, combineLatest, distinctUntilChanged, map, of, startWith, sw
 import { loadFailure } from '../../core/api/api-error';
 import { StorefrontApi } from '../../core/api/storefront-api';
 import type { MessageType, Page } from '../../core/api/types';
-import { SeoService, inlineText } from '../../core/seo/seo.service';
+import { SeoService, inlineText, pageDescription } from '../../core/seo/seo.service';
 import { StoreConfig } from '../../core/store/store-config';
 import { MarkdownPipe } from '../../shared/markdown.pipe';
 import { MessageFormComponent, MessageProduct } from '../../shared/message-form.component';
@@ -81,7 +81,11 @@ export class LegalPage {
           catchError(e => of<State>(loadFailure(e))),
           tap(state => {
             if (state.kind === 'ready')
-              this.seo.set({ title: `${state.page.title} | ${this.config.store()?.name ?? ''}`, path: `/pages/${state.page.type}` });
+              this.seo.set({
+                title: `${state.page.title} | ${this.config.store()?.name ?? ''}`,
+                description: pageDescription(state.page.bodyMarkdown),
+                path: `/pages/${state.page.type}`,
+              });
           }),
           startWith<State>({ kind: 'loading' }),
         ),

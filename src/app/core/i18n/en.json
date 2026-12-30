@@ -46,6 +46,7 @@
   "catalog.count.one": "{n} product",
   "catalog.count.other": "{n} products",
   "catalog.pages": "Pages",
+  "catalog.description": "{name} from {store}: {products}.",
   "catalog.empty": "No products here yet.",
   "catalog.prev": "Previous",
   "catalog.next": "Next",
