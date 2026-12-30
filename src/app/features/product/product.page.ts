@@ -92,7 +92,7 @@ const JUST_ADDED_MS = 2000;
  * options to pick, the description comes after those, so the pickers and the button are beside the photo.
  * Three lists load after the product (still on the server): its prints (original_code), the original of a print
  * (code), and three more from its collection; with them the shipping page, whose first paragraph opens the Delivery
- * section. Signature styling (loom21 docs/SIGNATURE_PLAN.md): fold-out Delivery, Frame and size, and Care sections under the
+ * section. Signature styling (loom21 docs/SIGNATURE_PLAN.md): fold-out Delivery, Frame and Care sections under the
  * actions (G12), a buy bar on phones once the main button has scrolled away (G13), and "How?" after the sats line,
  * which explains paying with Bitcoin (G14).
  * A product with variants (loom21 docs/loom21-variants-plan.md §7) is one page with option pickers: the picked variant's
@@ -415,16 +415,9 @@ const JUST_ADDED_MS = 2000;
                     @if (frame) {
                       <details data-testid="fold-frame">
                         <summary>{{ 'product.fold.frame' | t }}</summary>
-                        <dl class="gfold__body gfold__dl">
-                          @if (frame.frame) {
-                            <dt>{{ 'product.frame' | t }}</dt>
-                            <dd>{{ frame.frame }}</dd>
-                          }
-                          @if (frame.size) {
-                            <dt>{{ 'product.size' | t }}</dt>
-                            <dd>{{ 'gallery.size' | t: { size: frame.size } }}</dd>
-                          }
-                        </dl>
+                        <div class="gfold__body">
+                          <p>{{ frame }}</p>
+                        </div>
                       </details>
                     }
                     @if (careText) {
@@ -944,11 +937,8 @@ export class ProductPage {
     return page || returns ? { page, returns } : null;
   });
 
-  /** G12, Frame and size: the public field `frame` and size_cm; null when both are missing. */
-  readonly frameInfo = computed(() => {
-    const { frame, size } = this.artwork();
-    return frame || size ? { frame, size } : null;
-  });
+  /** G12, Frame: the public field `frame`; null without one. The size is among the specs. */
+  readonly frameInfo = computed(() => this.artwork().frame || null);
 
   /**
    * G12, Caring for the work: the product's own public field `care`. Without it, only a pressed-flower collection has

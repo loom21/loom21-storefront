@@ -1134,10 +1134,10 @@ test.describe('hero link and spotlights (loom21 docs/SPOTLIGHT_PLAN.md)', () => 
 test.describe('product page: fold-outs, phone buy bar, paying with Bitcoin (loom21 docs/SIGNATURE_PLAN.md G12-G14)', () => {
   const afterSign = (details: Locator) => details.locator('summary').evaluate(s => getComputedStyle(s, '::after').content);
 
-  test('Delivery is open with the shipping page’s first paragraph; Frame and size and Care open on a click', async ({ page, request }) => {
+  test('Delivery is open with the shipping page’s first paragraph; Frame and Care open on a click', async ({ page, request }) => {
     await page.goto(`${GALLERY}/p/pulsatilla-vulgaris`);
     await page.waitForLoadState('networkidle');
-    await expect(page.getByTestId('fold').locator('summary')).toHaveText(['Delivery', 'Frame and size', 'Caring for the work']);
+    await expect(page.getByTestId('fold').locator('summary')).toHaveText(['Delivery', 'Frame', 'Caring for the work']);
     const delivery = page.getByTestId('fold-delivery');
     await expect(delivery).toHaveAttribute('open', '');
     await expect(delivery.getByTestId('shipping-summary')).toHaveText('Framed and insured.');
@@ -1146,14 +1146,15 @@ test.describe('product page: fold-outs, phone buy bar, paying with Bitcoin (loom
     expect(await afterSign(delivery)).toBe('"−"');
     await expect(delivery.locator('summary')).toHaveCSS('font-family', /Cormorant Garamond/);
 
-    // The frame comes out of the specs into its own section, with the size.
+    // The frame comes out of the specs into its own section; the size stays in them, said once.
+    await expect(page.getByTestId('specs')).toContainText('21×30 cm');
     await expect(page.getByTestId('specs')).not.toContainText('Black wooden frame');
     const frame = page.getByTestId('fold-frame');
     await expect(frame).not.toHaveAttribute('open');
     expect(await afterSign(frame)).toBe('"+"');
-    await expect(frame.locator('dl')).toBeHidden();
+    await expect(frame.locator('p')).toBeHidden();
     await frame.locator('summary').click();
-    await expect(frame.locator('dl')).toHaveText(/^\s*Frame\s*Black wooden frame, glass\s*Size\s*21×30 cm\s*$/);
+    await expect(frame.locator('p')).toHaveText('Black wooden frame, glass');
     expect(await afterSign(frame)).toBe('"−"');
     await delivery.locator('summary').click();
     await expect(delivery).not.toHaveAttribute('open');
@@ -1184,7 +1185,7 @@ test.describe('product page: fold-outs, phone buy bar, paying with Bitcoin (loom
     await expect(page.locator('main')).not.toContainText('pressed flowers fade');
   });
 
-  test('the fold-outs work without JavaScript; Frame and size is left out without a frame or a size', async ({ page, browser }) => {
+  test('the fold-outs work without JavaScript; Frame is left out without a frame', async ({ page, browser }) => {
     const context = await browser.newContext({ javaScriptEnabled: false });
     const noJs = await context.newPage();
     await noJs.goto(`${GALLERY}/p/pulsatilla-vulgaris`);
@@ -1193,14 +1194,27 @@ test.describe('product page: fold-outs, phone buy bar, paying with Bitcoin (loom
     await expect(noJs.getByTestId('fold-care')).toHaveAttribute('open', '');
     await context.close();
 
-    // Made to order, with neither field: no Frame and size, and no 14-day return line.
+    // Made to order, without the field: no Frame, and no 14-day return line.
     await page.goto(`${GALLERY}/p/eschscholzia-californica`);
     await expect(page.getByTestId('fold-frame')).toHaveCount(0);
     await expect(page.getByTestId('fold-delivery').getByTestId('returns')).toHaveCount(0);
     // A sold original keeps the facts about the piece but not Delivery.
     await page.goto(`${GALLERY}/p/helleborus`);
     await expect(page.getByTestId('fold-delivery')).toHaveCount(0);
-    await expect(page.getByTestId('fold-frame')).toContainText('30×40 cm');
+    await expect(page.getByTestId('fold-frame')).toHaveCount(0);
+    await expect(page.getByTestId('specs')).toContainText('30×40 cm');
+  });
+
+  test('checkout: the summary has each piece’s photo and a title larger than its lines; labels are 15px', async ({ page }) => {
+    await page.goto(`${GALLERY}/p/pulsatilla-vulgaris`);
+    await page.waitForLoadState('networkidle');
+    await page.getByTestId('add-to-cart').click();
+    await expect(page.getByTestId('cart-count')).toHaveText('1');
+    await page.goto(`${GALLERY}/checkout`);
+    const summary = page.locator('.checkout__summary');
+    await expect(summary.getByTestId('summary-photo').locator('img')).toHaveAttribute('src', /pulsatilla/);
+    await expect(summary.getByRole('heading', { level: 2 })).toHaveCSS('font-size', '26px');
+    await expect(page.locator('.checkout__form .field > span').first()).toHaveCSS('font-size', '15px');
   });
 
   test('phone: the buy bar appears once "Add to cart" has scrolled away, hides when it is back, and adds to the cart', async ({

@@ -273,7 +273,17 @@
             <ul class="summary-lines">
               @for (line of q.lines; track line.productId) {
                 <li>
-                  <span>{{ line.quantity }} × {{ line.name }}</span
+                  @if (config.gallery()) {
+                    @let photo = photos()[line.productId];
+                    <span class="summary-lines__photo" data-testid="summary-photo">
+                      @if (photo) {
+                        <img [src]="photo" alt="" width="56" height="56" decoding="async" />
+                      } @else if (photo === null) {
+                        <app-no-photo />
+                      }
+                    </span>
+                  }
+                  <span class="summary-lines__name">{{ line.quantity }} × {{ line.name }}</span
                   ><span>{{ config.amount(line.lineTotal) }}</span>
                 </li>
               }
