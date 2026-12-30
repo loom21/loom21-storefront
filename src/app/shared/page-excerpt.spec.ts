@@ -38,4 +38,11 @@ describe('paymentKey', () => {
     expect(paymentKey(['lightning'])).toBe('home.payBitcoin');
     expect(paymentKey(['onchain'])).toBeNull();
   });
+
+  it('adds cash on delivery when the store offers it', () => {
+    expect(paymentKey(['lightning', 'card'], true)).toBe('home.payCardBitcoinOrCod');
+    expect(paymentKey(['card'], true)).toBe('home.payCardOrCod');
+    expect(paymentKey(['lightning'], true)).toBe('home.payBitcoinOrCod');
+    expect(paymentKey([], true)).toBe('home.payCod');
+  });
 });

@@ -391,6 +391,7 @@ test.describe('cart and checkout', () => {
     const error = page.getByTestId('checkout-error');
     await expect(error).toContainText('check the highlighted fields');
     await page.getByTestId('email').fill('maria@example.com');
+    await page.getByTestId('name').fill('Maria Petrova');
     await page.locator('[formcontrolname=line1]').fill('1 Rose St');
     await page.locator('[formcontrolname=city]').fill('Sofia');
     await expect(error).toBeVisible();
@@ -432,6 +433,9 @@ test.describe('cart and checkout', () => {
     await expect(page.getByTestId('shipping-1')).toBeInViewport({ ratio: 1 });
 
     await page.getByTestId('shipping-2').check();
+    await page.getByTestId('pay').click();
+    await expect(page.getByTestId('name')).toBeFocused();
+    await page.getByTestId('name').fill('Maria Petrova');
     await page.getByTestId('pay').click();
     const street = page.locator('[formcontrolname=line1]');
     await expect(street).toBeFocused();
@@ -884,6 +888,7 @@ test.describe('cart and checkout', () => {
     await addToCart(page, 'raw-honey');
     await page.goto('/checkout');
     await page.getByTestId('email').fill('maria@example.com');
+    await page.getByTestId('name').fill('Maria Petrova');
     await page.getByTestId('shipping-2').check();
     await page.locator('input[autocomplete="address-line1"]').fill('ul. Rakovski 1');
     await page.locator('input[autocomplete="address-level2"]').fill('Sofia');

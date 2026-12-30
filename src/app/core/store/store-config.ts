@@ -45,6 +45,11 @@ export class StoreConfig {
   readonly pages = signal<PageSummary[]>([]);
   readonly display = computed(() => priceDisplay(this.store()?.bitcoin ?? { hidePrices: false, bitcoinOnly: false }));
   readonly canOrder = computed(() => !!this.store()?.checkoutAvailable);
+  /** Cash on delivery can really be chosen: the store offers it, and a delivery method allows it. */
+  readonly offersCod = computed(() => {
+    const store = this.store();
+    return !!store?.cashOnDelivery && (store.shippingMethods ?? []).some(m => m.allowsCashOnDelivery);
+  });
   /** The store's theme with what it inherits (resolveTheme). */
   readonly theme = signal<ResolvedTheme>(resolveTheme(null));
   /** The theme's layout switches, as the templates render them (header, hero, home sections, grid, card, footer…). */

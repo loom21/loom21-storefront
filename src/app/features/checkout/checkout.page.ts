@@ -124,6 +124,8 @@ export class CheckoutPage {
   readonly needsAddress = computed(() => this.shippingMethods().find(m => m.id === this.shippingId())?.requiresAddress ?? false);
   /** Cash on delivery is the buyer's choice. */
   readonly isCod = computed(() => this.method() === 'cash_on_delivery');
+  /** Who the parcel is for: a delivery to an address, or one paid to the courier (perhaps at their office), needs a name. */
+  readonly nameRequired = computed(() => this.needsAddress() || this.isCod());
   readonly phoneRequired = computed(() => this.isCod() && !!this.cod()?.requiresPhone);
 
   readonly quote = signal<Quote | null>(null);
@@ -198,7 +200,9 @@ export class CheckoutPage {
     effect(() => this.price(this.cart.items(), this.shippingId(), this.isCod(), this.cart.promo()));
     // The phone's rule follows the payment choice at once: paying online again drops a "Required" shown for cash on
     // delivery, instead of keeping it until the next submit.
-    effect(() => this.phoneRules(this.phoneRequired()));
+    effect(() => this.contactRules('phone', this.phoneRequired()));
+    // The name's follows the delivery too, in the same way.
+    effect(() => this.contactRules('name', this.nameRequired()));
     // Without a delivery to an address its fields are hidden: what they lack no longer stops the form.
     effect(() => {
       if (!this.needsAddress()) this.addressRules(false);
@@ -326,11 +330,15 @@ export class CheckoutPage {
     return [hint, this.invalid(name) ? `${name}-error` : null].filter(Boolean).join(' ') || null;
   }
 
-  /** The phone, required for cash on delivery when the store says so: spaces alone are no phone (the request trims them). */
-  private phoneRules(required: boolean): void {
-    const phone = this.form.controls.phone;
-    phone.setValidators(required ? [Validators.required, Validators.pattern(/\S/), Validators.maxLength(50)] : [Validators.maxLength(50)]);
-    phone.updateValueAndValidity();
+  /**
+   * The name (nameRequired) and the phone (for cash on delivery when the store says so), required or not: spaces alone
+   * are neither (the request trims them).
+   */
+  private contactRules(name: 'name' | 'phone', required: boolean): void {
+    const control = this.form.controls[name];
+    const max = Validators.maxLength({ name: 200, phone: 50 }[name]);
+    control.setValidators(required ? [Validators.required, Validators.pattern(/\S/), max] : [max]);
+    control.updateValueAndValidity();
   }
 
   /** Address fields required only for a delivery that needs one. */
@@ -364,7 +372,8 @@ export class CheckoutPage {
     c.shippingMethodId.updateValueAndValidity();
     c.method.setValidators([Validators.required]);
     c.method.updateValueAndValidity();
-    this.phoneRules(this.phoneRequired());
+    this.contactRules('name', this.nameRequired());
+    this.contactRules('phone', this.phoneRequired());
     this.form.markAllAsTouched();
     this.fieldsWrong = this.form.invalid;
     return this.form.valid;

@@ -67,10 +67,14 @@ export function artworkFields(fields: CustomField[]): ArtworkFields {
   };
 }
 
-/** The home strip's payment line: card and Lightning, one of them, or nothing (null). */
-export function paymentKey(methods: readonly PaymentMethodName[]): string | null {
+/** The product page's payment line: card, Lightning and cash on delivery, those the store has, or nothing (null). */
+export function paymentKey(methods: readonly PaymentMethodName[], cod = false): string | null {
   const card = methods.includes('card');
   const lightning = methods.includes('lightning');
+  if (cod) {
+    if (card && lightning) return 'home.payCardBitcoinOrCod';
+    return card ? 'home.payCardOrCod' : lightning ? 'home.payBitcoinOrCod' : 'home.payCod';
+  }
   if (card && lightning) return 'home.payCardOrBitcoin';
   if (card) return 'home.payCard';
   if (lightning) return 'home.payBitcoin';

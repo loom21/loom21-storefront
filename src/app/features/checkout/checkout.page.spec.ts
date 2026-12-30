@@ -142,7 +142,7 @@ function setup(options: { cod?: StoreCashOnDelivery | null; total?: number; meth
 }
 
 const fill = (page: CheckoutPage, phone = '') =>
-  page.form.patchValue({ email: 'buyer@example.com', phone, shippingMethodId: 2, method: 'cash_on_delivery' });
+  page.form.patchValue({ email: 'buyer@example.com', name: 'Maria Petrova', phone, shippingMethodId: 2, method: 'cash_on_delivery' });
 
 describe('cash on delivery on the checkout page', () => {
   it('is not offered when the store has none', async () => {

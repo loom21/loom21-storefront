@@ -61,17 +61,18 @@
               }
             </label>
             <label class="field">
-              <span>{{ 'checkout.name' | t }}</span>
+              <span>{{ 'checkout.name' | t }}{{ nameRequired() ? ' *' : '' }}</span>
               <input
                 type="text"
                 formControlName="name"
                 autocomplete="name"
                 data-testid="name"
+                [required]="nameRequired()"
                 [attr.aria-invalid]="invalid('name')"
                 [attr.aria-describedby]="describedBy('name')"
               />
               @if (fieldError('name'); as e) {
-                <small class="field__error" id="name-error">{{ e }}</small>
+                <small class="field__error" id="name-error" data-testid="name-error">{{ e }}</small>
               }
             </label>
             <label class="field">

@@ -33,6 +33,7 @@ async function addToCart(page: Page, base: string, slug: string): Promise<void> 
 
 async function details(page: Page): Promise<void> {
   await page.getByTestId('email').fill('maria@example.com');
+  await page.getByTestId('name').fill('Maria Petrova');
   await page.getByTestId('shipping-2').check();
   await page.locator('input[autocomplete="address-line1"]').fill('ul. Rakovski 1');
   await page.locator('input[autocomplete="address-level2"]').fill('Sofia');
@@ -214,6 +215,27 @@ test.describe('cash on delivery, after the order', () => {
 
     await page.getByTestId('method-card').check();
     await expect(page.getByTestId('phone-error')).toHaveCount(0);
+  });
+
+  test('the name is required for an address and for cash on delivery, not for a pickup', async ({ page, request }) => {
+    await mock(request, '/__test/config', { cod: COD });
+    await addToCart(page, BASE, 'raw-honey');
+    await page.goto(`${BASE}/checkout`);
+    await details(page);
+    const name = page.getByTestId('name');
+    const error = page.getByTestId('name-error');
+    await name.fill('   ');
+    await page.getByTestId('pay').click();
+    await expect(error).toHaveText('Required');
+    await expect(name).toHaveAttribute('required', '');
+    expect((await log(request)).filter(c => c.method === 'POST' && c.path === '/checkouts').length).toBe(0);
+
+    await page.getByTestId('shipping-1').check();
+    await expect(error).toHaveCount(0);
+    await page.getByTestId('method-cash_on_delivery').check();
+    await expect(error).toHaveText('Required');
+    await name.fill('Maria Petrova');
+    await expect(error).toHaveCount(0);
   });
 
   test('over the maximum with pickup chosen: greyed out with the maximum, and the delivery stays pickup', async ({ page, request }) => {
