@@ -206,6 +206,37 @@ test.describe('server rendering', () => {
     await request.get(`${BG}/c/honey?sort=name`);
     expect((await request.get(`${BG}/c/honey?sort=name`)).headers()['x-cache']).toBe('HIT');
   });
+
+  test("a tracked link gets the cached page, and its tags never get into everyone else's", async ({ request }) => {
+    await mock(request, '/__test/config', { extraProducts: 60 });
+    const first = await request.get(`${BG}/c/honey?utm_source=letter-one&sort=price_desc&pageSize=24&fbclid=abc123`);
+    expect(first.ok()).toBe(true);
+    const html = await first.text();
+    expect(html).toContain('page=2');
+    expect(html).not.toContain('letter-one');
+    expect(html).not.toContain('abc123');
+    const second = await request.get(`${BG}/c/honey?pageSize=24&sort=price_desc&utm_source=letter-two`);
+    expect(second.headers()['x-cache']).toBe('HIT');
+  });
+
+  test('many visitors asking for the same page at once get one render', async ({ request }) => {
+    await request.get(`${BG}/c/honey`); // the store itself is known by now
+    await mock(request, '/__test/reset');
+    const url = `${BG}/c/honey?sort=price_asc&available=1`;
+    const answers = await Promise.all(Array.from({ length: 30 }, () => request.get(url)));
+    expect(answers.map(a => a.status())).toEqual(Array(30).fill(200));
+    const lists = (await log(request)).filter(call => /\/products\?/.test(call.path));
+    expect(lists.length).toBe(1);
+  });
+
+  test("a scanner's address is a plain 404 that asks loom21 nothing", async ({ request }) => {
+    await mock(request, '/__test/reset');
+    const answer = await request.get(`${BG}/wp-login.php`, { headers: { 'Accept-Language': 'bg' } });
+    expect(answer.status()).toBe(404);
+    expect(await answer.text()).toContain('<a href="/">Към магазина</a>');
+    expect(await log(request)).toEqual([]);
+    expect((await request.get(`${BG}/p/no-such-honey`)).status()).toBe(404);
+  });
 });
 
 test.describe('catalog', () => {

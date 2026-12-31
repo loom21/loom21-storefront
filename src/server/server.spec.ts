@@ -210,8 +210,7 @@ describe('HtmlCache', () => {
       expect(cacheableQuery(url)).toBe(true);
     for (const url of [
       '/p/tee?a=1',
-      '/?fbclid=x',
-      '/c/honey?page=2&utm_source=ig',
+      '/?a=1&fbclid=x',
       '/?preview=t',
       // Any value renders: a filtered view, a picked variant, a form's product.
       '/c/honey?brand=a&f.size=M&priceMin=5',
@@ -228,6 +227,13 @@ describe('HtmlCache', () => {
       '/c/x?page=2&page=3',
     ])
       expect(cacheableQuery(url)).toBe(false);
+  });
+
+  it('leaves tracking tags out, so their visitors share the plain page', () => {
+    for (const url of ['/?fbclid=x', '/?utm_source=ig&utm_campaign=a&utm_campaign=b', '/p/tee?gclid=1', '/?UTM_Source=x'])
+      expect(cacheQuery(url)).toBe('');
+    expect(cacheQuery('/c/honey?utm_source=ig&sort=name&page=2&mc_eid=1')).toBe('?page=2&sort=name');
+    expect(cacheQuery('/?utm=x')).toBeNull();
   });
 
   it('reads any address a request can have without throwing', () => {

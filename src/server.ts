@@ -6,10 +6,12 @@ import { readableAddress } from './server/address';
 import { DemoStores, demoRobotsTxt, withDemo } from './server/demo';
 import { edgeGuard, resolveRequestHost } from './server/edge';
 import { EnvError, StorefrontEnv, envWarnings, readEnv } from './server/env';
-import { HtmlCache, cacheQuery, isCacheable, isPreview } from './server/html-cache';
+import { CachedPage, HtmlCache, cacheQuery, isCacheable, isPreview } from './server/html-cache';
+import { BusyError, RenderQueue, SharedRenders } from './server/page-renders';
 import { createReadiness } from './server/readiness';
 import { RssBuilder } from './server/rss';
-import { SitemapBuilder, robotsTxt, storeUnavailableHtml } from './server/sitemap';
+import { isScannerAddress } from './server/scanners';
+import { SitemapBuilder, notAStorePageHtml, robotsTxt, storeBusyHtml, storeUnavailableHtml } from './server/sitemap';
 import { staticFiles } from './server/static-files';
 import { withTenant } from './server/tenant-tag';
 import { readThemeStyles, withThemeStyles } from './server/theme-styles';
@@ -37,6 +39,11 @@ function allowedHosts(env: StorefrontEnv): string[] {
   return hosts;
 }
 
+/** The pages made in the browser (RenderMode.Client in app.routes.server.ts). */
+function isClientRendered(path: string): boolean {
+  return /^\/(?:cart|checkout)(?:\/|$)/.test(path);
+}
+
 /** The language of a page shown without a store: the browser's, as far as we have it, else English. */
 function pageLanguage(req: express.Request): 'en' | 'bg' {
   return req.acceptsLanguages('en', 'bg') === 'bg' ? 'bg' : 'en';
@@ -60,6 +67,8 @@ export function createStoreServer({
 
   const angularApp = new AngularNodeAppEngine({ allowedHosts: allowedHosts(env), trustProxyHeaders: env.trustProxy !== false });
   const htmlCache = new HtmlCache(env.htmlCacheSeconds);
+  const renders = new RenderQueue();
+  const shared = new SharedRenders<Rendered | null>();
   const sitemaps = new SitemapBuilder(fetchFn);
   const feeds = new RssBuilder(fetchFn);
   const demos = new DemoStores(fetchFn);
@@ -157,6 +166,59 @@ export function createStoreServer({
 
   app.use(staticFiles(browserDistFolder, themeStyles));
 
+  app.use((req, res, next) => {
+    if (!isScannerAddress(req.path)) return next();
+    res
+      .status(404)
+      .setHeader('Cache-Control', 'no-store')
+      .type('html')
+      .send(notAStorePageHtml(pageLanguage(req)));
+  });
+
+  /** A page made by Angular; `other` when it answered with something else (a redirect), which only one request can send. */
+  type Rendered = { page: CachedPage } | { other: Response | null };
+
+  const render = async (req: express.Request, resolved: ResolvedTenant, preview: boolean): Promise<Rendered> => {
+    const context: ServerRequestContext = {
+      tenant: resolved.tenant,
+      clientIp: req.ip ?? null,
+      serverSecret: resolved.serverSecret,
+      themeStyles,
+      demoSignupUrl: env.demoSignupUrl,
+    };
+    // Asked alongside the render (cached a minute per store): a demo store's pages carry its sign-up link and noindex.
+    const demoLookup = demos.isDemo(resolved);
+    const response = await angularApp.handle(req, context);
+    const demo = await demoLookup;
+    if (!response || !(response.headers.get('content-type') ?? '').includes('text/html')) return { other: response };
+
+    // Every page, server- or client-rendered, gets the store's public tenant (never a secret) and the theme stylesheets'
+    // URLs (a client-rendered page links its theme in the browser).
+    const page = withThemeStyles(withTenant(await response.text(), resolved.tenant), themeStyles);
+    const body = demo ? withDemo(page, { signupUrl: env.demoSignupUrl }) : page;
+    const headers: [string, string][] = [];
+    response.headers.forEach((value, name) => {
+      if (name !== 'content-length') headers.push([name, value]);
+    });
+    if (preview) {
+      for (let i = headers.length - 1; i >= 0; i--) if (headers[i][0] === 'cache-control') headers.splice(i, 1);
+      headers.push(['cache-control', 'no-store'], ['x-robots-tag', 'noindex']);
+    }
+    if (!headers.some(([name]) => name === 'cache-control')) headers.push(['cache-control', 'no-cache']);
+    // A demo store's pages, the client-rendered ones too, say noindex before any script runs (loom21 D2).
+    if (demo) {
+      for (let i = headers.length - 1; i >= 0; i--) if (headers[i][0] === 'x-robots-tag') headers.splice(i, 1);
+      headers.push(['x-robots-tag', 'noindex, nofollow']);
+    }
+    return { page: { status: response.status, headers, body } };
+  };
+
+  const send = (res: express.Response, page: CachedPage): void => {
+    res.status(page.status);
+    for (const [name, value] of page.headers) res.setHeader(name, value);
+    res.send(page.body);
+  };
+
   app.use(async (req, res, next) => {
     try {
       const resolved = await tenantFor(req, res);
@@ -167,64 +229,64 @@ export function createStoreServer({
       const preview = isPreview(req.originalUrl);
       // Only addresses whose query a cached page reads: a made-up one (?a=1, ?a=2…) is rendered but never stored.
       const query = htmlCache.enabled && isCacheable(req.method, req.path) && !preview ? cacheQuery(req.originalUrl) : null;
-      const cacheable = query !== null;
-      // Keyed by the store's address too: one storefront on two hosts (its subdomain and a custom domain) has one id,
-      // and each host's pages carry their own canonical URLs. The query in a fixed order: ?a&b and ?b&a are one page.
-      const cacheKey = tenant.baseUrl + req.path + (query ?? '');
-      const cached = cacheable ? htmlCache.get(tenant.id, cacheKey) : null;
-      if (cached) {
-        res.status(cached.status);
-        for (const [name, value] of cached.headers) res.setHeader(name, value);
-        res.setHeader('X-Cache', 'HIT');
-        res.send(cached.body);
-        return;
+      const wanted = () => !res.closed && !req.socket.destroyed;
+      const make = (stillWanted: () => boolean) => renders.run(tenant.id, stillWanted, () => render(req, resolved, preview));
+
+      let rendered: Rendered | null;
+      if (query !== null) {
+        // Keyed by the store's address too: one storefront on two hosts (its subdomain and a custom domain) has one id,
+        // and each host's pages carry their own canonical URLs. The query in a fixed order: ?a&b and ?b&a are one page.
+        const cacheKey = tenant.baseUrl + req.path + query;
+        const cached = htmlCache.get(tenant.id, cacheKey);
+        if (cached) {
+          res.setHeader('X-Cache', 'HIT');
+          send(res, cached);
+          return;
+        }
+        // Rendered at the address it is kept for, without this visitor's tracking tags (cacheQuery).
+        req.url = req.originalUrl = req.path + query;
+        const { result, joined } = shared.get(`${tenant.id}|${cacheKey}`, wanted, async anyoneWants => {
+          const made = await make(anyoneWants);
+          if (made && 'page' in made) htmlCache.set(tenant.id, cacheKey, made.page);
+          return made;
+        });
+        rendered = await result;
+        // Another request's page is good for this one when it is the page or its 404. An error may be about that visitor
+        // only (the API's limit per IP), and a redirect can be sent once: this request then makes its own.
+        if (joined && rendered && !('page' in rendered && [200, 404].includes(rendered.page.status))) rendered = await make(wanted);
+      } else if (isClientRendered(req.path)) {
+        // The cart and checkout are made in the browser and cost next to nothing here: a buyer never waits in the queue.
+        rendered = await render(req, resolved, preview);
+      } else {
+        rendered = await make(wanted);
       }
 
-      const context: ServerRequestContext = {
-        tenant,
-        clientIp: req.ip ?? null,
-        serverSecret: resolved.serverSecret,
-        themeStyles,
-        demoSignupUrl: env.demoSignupUrl,
-      };
-      // Asked alongside the render (cached a minute per store): a demo store's pages carry its sign-up link and noindex.
-      const demoLookup = demos.isDemo(resolved);
-      const response = await angularApp.handle(req, context);
-      const demo = await demoLookup;
-      if (!response) return next();
-
-      const type = response.headers.get('content-type') ?? '';
-      if (!type.includes('text/html')) {
-        await writeResponseToNodeResponse(response, res);
-        return;
-      }
-
-      // Every page, server- or client-rendered, gets the store's public tenant (never a secret) and the theme stylesheets'
-      // URLs (a client-rendered page links its theme in the browser).
-      const page = withThemeStyles(withTenant(await response.text(), tenant), themeStyles);
-      const body = demo ? withDemo(page, { signupUrl: env.demoSignupUrl }) : page;
-      const headers: [string, string][] = [];
-      response.headers.forEach((value, name) => {
-        if (name !== 'content-length') headers.push([name, value]);
-      });
-      if (preview) {
-        for (let i = headers.length - 1; i >= 0; i--) if (headers[i][0] === 'cache-control') headers.splice(i, 1);
-        headers.push(['cache-control', 'no-store'], ['x-robots-tag', 'noindex']);
-      }
-      if (!headers.some(([name]) => name === 'cache-control')) headers.push(['cache-control', 'no-cache']);
-      // A demo store's pages, the client-rendered ones too, say noindex before any script runs (loom21 D2).
-      if (demo) {
-        for (let i = headers.length - 1; i >= 0; i--) if (headers[i][0] === 'x-robots-tag') headers.splice(i, 1);
-        headers.push(['x-robots-tag', 'noindex, nofollow']);
-      }
-      if (cacheable) htmlCache.set(tenant.id, cacheKey, { status: response.status, headers, body });
-
-      res.status(response.status);
-      for (const [name, value] of headers) res.setHeader(name, value);
-      res.send(body);
+      if (!wanted()) return;
+      if (!rendered) throw new BusyError();
+      if ('page' in rendered) send(res, rendered.page);
+      else if (rendered.other) await writeResponseToNodeResponse(rendered.other, res);
+      else next();
     } catch (e) {
       next(e);
     }
+  });
+
+  let busy = 0;
+  app.use((error: unknown, req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (!(error instanceof BusyError)) return next(error);
+    // One line a minute: a burst must not fill the log.
+    if (busy++ === 0)
+      setTimeout(() => {
+        console.warn(`Loom21 storefront: too busy, ${busy} requests in the last minute were told to try again`);
+        busy = 0;
+      }, 60_000).unref();
+    if (res.headersSent) return;
+    res
+      .status(503)
+      .setHeader('Retry-After', '5')
+      .setHeader('Cache-Control', 'no-store')
+      .type('html')
+      .send(storeBusyHtml(pageLanguage(req)));
   });
 
   app.use((error: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {

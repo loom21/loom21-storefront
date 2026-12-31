@@ -98,10 +98,35 @@ export class SitemapBuilder {
 }
 
 /** The page for a request with no store behind it: a disabled storefront, a revoked key, an unknown host. */
+/** Too many pages are being made at once (page-renders.ts). */
+export function storeBusyHtml(language: 'en' | 'bg' = 'en'): string {
+  return plainPage(
+    language,
+    language === 'bg'
+      ? { title: 'Магазинът е натоварен', body: 'В момента има много посетители. Моля, презаредете страницата след няколко секунди.' }
+      : { title: 'This store is busy', body: 'There are many visitors right now. Please reload the page in a few seconds.' },
+  );
+}
+
+/** An address of another system (scanners.ts): a plain page, with a way on for someone who followed an old link. */
+export function notAStorePageHtml(language: 'en' | 'bg' = 'en'): string {
+  return plainPage(
+    language,
+    language === 'bg'
+      ? { title: 'Страницата не е намерена', body: 'Тази страница не съществува.', link: 'Към магазина' }
+      : { title: 'Page not found', body: "This page doesn't exist.", link: 'Go to the store' },
+  );
+}
+
 export function storeUnavailableHtml(language: 'en' | 'bg' = 'en'): string {
   const text =
     language === 'bg'
       ? { title: 'Магазинът не е достъпен', body: 'Този магазин в момента не е достъпен. Моля, опитайте по-късно.' }
       : { title: "This store isn't available", body: "This store isn't available right now. Please try again later." };
-  return `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${text.title}</title><style>body{font:16px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;padding:16px;color:#1d1d1f;background:#fafafa}@media(prefers-color-scheme:dark){body{color:#eee;background:#141414}}main{max-width:28rem;text-align:center}</style></head><body><main><h1>${text.title}</h1><p>${text.body}</p></main></body></html>`;
+  return plainPage(language, text);
+}
+
+function plainPage(language: 'en' | 'bg', text: { title: string; body: string; link?: string }): string {
+  const link = text.link ? `<p><a href="/">${text.link}</a></p>` : '';
+  return `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${text.title}</title><style>body{font:16px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;padding:16px;color:#1d1d1f;background:#fafafa}@media(prefers-color-scheme:dark){body{color:#eee;background:#141414}}main{max-width:28rem;text-align:center}a{color:inherit}</style></head><body><main><h1>${text.title}</h1><p>${text.body}</p>${link}</main></body></html>`;
 }

@@ -5,8 +5,9 @@
  * fresh, so a buyer can never pay a stale price.
  *
  * Made-up query strings can't push real pages out: an address is cached only when each of its query parameters is one
- * its page reads, given once, with a value that page can show (`cacheQuery`; anything else, a click id from a social
- * network too, is rendered without the cache), keyed by its parameters in a fixed order. Filtered views, a picked variant
+ * its page reads, given once, with a value that page can show (`cacheQuery`; anything else is rendered without the
+ * cache), keyed by its parameters in a fixed order. Tracking tags (utm_…, a social network's click id) are ignored: every
+ * visitor from a newsletter or a post gets the same cached page. Filtered views, a picked variant
  * (?v=) and a form's product (?product=) are rendered without the cache: any value renders, so they could fill it. Each
  * store keeps at most `maxPerTenant` pages, and when the whole cache is full the store with the most pages gives one up,
  * so one store's addresses never push out another store's pages.
@@ -41,6 +42,10 @@ const COLLECTION_PARAMS: Record<string, Check> = {
 };
 const JOURNAL_PARAMS: Record<string, Check> = { page: pageNumber };
 
+/** Added to links by newsletters, ads and social networks; no page reads them. */
+const TRACKING =
+  /^(?:utm_\w+|fbclid|gclid|gclsrc|dclid|gbraid|wbraid|msclkid|ttclid|twclid|yclid|li_fat_id|igsh|igshid|mc_cid|mc_eid|srsltid|_ga|_gl)$/i;
+
 function paramsFor(path: string): Record<string, Check> {
   if (/^\/c\/[^/]+\/?$/.test(path)) return COLLECTION_PARAMS;
   if (/^\/journal\/?$/.test(path)) return JOURNAL_PARAMS;
@@ -55,13 +60,16 @@ function parts(url: string): { path: string; query: URLSearchParams } {
 
 /**
  * The address's query as the cache keys it: '' or '?a=1&b=2', its parameters sorted. Null when the page isn't cached
- * for it: a parameter its page doesn't read, one given twice, or a value the page can't show.
+ * for it: a parameter its page doesn't read, one given twice, or a value the page can't show. Tracking tags are left out,
+ * so render the page at its path and this query, never at the visitor's own address: the pages put the address's
+ * parameters into their links (queryParamsHandling="merge"), and everyone gets the cached page.
  */
 export function cacheQuery(url: string): string | null {
   const { path, query } = parts(url);
   const allowed = paramsFor(path);
   const seen = new Map<string, string>();
   for (const [key, value] of query) {
+    if (TRACKING.test(key)) continue;
     const check = Object.hasOwn(allowed, key) ? allowed[key] : null;
     if (!check || seen.has(key) || !check(value)) return null;
     seen.set(key, value);
