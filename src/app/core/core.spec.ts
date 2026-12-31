@@ -1,12 +1,12 @@
 import { HttpErrorResponse, HttpRequest, HttpResponse } from '@angular/common/http';
-import { REQUEST } from '@angular/core';
+import { PLATFORM_ID, REQUEST } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import bg from './i18n/bg.json';
 import en from './i18n/en.json';
 import { ApiError } from './api/api-error';
-import { SERVER_API_HEADERS, apiInterceptor } from './api/api.interceptor';
+import { SERVER_API_HEADERS, SERVER_API_TIMEOUT_MS, apiInterceptor } from './api/api.interceptor';
 import { StorefrontApi } from './api/storefront-api';
 import { CartStore, MAX_CART_LINES } from './cart/cart.store';
 import { defaultAccentRoles, galleryAccentRoles } from './store/accent';
@@ -227,6 +227,28 @@ describe('the API interceptor', () => {
     const server = headersOf({ 'Loom21-Server-Secret': 'l21_ss_s', 'Loom21-Client-IP': '203.0.113.7' });
     expect(server.get('Loom21-Server-Secret')).toBe('l21_ss_s');
     expect(server.get('Loom21-Client-IP')).toBe('203.0.113.7');
+  });
+
+  it('has a time limit on the server only', () => {
+    const timeoutOn = (platform: string) => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: TENANT, useValue: tenant() },
+          { provide: PLATFORM_ID, useValue: platform },
+        ],
+      });
+      let timeout: number | undefined;
+      TestBed.runInInjectionContext(() =>
+        apiInterceptor(new HttpRequest('GET', 'https://api.test/storefront/v1/store'), req => {
+          timeout = req.timeout;
+          return of(new HttpResponse());
+        }).subscribe(),
+      );
+      return timeout;
+    };
+    expect(timeoutOn('server')).toBe(SERVER_API_TIMEOUT_MS);
+    expect(timeoutOn('browser')).toBeUndefined();
   });
 
   it('adds nothing to calls that are not the Storefront API', () => {

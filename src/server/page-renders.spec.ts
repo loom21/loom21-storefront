@@ -60,6 +60,20 @@ describe('RenderQueue', () => {
     await Promise.all(all);
   });
 
+  it('a full queue makes room for a store with fewer pages waiting, from the one with the most', async () => {
+    const queue = new RenderQueue({ ...limits, waiting: 4 });
+    const first = job('first', []);
+    const running = queue.run('a', yes, first.render);
+    const outcome = (store: string, name: string) =>
+      queue.run(store, yes, async () => name).catch(e => (e instanceof BusyError ? `${name} busy` : e));
+    const all = [outcome('a', 'a1'), outcome('a', 'a2'), outcome('a', 'a3'), outcome('b', 'b1')];
+    all.push(outcome('quiet', 'q1')); // a3's place
+    all.push(outcome('quiet', 'q2')); // no store has two more than this one: refused
+    first.finish();
+    await running;
+    expect(await Promise.all(all)).toEqual(['a1', 'a2', 'a3 busy', 'b1', 'q1', 'q2 busy']);
+  });
+
   it('never renders for a visitor who left, and gives their place to someone else', async () => {
     const started: string[] = [];
     const queue = new RenderQueue(limits);

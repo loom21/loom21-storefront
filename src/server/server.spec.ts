@@ -184,6 +184,7 @@ describe('HtmlCache', () => {
       expect(isCacheable('GET', path)).toBe(true);
     for (const path of ['/cart', '/checkout', '/checkout/pay', '/search', '/p/a/b', '/journal/a/b', '/journalx'])
       expect(isCacheable('GET', path)).toBe(false);
+    expect(isCacheable('HEAD', '/')).toBe(true);
     expect(isCacheable('POST', '/')).toBe(false);
   });
 
@@ -230,7 +231,13 @@ describe('HtmlCache', () => {
   });
 
   it('leaves tracking tags out, so their visitors share the plain page', () => {
-    for (const url of ['/?fbclid=x', '/?utm_source=ig&utm_campaign=a&utm_campaign=b', '/p/tee?gclid=1', '/?UTM_Source=x'])
+    for (const url of [
+      '/?fbclid=x',
+      '/?utm_source=ig&utm_campaign=a&utm_campaign=b',
+      '/p/tee?gclid=1&gad_source=1&gad_campaignid=2',
+      '/?ScCid=1&epik=2',
+      '/?UTM_Source=x',
+    ])
       expect(cacheQuery(url)).toBe('');
     expect(cacheQuery('/c/honey?utm_source=ig&sort=name&page=2&mc_eid=1')).toBe('?page=2&sort=name');
     expect(cacheQuery('/?utm=x')).toBeNull();

@@ -5,7 +5,7 @@ import { provideRouter, withComponentInputBinding, withInMemoryScrolling } from 
 import { routes } from './app.routes';
 import { ApiError } from './core/api/api-error';
 import { apiInterceptor } from './core/api/api.interceptor';
-import { responseStatus } from './core/http-status';
+import { responseStatus, storeRefused } from './core/http-status';
 import { StoreConfig } from './core/store/store-config';
 import { provideTenant } from './core/tenant/tenant';
 
@@ -25,12 +25,14 @@ export const appConfig: ApplicationConfig = {
     // revoked) shows the unavailable notice; any other failure a "couldn't load" one with a retry. Both are 503.
     provideAppInitializer(() => {
       const setStatus = responseStatus();
+      const refused = storeRefused();
       const config = inject(StoreConfig);
       return config.load().catch(e => {
         console.error('Loom21 storefront: GET /store failed', e);
         const { status } = ApiError.from(e);
         config.loadError.set(status >= 400 && status < 500 && status !== 429 ? 'unavailable' : 'failed');
         setStatus(503);
+        if (config.loadError() === 'unavailable') refused();
       });
     }),
   ],

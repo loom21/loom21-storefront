@@ -1,13 +1,15 @@
-import { AngularNodeAppEngine, createNodeRequestHandler, isMainModule, writeResponseToNodeResponse } from '@angular/ssr/node';
+import { AngularNodeAppEngine, createNodeRequestHandler, isMainModule } from '@angular/ssr/node';
 import express from 'express';
 import { join } from 'node:path';
+import { STORE_REFUSED_HEADER } from './app/core/http-status';
 import type { ServerRequestContext, ThemeStyles } from './app/core/tenant/tenant';
 import { readableAddress } from './server/address';
+import { CatalogPages, Rendered } from './server/catalog-pages';
 import { DemoStores, demoRobotsTxt, withDemo } from './server/demo';
 import { edgeGuard, resolveRequestHost } from './server/edge';
 import { EnvError, StorefrontEnv, envWarnings, readEnv } from './server/env';
-import { CachedPage, HtmlCache, cacheQuery, isCacheable, isPreview } from './server/html-cache';
-import { BusyError, RenderQueue, SharedRenders } from './server/page-renders';
+import { HtmlCache, cacheQuery, isCacheable, isPreview } from './server/html-cache';
+import { BusyError, RenderQueue } from './server/page-renders';
 import { createReadiness } from './server/readiness';
 import { RssBuilder } from './server/rss';
 import { isScannerAddress } from './server/scanners';
@@ -68,7 +70,7 @@ export function createStoreServer({
   const angularApp = new AngularNodeAppEngine({ allowedHosts: allowedHosts(env), trustProxyHeaders: env.trustProxy !== false });
   const htmlCache = new HtmlCache(env.htmlCacheSeconds);
   const renders = new RenderQueue();
-  const shared = new SharedRenders<Rendered | null>();
+  const catalogPages = new CatalogPages(htmlCache);
   const sitemaps = new SitemapBuilder(fetchFn);
   const feeds = new RssBuilder(fetchFn);
   const demos = new DemoStores(fetchFn);
@@ -175,9 +177,7 @@ export function createStoreServer({
       .send(notAStorePageHtml(pageLanguage(req)));
   });
 
-  /** A page made by Angular; `other` when it answered with something else (a redirect), which only one request can send. */
-  type Rendered = { page: CachedPage } | { other: Response | null };
-
+  /** The page Angular makes for this request, with what every page of the store carries. */
   const render = async (req: express.Request, resolved: ResolvedTenant, preview: boolean): Promise<Rendered> => {
     const context: ServerRequestContext = {
       tenant: resolved.tenant,
@@ -190,33 +190,33 @@ export function createStoreServer({
     const demoLookup = demos.isDemo(resolved);
     const response = await angularApp.handle(req, context);
     const demo = await demoLookup;
-    if (!response || !(response.headers.get('content-type') ?? '').includes('text/html')) return { other: response };
+    if (!response) return { page: null };
+
+    const text = await response.text();
+    let headers: [string, string][] = [];
+    response.headers.forEach((value, name) => {
+      if (name !== 'content-length' && name !== STORE_REFUSED_HEADER) headers.push([name, value]);
+    });
+    const refused = response.headers.has(STORE_REFUSED_HEADER);
+    // A redirect has no page.
+    if (!(response.headers.get('content-type') ?? '').includes('text/html'))
+      return { page: { status: response.status, headers, body: text, refused } };
 
     // Every page, server- or client-rendered, gets the store's public tenant (never a secret) and the theme stylesheets'
     // URLs (a client-rendered page links its theme in the browser).
-    const page = withThemeStyles(withTenant(await response.text(), resolved.tenant), themeStyles);
+    const page = withThemeStyles(withTenant(text, resolved.tenant), themeStyles);
     const body = demo ? withDemo(page, { signupUrl: env.demoSignupUrl }) : page;
-    const headers: [string, string][] = [];
-    response.headers.forEach((value, name) => {
-      if (name !== 'content-length') headers.push([name, value]);
-    });
     if (preview) {
-      for (let i = headers.length - 1; i >= 0; i--) if (headers[i][0] === 'cache-control') headers.splice(i, 1);
+      headers = headers.filter(([name]) => name !== 'cache-control');
       headers.push(['cache-control', 'no-store'], ['x-robots-tag', 'noindex']);
     }
     if (!headers.some(([name]) => name === 'cache-control')) headers.push(['cache-control', 'no-cache']);
     // A demo store's pages, the client-rendered ones too, say noindex before any script runs (loom21 D2).
     if (demo) {
-      for (let i = headers.length - 1; i >= 0; i--) if (headers[i][0] === 'x-robots-tag') headers.splice(i, 1);
+      headers = headers.filter(([name]) => name !== 'x-robots-tag');
       headers.push(['x-robots-tag', 'noindex, nofollow']);
     }
-    return { page: { status: response.status, headers, body } };
-  };
-
-  const send = (res: express.Response, page: CachedPage): void => {
-    res.status(page.status);
-    for (const [name, value] of page.headers) res.setHeader(name, value);
-    res.send(page.body);
+    return { page: { status: response.status, headers, body, refused } };
   };
 
   app.use(async (req, res, next) => {
@@ -234,26 +234,15 @@ export function createStoreServer({
 
       let rendered: Rendered | null;
       if (query !== null) {
+        // Rendered as the page it is kept as: without this visitor's tracking tags (cacheQuery), and as a GET for a HEAD
+        // too (uptime checks, link previews), whose answer Node sends without the body.
+        req.url = req.originalUrl = req.path + query;
+        req.method = 'GET';
         // Keyed by the store's address too: one storefront on two hosts (its subdomain and a custom domain) has one id,
         // and each host's pages carry their own canonical URLs. The query in a fixed order: ?a&b and ?b&a are one page.
-        const cacheKey = tenant.baseUrl + req.path + query;
-        const cached = htmlCache.get(tenant.id, cacheKey);
-        if (cached) {
-          res.setHeader('X-Cache', 'HIT');
-          send(res, cached);
-          return;
-        }
-        // Rendered at the address it is kept for, without this visitor's tracking tags (cacheQuery).
-        req.url = req.originalUrl = req.path + query;
-        const { result, joined } = shared.get(`${tenant.id}|${cacheKey}`, wanted, async anyoneWants => {
-          const made = await make(anyoneWants);
-          if (made && 'page' in made) htmlCache.set(tenant.id, cacheKey, made.page);
-          return made;
-        });
-        rendered = await result;
-        // Another request's page is good for this one when it is the page or its 404. An error may be about that visitor
-        // only (the API's limit per IP), and a redirect can be sent once: this request then makes its own.
-        if (joined && rendered && !('page' in rendered && [200, 404].includes(rendered.page.status))) rendered = await make(wanted);
+        const answer = await catalogPages.get(tenant.id, tenant.baseUrl + req.url, wanted, make);
+        rendered = answer.rendered;
+        if (answer.from) res.setHeader('X-Cache', answer.from);
       } else if (isClientRendered(req.path)) {
         // The cart and checkout are made in the browser and cost next to nothing here: a buyer never waits in the queue.
         rendered = await render(req, resolved, preview);
@@ -263,9 +252,12 @@ export function createStoreServer({
 
       if (!wanted()) return;
       if (!rendered) throw new BusyError();
-      if ('page' in rendered) send(res, rendered.page);
-      else if (rendered.other) await writeResponseToNodeResponse(rendered.other, res);
-      else next();
+      const { page } = rendered;
+      if (!page) return next();
+      res.status(page.status);
+      for (const [name, value] of page.headers) res.setHeader(name, value);
+      if (page.body) res.send(page.body);
+      else res.end();
     } catch (e) {
       next(e);
     }

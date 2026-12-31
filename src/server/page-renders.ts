@@ -17,7 +17,7 @@ export interface RenderLimits {
   running: number;
   /** Pages waiting, of all stores. */
   waiting: number;
-  /** Pages waiting, of one store: the others always have room. */
+  /** Pages waiting, of one store. */
   waitingPerStore: number;
   /** The longest a page waits for its turn. */
   maxWaitMs: number;
@@ -25,7 +25,7 @@ export interface RenderLimits {
   maxRunMs: number;
 }
 
-export const RENDER_LIMITS: RenderLimits = { running: 12, waiting: 200, waitingPerStore: 60, maxWaitMs: 8_000, maxRunMs: 10_000 };
+export const RENDER_LIMITS: RenderLimits = { running: 24, waiting: 300, waitingPerStore: 100, maxWaitMs: 8_000, maxRunMs: 10_000 };
 
 interface Waiting {
   wanted: () => boolean;
@@ -46,9 +46,9 @@ export class RenderQueue {
    */
   run<T>(store: string, wanted: () => boolean, render: () => Promise<T>): Promise<T | null> {
     if (this.running < this.limits.running && this.stores.size === 0) return this.start(render);
-    if (this.isFull(store)) {
+    if (!this.hasRoom(store)) {
       this.dropUnwanted();
-      if (this.isFull(store)) return Promise.reject(new BusyError());
+      if (!this.hasRoom(store) && !this.makeRoom(store)) return Promise.reject(new BusyError());
     }
     return new Promise<T | null>((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -74,10 +74,28 @@ export class RenderQueue {
     });
   }
 
-  private isFull(store: string): boolean {
+  private hasRoom(store: string): boolean {
     let all = 0;
     for (const waiting of this.stores.values()) all += waiting.length;
-    return all >= this.limits.waiting || (this.stores.get(store)?.length ?? 0) >= this.limits.waitingPerStore;
+    return all < this.limits.waiting && this.waitingOf(store) < this.limits.waitingPerStore;
+  }
+
+  private waitingOf(store: string): number {
+    return this.stores.get(store)?.length ?? 0;
+  }
+
+  /**
+   * The queue is full: the store with the most pages waiting gives up its last one for a store with fewer, so a few busy
+   * stores can't shut out a quiet one. False when this store has as many as any other.
+   */
+  private makeRoom(store: string): boolean {
+    let most = store;
+    for (const other of this.stores.keys()) if (this.waitingOf(other) > this.waitingOf(most)) most = other;
+    if (this.waitingOf(store) >= this.limits.waitingPerStore || this.waitingOf(most) <= this.waitingOf(store) + 1) return false;
+    const last = this.stores.get(most)!.at(-1)!;
+    this.remove(most, last);
+    last.leave(new BusyError());
+    return true;
   }
 
   private async start<T>(render: () => Promise<T>): Promise<T> {
@@ -113,14 +131,16 @@ export class RenderQueue {
   }
 
   private remove(store: string, entry: Waiting): void {
-    const left = (this.stores.get(store) ?? []).filter(e => e !== entry);
-    if (left.length) this.stores.set(store, left);
-    else this.stores.delete(store);
+    const waiting = this.stores.get(store);
+    const at = waiting?.indexOf(entry) ?? -1;
+    if (!waiting || at < 0) return;
+    waiting.splice(at, 1);
+    if (!waiting.length) this.stores.delete(store);
   }
 
   private dropUnwanted(): void {
     for (const [store, waiting] of [...this.stores])
-      for (const entry of waiting)
+      for (const entry of [...waiting])
         if (!entry.wanted()) {
           this.remove(store, entry);
           entry.leave();

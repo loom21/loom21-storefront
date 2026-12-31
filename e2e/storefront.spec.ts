@@ -229,6 +229,17 @@ test.describe('server rendering', () => {
     expect(lists.length).toBe(1);
   });
 
+  test('a HEAD request gets the cached page, without its body', async ({ request }) => {
+    await request.head(`${BG}/c/honey?sort=price_desc`);
+    const page = await request.get(`${BG}/c/honey?sort=price_desc`);
+    expect(page.headers()['x-cache']).toBe('HIT');
+    const head = await request.head(`${BG}/c/honey?sort=price_desc`);
+    expect(head.status()).toBe(200);
+    expect(head.headers()['x-cache']).toBe('HIT');
+    expect(head.headers()['content-type']).toContain('text/html');
+    expect((await head.body()).length).toBe(0);
+  });
+
   test("a scanner's address is a plain 404 that asks loom21 nothing", async ({ request }) => {
     await mock(request, '/__test/reset');
     const answer = await request.get(`${BG}/wp-login.php`, { headers: { 'Accept-Language': 'bg' } });

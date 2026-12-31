@@ -11,6 +11,9 @@
  * (?v=) and a form's product (?product=) are rendered without the cache: any value renders, so they could fill it. Each
  * store keeps at most `maxPerTenant` pages, and when the whole cache is full the store with the most pages gives one up,
  * so one store's addresses never push out another store's pages.
+ *
+ * A page past its seconds stays a few minutes more as an older copy (`old`), shown only when a new one can't be made or
+ * takes long (catalog-pages.ts).
  */
 export interface CachedPage {
   status: number;
@@ -21,7 +24,7 @@ export interface CachedPage {
 const CATALOG = /^\/(?:$|c\/[^/]+\/?$|p\/[^/]+\/?$|pages\/[^/]+\/?$|journal\/?$|journal\/[^/]+\/?$)/;
 
 export function isCacheable(method: string, path: string): boolean {
-  return method === 'GET' && CATALOG.test(path);
+  return (method === 'GET' || method === 'HEAD') && CATALOG.test(path);
 }
 
 /** The last page number of a list (a collection, the journal) that is cached; later pages are rendered without it. */
@@ -44,7 +47,7 @@ const JOURNAL_PARAMS: Record<string, Check> = { page: pageNumber };
 
 /** Added to links by newsletters, ads and social networks; no page reads them. */
 const TRACKING =
-  /^(?:utm_\w+|fbclid|gclid|gclsrc|dclid|gbraid|wbraid|msclkid|ttclid|twclid|yclid|li_fat_id|igsh|igshid|mc_cid|mc_eid|srsltid|_ga|_gl)$/i;
+  /^(?:utm_\w+|fbclid|gclid|gclsrc|dclid|gbraid|wbraid|msclkid|ttclid|twclid|yclid|li_fat_id|igsh|igshid|mc_cid|mc_eid|srsltid|gad_\w+|epik|mibextid|rdt_cid|sccid|_ga|_gl)$/i;
 
 function paramsFor(path: string): Record<string, Check> {
   if (/^\/c\/[^/]+\/?$/.test(path)) return COLLECTION_PARAMS;
@@ -88,6 +91,9 @@ export function isPreview(url: string): boolean {
   return parts(url).query.has('preview');
 }
 
+/** How long a page stays as an older copy once its seconds are over. */
+const OLD_COPY_MS = 5 * 60_000;
+
 interface Entry {
   tenantId: string;
   page: CachedPage;
@@ -119,13 +125,29 @@ export class HtmlCache {
     const hit = this.pages.get(key);
     if (!hit) return null;
     if (hit.until <= this.now()) {
-      this.drop(key);
+      if (hit.until + OLD_COPY_MS <= this.now()) this.drop(key);
       return null;
     }
     // Most recently used goes last, so the oldest is dropped first.
     this.pages.delete(key);
     this.pages.set(key, hit);
     return hit.page;
+  }
+
+  /** The page past its seconds, while it is kept as an older copy. */
+  old(tenantId: string, url: string): CachedPage | null {
+    const hit = this.pages.get(this.key(tenantId, url));
+    return hit && hit.until + OLD_COPY_MS > this.now() ? hit.page : null;
+  }
+
+  /** The page is gone: no copy of it is shown again. */
+  forget(tenantId: string, url: string): void {
+    this.drop(this.key(tenantId, url));
+  }
+
+  /** The store is turned off: none of its pages are shown again. */
+  forgetStore(tenantId: string): void {
+    for (const [key, entry] of [...this.pages]) if (entry.tenantId === tenantId) this.drop(key);
   }
 
   set(tenantId: string, url: string, page: CachedPage): void {

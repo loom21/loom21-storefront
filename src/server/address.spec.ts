@@ -20,7 +20,18 @@ describe('readableAddress', () => {
     expect(readableAddress('/search?q=50%&sort=name')).toBe('/search?q=50%25&sort=name');
   });
 
+  it('takes . and .. steps away, as a browser does, so an address is what it looks like', () => {
+    expect(readableAddress('/cart/%2e%2e/p/x?a=../b')).toBe('/p/x?a=../b');
+    expect(readableAddress('/cart/.%2E/p/x')).toBe('/p/x');
+    expect(readableAddress('/cart\\..\\p/x')).toBe('/p/x');
+    expect(readableAddress('/./c/honey/.')).toBe('/c/honey/');
+    expect(readableAddress('/../../')).toBe('/');
+    for (const url of ['/p/v1.5', '/p/...', '/.well-known/x', '/p/a..b']) expect(readableAddress(url)).toBe(url);
+  });
+
   it('never leads to another site', () => {
+    expect(readableAddress('/x/..//evil.example')).toBe('/evil.example');
+    expect(readableAddress('/x/%2e%2e/\\evil.example')).toBe('/evil.example');
     expect(readableAddress('//')).toBe('/');
     expect(readableAddress('///')).toBe('/');
     expect(readableAddress('//[')).toBe('/[');
@@ -29,7 +40,7 @@ describe('readableAddress', () => {
   });
 
   it('gives an address it then leaves alone, so a redirect never loops', () => {
-    for (const url of ['//', '/c/100%', '/%E0%A4%A', '/p/%D0?a=%&b=%E0', '/\\/x%'])
+    for (const url of ['//', '/c/100%', '/%E0%A4%A', '/p/%D0?a=%&b=%E0', '/x/..//%2e%2e/y%', '/a#/../b', '/\\/x%'])
       expect(readableAddress(readableAddress(url))).toBe(readableAddress(url));
   });
 });

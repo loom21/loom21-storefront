@@ -97,7 +97,6 @@ export class SitemapBuilder {
   }
 }
 
-/** The page for a request with no store behind it: a disabled storefront, a revoked key, an unknown host. */
 /** Too many pages are being made at once (page-renders.ts). */
 export function storeBusyHtml(language: 'en' | 'bg' = 'en'): string {
   return plainPage(
@@ -118,6 +117,7 @@ export function notAStorePageHtml(language: 'en' | 'bg' = 'en'): string {
   );
 }
 
+/** The page for a request with no store behind it: a disabled storefront, a revoked key, an unknown host. */
 export function storeUnavailableHtml(language: 'en' | 'bg' = 'en'): string {
   const text =
     language === 'bg'
