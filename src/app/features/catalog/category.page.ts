@@ -156,7 +156,7 @@ export class CategoryPage {
             return category ? { kind: 'ready', category, sort, available, busy: false, ...list } : { kind: 'missing' };
           }),
           catchError(e => of<State>(loadFailure(e))),
-          tap(state => this.describe(state, slug, page)),
+          tap(state => this.describe(state, slug, page, pageSize)),
           startWith<State>(this.waiting(slug)),
         ),
       ),
@@ -191,7 +191,7 @@ export class CategoryPage {
     return `${this.i18n.t('catalog.description', { name, store, products: names.join(', ') })} ${about}`;
   }
 
-  private describe(state: State, slug: string, page: number): void {
+  private describe(state: State, slug: string, page: number, pageSize: number): void {
     if (state.kind === 'missing') {
       this.status(404);
       return;
@@ -199,11 +199,13 @@ export class CategoryPage {
     if (state.kind !== 'ready') return;
     // A filtered view (sidebar): noindex,follow, its canonical the unfiltered collection.
     const filtered = this.sidebar() && isFiltered(state.filters);
+    // At 48 a page, the canonical is the 24-a-page one that starts with the same product: page 2 is page 3 there.
+    const canonical = Math.floor(((page - 1) * pageSize) / PAGE_SIZE) + 1;
     const store = this.config.store()?.name ?? '';
     this.seo.set({
       title: `${state.category.name} | ${store}`,
       description: this.description(state.category.name, store, state.products.items),
-      path: filtered ? `/c/${slug}` : `/c/${slug}${page > 1 ? `?page=${page}` : ''}`,
+      path: filtered ? `/c/${slug}` : `/c/${slug}${canonical > 1 ? `?page=${canonical}` : ''}`,
       image: state.category.pictureUrl,
       filtered,
     });
