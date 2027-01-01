@@ -909,6 +909,36 @@ test.describe('cart and checkout', () => {
     await expect(page.getByTestId('max-in-cart')).toBeVisible();
   });
 
+  test('a late status of the checkout before leaves the new one on the pay page', async ({ page }) => {
+    let first: string | null = null;
+    let letGo = () => {};
+    const held = new Promise<void>(resolve => (letGo = resolve));
+    await page.route(/\/storefront\/v1\/checkouts\/[^/]+$/, async route => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      first ??= route.request().url();
+      if (route.request().url() === first) await held;
+      await route.fallback();
+    });
+    await toPayment(page);
+    await expect.poll(() => first).not.toBeNull();
+    await page.goBack();
+    await page.getByTestId('email').fill('maria@example.com');
+    await page.getByTestId('shipping-1').check();
+    const next = page.waitForResponse(r => /\/checkouts\/[^/]+$/.test(r.url()) && r.request().method() === 'GET' && r.url() !== first);
+    await page.getByTestId('pay').click();
+    await expect(page.getByTestId('lightning')).toBeVisible();
+    await next;
+
+    // The API says the first one is cancelled, only now.
+    const late = page.waitForResponse(r => r.url() === first && r.request().method() === 'GET');
+    letGo();
+    expect((await (await late).json()).status).toBe('cancelled');
+    await page.waitForResponse(r => /\/checkouts\/[^/]+$/.test(r.url()) && r.request().method() === 'GET' && r.url() !== first);
+    await expect(page.getByTestId('lightning')).toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId('lightning')).toBeVisible();
+  });
+
   test('the last piece, held by the own checkout, is not sold out on its page, nor after a reload', async ({ page, request }) => {
     await mock(request, '/__test/config', { stock: { 100: 1 } });
     await toPayment(page);

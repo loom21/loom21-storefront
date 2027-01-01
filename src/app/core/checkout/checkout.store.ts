@@ -115,6 +115,8 @@ export class CheckoutStore {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private etag: string | null = null;
   private polling = false;
+  /** Which polling this is: an answer asked for by an earlier one is late, and says nothing of the checkout open now. */
+  private round = 0;
   /** When the poll may next ask whether a payment of an expired checkout is on its way (see mayStillBePaid). */
   private askAt = 0;
   private readonly onVisibility = () => {
@@ -207,7 +209,7 @@ export class CheckoutStore {
       items: current.items,
     };
     this.saveDone(order);
-    this.forget();
+    this.drop(current);
     return order;
   }
 
@@ -296,8 +298,9 @@ export class CheckoutStore {
     if (!current) return;
     this.stopPolling();
     try {
-      this.status.set(await firstValueFrom(this.api.cancel(current.token)));
-      this.forget();
+      const cancelled = await firstValueFrom(this.api.cancel(current.token));
+      if (this.checkout()?.token === current.token) this.status.set(cancelled);
+      this.drop(current);
       return;
     } catch (e) {
       if (this.markProcessing(e, current)) throw new PaymentInProgress();
@@ -307,7 +310,7 @@ export class CheckoutStore {
         status = (await firstValueFrom(this.api.status(current.token))).status;
       } catch (s) {
         if (ApiError.from(s).code !== 'not_found') throw refused;
-        this.forget();
+        this.drop(current);
         if (sayWhy) throw refused;
         return;
       }
@@ -316,7 +319,7 @@ export class CheckoutStore {
         throw new OrderAlreadyPlaced();
       }
       if (!status || status.status === 'awaiting_payment') throw refused;
-      this.forget();
+      this.drop(current);
       if (sayWhy) throw refused;
     }
   }
@@ -325,6 +328,7 @@ export class CheckoutStore {
   startPolling(onEnd: (status: CheckoutStatus) => void): void {
     if (!this.isBrowser || this.polling || !this.checkout()) return;
     this.polling = true;
+    this.round++;
     this.etag = null;
     this.askAt = 0;
     this.onEnd = onEnd;
@@ -372,15 +376,17 @@ export class CheckoutStore {
   private async tick(): Promise<void> {
     const current = this.checkout();
     if (!this.polling || !current) return;
+    const round = this.round;
+    const over = () => !this.polling || this.round !== round;
     let wait = POLL_MS;
     try {
       const poll = await firstValueFrom(this.api.status(current.token, this.etag));
-      if (!this.polling) return;
+      if (over()) return;
       this.etag = poll.etag;
       if (poll.status) {
         this.status.set(poll.status);
         const kept = poll.status.status === 'expired' && (await this.mayStillBePaid(current));
-        if (!this.polling) return;
+        if (over()) return;
         if (kept) {
           // Without the ETag, so the next answer isn't "not changed" and it is asked about again in time.
           this.etag = null;
@@ -396,7 +402,7 @@ export class CheckoutStore {
         }
       }
     } catch (e) {
-      if (!this.polling) return;
+      if (over()) return;
       const error = ApiError.from(e);
       // The API no longer knows this checkout: it is over, and polling it again would never end.
       if (error.code === 'not_found') {
@@ -430,7 +436,7 @@ export class CheckoutStore {
 
   private complete(status: CheckoutStatus, checkout: SavedCheckout): void {
     this.saveDone({ ...this.toCompleted(status, checkout.token, null), promo: checkout.promo ?? null, items: checkout.items });
-    this.forget();
+    this.drop(checkout);
   }
 
   /** In memory too: with the browser's storage blocked, the confirmation page still shows the order. */
@@ -455,6 +461,11 @@ export class CheckoutStore {
       items: before?.items,
       cartCleared: before?.cartCleared ?? false,
     };
+  }
+
+  /** Forgets this checkout, and never one opened since: a slow answer about the old one may come after that. */
+  private drop(checkout: SavedCheckout): void {
+    if (this.checkout()?.token === checkout.token) this.forget();
   }
 
   forget(): void {

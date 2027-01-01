@@ -211,6 +211,66 @@ describe('a new checkout while one is kept from before', () => {
   });
 });
 
+describe('a late answer about a checkout that was replaced', () => {
+  const awaiting = status({ status: 'awaiting_payment', method: null, paymentStatus: null });
+
+  /** Checkout A polled with its answer on the way, then B opened and polled; `answer` is A's. */
+  async function replaced() {
+    const { store, api } = setup(awaiting);
+    const answer = new Subject<{ status: CheckoutStatus | null; etag: string | null }>();
+    await store.start(request);
+    api.status.mockReturnValueOnce(answer as never);
+    const endA = vi.fn();
+    store.startPolling(endA);
+    api.createCheckout.mockReturnValueOnce(of({ ...created, checkoutToken: 'chk_2' }));
+    await store.start({ ...request, items: [{ productId: 1, quantity: 2 }] });
+    const endB = vi.fn();
+    store.startPolling(endB);
+    await vi.waitFor(() => expect(store.status()?.status).toBe('awaiting_payment'));
+    return { store, api, answer, endA, endB };
+  }
+
+  afterEach(() => TestBed.inject(CheckoutStore).stopPolling());
+
+  it.each(['cancelled', 'expired', 'paid'] as const)('%s: the new one stays open and watched', async ending => {
+    const { store, api, answer, endA, endB } = await replaced();
+    const cancels = api.cancel.mock.calls.length;
+    answer.next({ status: status({ status: ending }), etag: 'old' });
+    await new Promise(r => setTimeout(r));
+    expect(store.checkout()?.token).toBe('chk_2');
+    expect(store.status()?.status).toBe('awaiting_payment');
+    expect(store.completed()).toBeNull();
+    expect(api.cancel).toHaveBeenCalledTimes(cancels);
+    expect(endA).not.toHaveBeenCalled();
+    expect(endB).not.toHaveBeenCalled();
+
+    store.recheck();
+    expect(api.status).toHaveBeenLastCalledWith('chk_2', null);
+  });
+
+  it('unknown to the API: the new one stays open', async () => {
+    const { store, answer, endB } = await replaced();
+    answer.error(new HttpErrorResponse({ status: 404, error: { code: 'not_found' } }));
+    await new Promise(r => setTimeout(r));
+    expect(store.checkout()?.token).toBe('chk_2');
+    expect(endB).not.toHaveBeenCalled();
+  });
+
+  it('a slow cancel: the new one stays open', async () => {
+    const { store, api } = setup(status({ status: 'cancelled' }));
+    await store.start(request);
+    const answer = new Subject<CheckoutStatus>();
+    api.cancel.mockReturnValueOnce(answer as never);
+    const slow = store.cancel();
+    api.createCheckout.mockReturnValueOnce(of({ ...created, checkoutToken: 'chk_2' }));
+    await store.start({ ...request, items: [{ productId: 1, quantity: 2 }] });
+    answer.next(status({ status: 'cancelled' }));
+    await slow;
+    expect(store.checkout()?.token).toBe('chk_2');
+    expect(store.status()).toBeNull();
+  });
+});
+
 describe('a payment opened while the checkout ends', () => {
   it('does not bring back a checkout the poll found paid', async () => {
     const { store, api } = setup();
