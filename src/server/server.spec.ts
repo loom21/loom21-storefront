@@ -532,6 +532,32 @@ describe('the journal RSS feed', () => {
     await feeds.build(resolved);
     expect(calls.length).toBe(4);
   });
+
+  it('gives the last feed and sitemap in an outage, and neither once loom21 refuses the store', async () => {
+    let status = 200;
+    const fetchFn = (async (url: string) => {
+      const body = url.endsWith('/store')
+        ? { name: 'Rosha', language: 'en', seoDescription: null }
+        : url.endsWith('/sitemap')
+          ? { categories: [{ slug: 'honey' }], products: [] }
+          : url.endsWith('/pages')
+            ? []
+            : { items: [] };
+      return new Response(JSON.stringify(body), { status });
+    }) as unknown as typeof fetch;
+    let now = 0;
+    for (const builder of [new RssBuilder(fetchFn, () => now), new SitemapBuilder(fetchFn, () => now)]) {
+      now = 0;
+      status = 200;
+      const first = await builder.build(resolved);
+      status = 500;
+      now = 15 * 60_000;
+      expect(await builder.build(resolved)).toBe(first);
+      status = 403;
+      now = 20 * 60_000;
+      await expect(builder.build(resolved)).rejects.toThrow('403');
+    }
+  });
 });
 
 describe('HostedTenantResolver', () => {

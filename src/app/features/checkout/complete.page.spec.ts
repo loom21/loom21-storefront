@@ -96,10 +96,15 @@ describe('the confirmation page and the cart', () => {
     expect(cart.promo()).toBeNull();
   });
 
-  it('opened without an order, the cart stays', () => {
+  it('opened without an order, the cart stays and nobody is thanked', () => {
     const cart = open();
     cart.add(1, 1);
-    TestBed.createComponent(CompletePage);
+    const fixture = TestBed.createComponent(CompletePage);
+    fixture.detectChanges();
+    const text = (fixture.nativeElement as HTMLElement).textContent;
+    expect(text).toContain('No order to show');
+    expect(text).not.toContain('Thank you');
+    expect(document.title).toContain('No order to show');
     expect(cart.items()).toEqual([{ productId: 1, quantity: 1 }]);
   });
 });

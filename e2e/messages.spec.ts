@@ -44,6 +44,19 @@ test.beforeEach(async ({ request }) => {
 });
 
 test.describe('message forms', () => {
+  test('a refused message box has the red border in the default theme too', async ({ page, request }) => {
+    await config(request, { forms: { contact: true, commission: false } });
+    await page.goto(`${DEFAULT}/pages/contact`);
+    await ready(page);
+    await fill(page, 'Hi');
+    await page.getByTestId('form-email').fill('maria');
+    await page.getByTestId('form-send').click();
+    const border = (id: string) => page.getByTestId(id).evaluate(e => getComputedStyle(e).borderTopColor);
+    await expect(page.getByTestId('form-message')).toHaveAttribute('aria-invalid', 'true');
+    expect(await border('form-message')).toBe(await border('form-email'));
+    expect(await border('form-message')).not.toBe(await border('form-name'));
+  });
+
   test('forms that are off: no form on the pages and no links on the products', async ({ page, request }) => {
     await page.goto(`${GALLERY}/pages/contact`);
     await expect(page.getByTestId('page-body')).toContainText('Write to me.');

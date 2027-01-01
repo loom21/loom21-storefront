@@ -67,6 +67,9 @@ export class PayPage implements OnInit {
     return amount ? formatSats(amount, this.i18n.locale) : '';
   });
 
+  /** The total in sats: the open payment's own (none for a card), else the quote's. */
+  readonly dueSats = computed(() => (this.payment() ? this.payment()!.amountSats : this.checkout()?.totalSats));
+
   constructor() {
     inject(SeoService).set({ title: `${this.i18n.t('pay.title')} | ${this.config.store()?.name ?? ''}`, noindex: true });
     this.forgetNavigationState();
@@ -186,6 +189,8 @@ export class PayPage implements OnInit {
         return;
       }
     }
-    this.ended.set({ status: 'cancelled' } as CheckoutStatus);
+    // One that had run out before the cancel stays expired, and so (as the poll says) is one the API no longer knows.
+    const cancelled = this.store.status()?.status === 'cancelled';
+    this.ended.set({ status: cancelled ? 'cancelled' : 'expired' } as CheckoutStatus);
   }
 }

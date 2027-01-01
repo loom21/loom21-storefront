@@ -223,6 +223,11 @@ export class StoreConfig {
     return store ? formatPrice(this.display(), amount, store.currency, sats, this.i18n.locale) : '';
   }
 
+  /** An amount to pay as one number (the Pay button): in sats where the store shows only those, like the total beside it. */
+  due(amount: number, sats?: number | null): string {
+    return this.amount(amount, this.display() === 'sats' ? sats : null);
+  }
+
   /** "incl. 20% VAT", beside a price that has it; empty when the store charges none. */
   readonly vatNote = computed(() => {
     const vat = this.store()?.vat;

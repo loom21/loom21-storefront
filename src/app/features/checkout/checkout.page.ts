@@ -415,7 +415,7 @@ export class CheckoutPage {
 
     this.busy.set(true);
     try {
-      await this.checkoutStore.start(request, this.orderPromo());
+      await this.checkoutStore.start(request, this.orderPromo(), this.quote());
       // The order exists from here on. When its payment can't be opened, the pay page says why and offers the methods
       // again: staying here would make a second order, and hold the stock twice, on the next try.
       let payError: string | null = null;

@@ -278,8 +278,11 @@ export class CollectionFiltersComponent {
     for (const input of this.prices()) input.nativeElement.value = '';
   }
 
+  /** A checkbox applies at once, with the prices as they stand in their fields: one typed but not applied counts too. */
   change(filters: CatalogFilters): void {
-    this.apply.emit(filters);
+    const typed = Object.fromEntries(this.prices().map(({ nativeElement: input }) => [input.name, input.value]));
+    const { priceMin, priceMax } = readFilters(convertToParamMap(typed));
+    this.apply.emit({ ...filters, priceMin, priceMax });
   }
 
   /** The form as the server would read it (readFilters over its fields), so JavaScript and a plain submit agree. */

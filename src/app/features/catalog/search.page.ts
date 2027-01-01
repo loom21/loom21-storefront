@@ -13,7 +13,7 @@ import { CollectionsBarComponent } from '../../shared/collections-bar.component'
 import { FilteredCatalogComponent } from '../../shared/filters/filtered-catalog.component';
 import { LoadFailedComponent } from '../../shared/load-failed.component';
 import { NewestWorksComponent } from '../../shared/newest-works.component';
-import { loadFiltered } from './catalog-loader';
+import { loadFiltered, pageOrLast } from './catalog-loader';
 import { CatalogFilters, NO_FILTERS, isFiltered, readFilters } from './filters';
 import { PAGE_SIZE, ProductListComponent, readPage, readPageSize, readSort } from './product-list.component';
 
@@ -31,7 +31,7 @@ interface State {
 
 /**
  * /search?q=: products whose name, category or description has the text (the API's search); no text lists them all.
- * Never indexed. Gallery theme: the title block (centred, as on a collection), the collections bar, and soldLast: the
+ * Never indexed. A page past the last one shows the last. Gallery theme: the title block (centred, as on a collection), the collections bar, and soldLast: the
  * API puts work with stock first, then name matches, then the sort (design pass section 6, F2); a text nothing matches
  * gets the newest works. The collectionFilters
  * switch's sidebar (loom21 docs/MARKET_PLAN.md, M4): the filters (a category among them) in the URL, the facets with the
@@ -192,7 +192,7 @@ export class SearchPage {
   /** The products; with the sidebar, its facets too (loadFiltered). */
   private list(q: string, sort: ProductSort, page: number, pageSize: number, filters: CatalogFilters) {
     if (this.sidebar()) return loadFiltered(this.api, { q, sort, page, pageSize }, filters);
-    return this.api.products(this.query(q, sort, page)).pipe(
+    return pageOrLast(this.api, this.query(q, sort, page)).pipe(
       switchMap(products => (q && !products.totalCount && !this.gallery() ? this.askCategories().pipe(map(() => products)) : of(products))),
       map(products => ({ products, facets: null, filters })),
     );

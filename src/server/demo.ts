@@ -1,6 +1,7 @@
 import type { Store } from '../app/core/api/types';
 import { scriptJson } from '../app/core/json';
 import { DEMO_TAG_ID, type DemoInfo } from '../app/core/tenant/tenant';
+import { KeptAnswers } from './kept-answers';
 import { type Fetch, apiGetter, robotsTxt } from './sitemap';
 import type { ResolvedTenant } from './tenant-resolver';
 
@@ -14,24 +15,23 @@ export const DEMO_CACHE_MS = 60_000;
  * which must not be taken for "not a demo" in anything that is kept (robots.txt, a cached page).
  */
 export class DemoStores {
-  private readonly cache = new Map<string, { demo: boolean; until: number }>();
+  private readonly kept: KeptAnswers<boolean>;
 
   constructor(
     private readonly fetchFn: Fetch = fetch,
-    private readonly now: () => number = Date.now,
-  ) {}
+    now: () => number = Date.now,
+  ) {
+    this.kept = new KeptAnswers<boolean>({ freshMs: DEMO_CACHE_MS, staleMs: Infinity, retryMs: 0, max: 10_000 }, now);
+  }
 
   async isDemo(resolved: ResolvedTenant): Promise<boolean | null> {
-    const id = resolved.tenant.id;
-    const hit = this.cache.get(id);
-    if (hit && hit.until > this.now()) return hit.demo;
     try {
-      const store = await apiGetter(resolved, this.fetchFn)<Pick<Store, 'isDemo'>>('/store');
-      const demo = store.isDemo === true;
-      this.cache.set(id, { demo, until: this.now() + DEMO_CACHE_MS });
-      return demo;
+      return await this.kept.get(resolved.tenant.id, async () => {
+        const store = await apiGetter(resolved, this.fetchFn)<Pick<Store, 'isDemo'>>('/store');
+        return store.isDemo === true;
+      });
     } catch {
-      return hit?.demo ?? null;
+      return null;
     }
   }
 }

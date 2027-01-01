@@ -271,7 +271,9 @@ const deadline: ValidatorFn = control => {
           }
 
           <div class="hp" aria-hidden="true">
-            <label>Website <input type="text" name="website" formControlName="website" tabindex="-1" autocomplete="off" /></label>
+            <label
+              >{{ 'form.website' | t }} <input type="text" name="website" formControlName="website" tabindex="-1" autocomplete="off"
+            /></label>
           </div>
 
           <label class="choice mform__consent">

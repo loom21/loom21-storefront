@@ -1019,6 +1019,59 @@ test.describe('cart and checkout', () => {
     await expect(page.getByTestId('pay-ended')).toContainText('Order cancelled');
   });
 
+  test('cancelling an order that had already run out says it expired', async ({ page, request }) => {
+    await toPayment(page);
+    await expect(page.getByTestId('lightning')).toBeVisible();
+    // The page's own polls don't find it out first.
+    await page.route(/\/checkouts\/[^/]+$/, route => route.abort());
+    await mock(request, '/__test/expire');
+    await page.getByTestId('cancel').click();
+    await page.getByTestId('cancel-yes').click();
+    await expect(page.getByTestId('pay-ended')).toContainText('This checkout expired');
+    await expect(page.getByTestId('pay-ended')).not.toContainText('Order cancelled');
+    expect(await posts(request, /\/cancel$/)).toBe(1);
+  });
+
+  test('a store that shows only sats: the Pay button and the pay page say the total in sats', async ({ page, request }) => {
+    await mock(request, '/__test/config', { bitcoinOnly: true });
+    await addToCart(page, 'raw-honey');
+    await page.goto('/checkout');
+    await page.getByTestId('email').fill('maria@example.com');
+    await page.getByTestId('shipping-1').check();
+    await page.getByTestId('method-lightning').check();
+    const total = page.getByTestId('checkout-total');
+    await expect(total).toHaveText(/^[\d,]+\ssats$/);
+    const sats = (await total.textContent())!.trim();
+    await expect(page.getByTestId('pay')).toContainText(sats);
+    await expect(page.getByTestId('pay')).not.toContainText('€');
+    await page.getByTestId('pay').click();
+    await expect(page.locator('.pay__amount')).toHaveText(new RegExp(`^Amount\\s*${sats}$`));
+    // Before another payment is opened, the quote's.
+    await page.getByTestId('other-way').click();
+    await expect(page.getByTestId('pay-total')).toHaveText(sats);
+  });
+
+  test('a store that takes no orders: the dimmed checkout link opens nothing, from the keyboard either', async ({ page, request }) => {
+    await addToCart(page, 'raw-honey');
+    await mock(request, '/__test/config', { checkoutAvailable: false });
+    await page.goto('/cart');
+    const link = page.getByRole('link', { name: 'Check out' });
+    await expect(link).toHaveAttribute('aria-disabled', 'true');
+    await expect(link).not.toHaveAttribute('href');
+    await link.dispatchEvent('click');
+    await expect(page).toHaveURL(/\/cart$/);
+
+    await mock(request, '/__test/config', { checkoutAvailable: true });
+    await page.reload();
+    await expect(link).toHaveAttribute('href', '/checkout');
+  });
+
+  test('a search page past the last one shows the last', async ({ page }) => {
+    await page.goto('/search?page=9');
+    await expect(page.getByTestId('list-empty')).toHaveCount(0);
+    await expect(page.locator('.card').first()).toBeVisible();
+  });
+
   async function toPayment(page: Page): Promise<void> {
     await addToCart(page, 'raw-honey');
     await page.goto('/checkout');

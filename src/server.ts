@@ -14,6 +14,7 @@ import { BusyError, RenderQueue } from './server/page-renders';
 import { createReadiness } from './server/readiness';
 import { RssBuilder } from './server/rss';
 import { isScannerAddress } from './server/scanners';
+import { stopOnSignal } from './server/shutdown';
 import { SitemapBuilder, notAStorePageHtml, storeBusyHtml, storeUnavailableHtml } from './server/sitemap';
 import { staticFiles } from './server/static-files';
 import { withTenant } from './server/tenant-tag';
@@ -338,10 +339,11 @@ function envOrExit(): StorefrontEnv {
 if (isMainModule(import.meta.url) || process.env['pm_id']) {
   const env = envOrExit();
   storeServer = createStoreServer({ env });
-  entry.listen(env.port, error => {
+  const server = entry.listen(env.port, error => {
     if (error) throw error;
     console.log(`Loom21 storefront (${env.mode} mode) listening on http://localhost:${env.port}`);
   });
+  stopOnSignal(server);
 }
 
 /** Request handler used by the Angular CLI (dev server and build). */

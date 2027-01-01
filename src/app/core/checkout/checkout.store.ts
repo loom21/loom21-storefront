@@ -34,6 +34,8 @@ export interface SavedCheckout {
   token: string;
   expiresAt: string;
   total: number;
+  /** The quote's total in sats, for a store that shows only those; null when the order's total isn't the quote's. */
+  totalSats?: number | null;
   currency: string;
   paymentMethods: PaymentMethodName[];
   payment?: Payment;
@@ -159,9 +161,14 @@ export class CheckoutStore {
    * Holds the stock and creates the order. Retrying the same request reuses its Idempotency-Key. A checkout still open
    * from before (the buyer went back and changed something) is let go first, so its stock isn't held twice; when it
    * turns out to be an order already, this throws OrderAlreadyPlaced instead of making a second one; when its Bitcoin
-   * payment waits for confirmation, PaymentInProgress (letting it go wouldn't stop that payment).
+   * payment waits for confirmation, PaymentInProgress (letting it go wouldn't stop that payment). `quoted`: the total on
+   * screen, for its sats (the API gives the order's in the store's currency only).
    */
-  async start(request: CheckoutRequest, promo: OrderPromo | null = null): Promise<SavedCheckout> {
+  async start(
+    request: CheckoutRequest,
+    promo: OrderPromo | null = null,
+    quoted: Pick<Quote, 'total' | 'totalSats'> | null = null,
+  ): Promise<SavedCheckout> {
     const body = JSON.stringify(request);
     if (this.checkout()?.processing) throw new PaymentInProgress();
     if (this.checkout()) await this.release();
@@ -172,6 +179,7 @@ export class CheckoutStore {
       token: created.checkoutToken,
       expiresAt: created.expiresAt,
       total: created.total,
+      totalSats: quoted?.total === created.total ? quoted.totalSats : null,
       currency: created.currency,
       paymentMethods: created.paymentMethods,
       promo,
@@ -276,7 +284,7 @@ export class CheckoutStore {
    * confirmed just before is kept as the finished order (OrderAlreadyPlaced), never "cancelled"; still awaiting payment,
    * or no answer at all, keeps the checkout (its invoice may still be paid, so the pay page goes on watching it) and
    * throws; a Bitcoin payment waiting for confirmation keeps it too (PaymentInProgress); expired, cancelled or unknown to
-   * the API lets it go and throws, so the page can say why.
+   * the API lets it go and throws, so the page can say why (`status` has which, but for an unknown one).
    */
   async cancel(): Promise<void> {
     await this.letGo(true);
@@ -321,6 +329,7 @@ export class CheckoutStore {
         throw new OrderAlreadyPlaced();
       }
       if (!status || status.status === 'awaiting_payment') throw refused;
+      if (this.checkout()?.token === current.token) this.status.set(status);
       this.drop(current);
       if (sayWhy) throw refused;
     }

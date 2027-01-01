@@ -1210,7 +1210,7 @@ export class ProductPage {
     const onSale = (p.variants ?? []).filter(v => v.price > 0);
     this.seo.set({
       title: `${p.name} | ${store?.name ?? ''}`,
-      description: p.publicDescription ?? store?.seoDescription,
+      description: p.publicDescription?.trim() || store?.seoDescription,
       path,
       image,
       type: 'product',

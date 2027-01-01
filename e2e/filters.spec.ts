@@ -53,6 +53,22 @@ test.describe('filters sidebar', () => {
     );
   });
 
+  test('a tick takes along a price typed but not applied', async ({ page }) => {
+    await page.goto(`${STORE}/c/honey`);
+    await expect(count(page)).toHaveText('12 products');
+    await sidebar(page).getByLabel('From').fill('20');
+    await sidebar(page).getByRole('checkbox', { name: 'Acme' }).check();
+    await expect(page).toHaveURL(/priceMin=20/);
+    await expect(page).toHaveURL(/brand=acme/);
+    // And a chip taken off takes its price out of the field: the next tick doesn't bring it back.
+    await chips(page).filter({ hasText: '20' }).click();
+    await expect(page).not.toHaveURL(/priceMin/);
+    await sidebar(page).getByRole('checkbox', { name: 'Acme' }).uncheck();
+    await expect(page).not.toHaveURL(/brand/);
+    await expect(page).not.toHaveURL(/priceMin/);
+    await expect(count(page)).toHaveText('12 products');
+  });
+
   for (const name of ['цвят', 'цвят=рамка'])
     test(`a field named ${name} filters the list, from a tick and from a link`, async ({ page, request }) => {
       await config(request, { ...SETUP, colorField: name, filterableFields: ['size', name] });

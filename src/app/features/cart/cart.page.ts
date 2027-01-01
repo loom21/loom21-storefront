@@ -153,12 +153,13 @@ import { PromoCodeComponent } from '../../shared/promo-code.component';
           }
           <div class="actions">
             <a class="button" routerLink="/">{{ 'cart.continue' | t }}</a>
+            <!-- Without an address while it's off, so Enter doesn't open it either; the role says it is still a link. -->
             <a
               class="button button--primary"
-              routerLink="/checkout"
+              [routerLink]="canCheckout() ? '/checkout' : null"
               [class.is-disabled]="!canCheckout()"
+              [attr.role]="canCheckout() ? null : 'link'"
               [attr.aria-disabled]="!canCheckout()"
-              (click)="!canCheckout() && $event.preventDefault()"
               data-testid="checkout"
             >
               {{ 'cart.checkout' | t }}

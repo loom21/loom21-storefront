@@ -496,6 +496,15 @@ describe('the buyer cancels on the pay page', () => {
     await expect(store.cancel()).rejects.toMatchObject({ status: 409 });
     expect(store.checkout()).toBeNull();
     expect(store.completed()).toBeNull();
+    // For the pay page, which says it expired rather than that it was cancelled.
+    expect(store.status()?.status).toBe('expired');
+  });
+
+  it("keeps the quote's total in sats with the checkout, unless the order's total is another", async () => {
+    const { store } = setup();
+    expect((await store.start(request, null, { total: created.total, totalSats: 52_000 })).totalSats).toBe(52_000);
+    expect((await store.start(request, null, { total: created.total + 1, totalSats: 53_000 })).totalSats).toBeNull();
+    expect((await store.start(request)).totalSats).toBeNull();
   });
 
   it('no answer to the cancel, or still awaiting payment: kept (its invoice may still be paid), and says why', async () => {
