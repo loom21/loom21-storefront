@@ -194,6 +194,7 @@
   "checkout.cod.notWithShipping": "Not with cash on delivery",
   "checkout.cod.deliveryChanged": "Delivery changed to {name}{price}: {old} isn't available with cash on delivery.",
   "checkout.cod.chooseDelivery": "{old} isn't available with cash on delivery. Please choose another delivery method.",
+  "checkout.cod.totalChanged": "The total has changed. Please check it and place the order again.",
   "checkout.cod.reason.disabled": "Cash on delivery isn't available right now.",
   "checkout.cod.reason.shipping_method_not_allowed": "Not available for this delivery method.",
   "checkout.cod.reason.below_minimum": "Not available for orders under {min}.",

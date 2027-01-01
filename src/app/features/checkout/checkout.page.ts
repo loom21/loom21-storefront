@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, u
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { Subscription, startWith } from 'rxjs';
+import { Subscription, firstValueFrom, startWith } from 'rxjs';
 import { ApiError } from '../../core/api/api-error';
 import { StorefrontApi } from '../../core/api/storefront-api';
 import type { CartItem, CheckoutMethod, CheckoutRequest, PaymentMethodName, PromoWarning, Quote } from '../../core/api/types';
@@ -451,7 +451,8 @@ export class CheckoutPage {
   }
 
   /**
-   * Cash on delivery: the order (holding the stock), then its confirmation, then the confirmation page. When the API
+   * Cash on delivery: the total is asked for once more, and when it changed the buyer sees the new one and decides
+   * again. Then the order (holding the stock), then its confirmation, then the confirmation page. When the API
    * refuses it (no phone, over the maximum, too late), the order is cancelled, so its stock isn't held, and the buyer
    * stays here to fix it; refused because a Bitcoin payment of it waits for confirmation, the buyer goes back to that payment
    * (elsewhere). With no answer at all (the connection dropped), it stays open and the next try confirms it.
@@ -463,7 +464,14 @@ export class CheckoutPage {
     let opened = retry;
     this.busy.set(true);
     try {
-      if (!retry) await this.checkoutStore.start(request, this.orderPromo());
+      if (!retry) {
+        if (await this.codTotalChanged(request)) {
+          this.error.set(this.i18n.t('checkout.cod.totalChanged'));
+          this.retry();
+          return;
+        }
+        await this.checkoutStore.start(request, this.orderPromo());
+      }
       opened = true;
       await this.checkoutStore.confirmCashOnDelivery();
       await this.router.navigate(['/checkout/complete'], { replaceUrl: true });
@@ -484,6 +492,26 @@ export class CheckoutPage {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  /**
+   * Whether the order costs something else now than the total on screen (a price or the fee changed while the page was
+   * open): no pay page shows a cash-on-delivery order's total before it is final. A checkout kept from before is let go
+   * first, as `start` does: it may be an order already, and what it holds (a code's last use) would change the quote.
+   */
+  private async codTotalChanged(request: CheckoutRequest): Promise<boolean> {
+    const seen = this.quote()?.total;
+    if (this.checkoutStore.checkout()?.processing) throw new PaymentInProgress();
+    await this.checkoutStore.release();
+    const now = await firstValueFrom(
+      this.checkoutStore.quote({
+        items: request.items,
+        shippingMethodId: request.shippingMethodId,
+        paymentMethod: 'cash_on_delivery',
+        ...(request.promoCode ? { promoCode: request.promoCode } : {}),
+      }),
+    );
+    return seen === undefined || Math.abs(now.total - seen) >= 0.005;
   }
 
   private failed(e: unknown, items: readonly CartItem[]): void {

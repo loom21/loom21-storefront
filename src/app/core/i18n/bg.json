@@ -194,6 +194,7 @@
   "checkout.cod.notWithShipping": "Не и с наложен платеж",
   "checkout.cod.deliveryChanged": "Доставката е сменена на „{name}“{price}: „{old}“ не се предлага с наложен платеж.",
   "checkout.cod.chooseDelivery": "„{old}“ не се предлага с наложен платеж. Моля, изберете друг начин на доставка.",
+  "checkout.cod.totalChanged": "Общата сума се промени. Моля, проверете я и поръчайте отново.",
   "checkout.cod.reason.disabled": "В момента наложен платеж не е възможен.",
   "checkout.cod.reason.shipping_method_not_allowed": "Не е възможен за този начин на доставка.",
   "checkout.cod.reason.below_minimum": "Не е възможен за поръчки под {min}.",

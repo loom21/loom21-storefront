@@ -151,6 +151,35 @@ test.describe('cash on delivery, after the order', () => {
     await expect(page).toHaveURL(/\/checkout\/complete$/);
   });
 
+  test('a price or fee raised while the page is open: the new total shows first, and the next click places the order', async ({
+    page,
+    request,
+  }) => {
+    await mock(request, '/__test/config', { cod: COD });
+    await addToCart(page, BASE, 'raw-honey');
+    await page.goto(`${BASE}/checkout`);
+    await details(page);
+    await page.getByTestId('method-cash_on_delivery').check();
+    await page.getByTestId('phone').fill('0888 123 456');
+    await expect(page.getByTestId('checkout-total')).toContainText('€19.80');
+
+    // The jar 20.00 instead of 10.00, then the fee 2.50 instead of 1.50; each with 20% VAT.
+    for (const [config, total] of [
+      [{ price: { 100: 20 } }, '€31.80'],
+      [{ cod: { ...COD, fee: 2.5 } }, '€33.00'],
+    ] as const) {
+      await mock(request, '/__test/config', config);
+      await page.getByTestId('pay').click();
+      await expect(page.getByTestId('checkout-error')).toContainText('The total has changed');
+      await expect(page.getByTestId('checkout-total')).toContainText(total);
+    }
+    expect((await log(request)).filter(c => c.method === 'POST' && c.path === '/checkouts').length).toBe(0);
+
+    await page.getByTestId('pay').click();
+    await expect(page).toHaveURL(/\/checkout\/complete$/);
+    await expect(page.getByTestId('cod-due')).toContainText('€33.00');
+  });
+
   test('the answer to the confirmation is lost: changing a field and trying again finds that order, never a second', async ({
     page,
     request,
