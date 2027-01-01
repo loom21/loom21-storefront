@@ -1,4 +1,4 @@
-import type { CartItem, Quote } from '../api/types';
+import type { Availability, CartItem, Product, Quote } from '../api/types';
 
 /**
  * A quote as this buyer may order it. The API's availability leaves out what every open checkout holds, the buyer's own
@@ -25,4 +25,30 @@ export function withHeld(quote: Quote, held: readonly CartItem[]): Quote {
     return line.quantity <= line.maxQuantity ? [] : [{ ...w, code: 'quantity_over_max' as const }];
   });
   return { ...quote, lines, warnings };
+}
+
+/**
+ * A product as this buyer may order it, its variants too: as `withHeld` for a quote. The same object when the buyer's
+ * checkout holds none of it. A service has no stock to hold.
+ */
+export function productWithHeld(product: Product, heldOf: (productId: number) => number): Product {
+  if (product.isService) return product;
+  const own = heldOf(product.id);
+  const variants = (product.variants ?? []).map(v => {
+    const n = heldOf(v.id);
+    return n ? { ...v, availability: plus(v.availability, n) } : v;
+  });
+  const back = variants.some((v, i) => v !== product.variants[i]);
+  if (!own && !back) return product;
+  let availability = own ? plus(product.availability, own) : product.availability;
+  // A group is as its best-stocked variant.
+  if (back) {
+    const most = Math.max(availability.maxQuantity, ...variants.map(v => v.availability.maxQuantity));
+    availability = plus(availability, most - availability.maxQuantity);
+  }
+  return { ...product, availability, ...(back ? { variants } : {}) };
+}
+
+function plus(a: Availability, n: number): Availability {
+  return { ...a, maxQuantity: a.maxQuantity + n, status: a.status === 'out_of_stock' && n > 0 ? 'low_stock' : a.status };
 }

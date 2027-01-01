@@ -340,6 +340,28 @@ test.describe('quick-add', () => {
     await expect(page.getByTestId('cart-count')).toHaveText('2');
   });
 
+  test("counts what the buyer's own open checkout holds as theirs", async ({ page, request }) => {
+    await config(request, { ...SETUP, stock: { 216: 3 } });
+    await page.goto(`${STORE}/c/honey`);
+    await add(page, 17).click();
+    await expect(page.getByTestId('cart-count')).toHaveText('1');
+    await add(page, 17).click();
+    await expect(page.getByTestId('cart-count')).toHaveText('2');
+    await page.goto(`${STORE}/checkout`);
+    await page.getByTestId('email').fill('maria@example.com');
+    await page.getByTestId('shipping-1').check();
+    await page.getByTestId('pay').click();
+    await expect(page.getByTestId('lightning')).toBeVisible();
+
+    // The API says 1 is left (2 are held by this buyer): the third can be added, a fourth can't.
+    await page.goto(`${STORE}/c/honey`);
+    await add(page, 17).click();
+    await expect(page.getByTestId('cart-count')).toHaveText('3');
+    await add(page, 17).click();
+    await expect(page.getByTestId('toast')).toContainText('Your cart already holds all that are available.');
+    await expect(page.getByTestId('cart-count')).toHaveText('3');
+  });
+
   test('in Bulgarian', async ({ page }) => {
     await page.goto('http://pchelin.localhost:4102/c/honey');
     await page.getByRole('button', { name: 'Добави „Extra product 17 with a name long enough to need two lines“ в количката' }).click();

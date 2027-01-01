@@ -392,6 +392,28 @@ for (const store of ARTIST) {
   });
 }
 
+test("gallery: an original and a variant held by the buyer's own checkout can still be bought", async ({ page, request }) => {
+  const gallery = 'http://localhost:4104';
+  await request.post(`${MOCK}/__test/config`, { data: { stock: { 206: 1, 921: 0, 922: 1, 923: 0 } } });
+  await open(page, `${gallery}/p/fern-print?v=922`);
+  await page.getByTestId('add-to-cart').click();
+  await open(page, `${gallery}/p/fern`);
+  await page.getByTestId('add-to-cart').click();
+  await page.goto(`${gallery}/checkout`);
+  await page.getByTestId('email').fill('maria@example.com');
+  await page.getByTestId('shipping-1').check();
+  await page.getByTestId('pay').click();
+  await expect(page).toHaveURL(/\/checkout\/pay/);
+  await page.evaluate(() => Object.keys(localStorage).forEach(k => k.startsWith('l21:cart:') && localStorage.removeItem(k)));
+
+  for (const path of ['/p/fern', '/p/fern-print?v=922']) {
+    await page.goto(gallery + path);
+    await expect(page.getByTestId('add-to-cart')).toBeEnabled();
+    await page.getByTestId('add-to-cart').click();
+  }
+  await expect.poll(async () => (await cartItems(page)).map((i: { productId: number }) => i.productId)).toEqual([206, 922]);
+});
+
 test('a group in the cart (an old link or button) is left out, with the reason', async ({ page }) => {
   await open(page, `${DEFAULT}/cart`);
   await page.evaluate(() => {

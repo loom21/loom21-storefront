@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, afterNextRender, computed, inject, input, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { StorefrontApi } from '../core/api/storefront-api';
 import type { ProductSummary } from '../core/api/types';
 import { CartStore } from '../core/cart/cart.store';
+import { CheckoutStore } from '../core/checkout/checkout.store';
 import { I18n } from '../core/i18n/i18n.service';
 import { StoreConfig } from '../core/store/store-config';
 import { ToastService } from './toast';
@@ -70,7 +70,7 @@ type Failure = 'soldOut' | 'max' | 'error';
 export class QuickAddComponent {
   readonly product = input.required<ProductSummary>();
 
-  private readonly api = inject(StorefrontApi);
+  private readonly checkout = inject(CheckoutStore);
   private readonly cart = inject(CartStore);
   private readonly config = inject(StoreConfig);
   private readonly i18n = inject(I18n);
@@ -92,10 +92,12 @@ export class QuickAddComponent {
     const p = this.product();
     const have = this.cart.quantityOf(p.id);
     if (!this.config.canOrder()) return this.fail('error');
-    if (have >= p.availability.maxQuantity) return this.fail('max');
+    // What the buyer's own open checkout holds is still theirs to order, as on the product and cart pages.
+    const most = p.availability.maxQuantity + (p.isService ? 0 : this.checkout.heldOf(p.id));
+    if (have >= most) return this.fail('max');
     this.busy.set(true);
     try {
-      const quote = await firstValueFrom(this.api.quote({ items: [{ productId: p.id, quantity: have + 1 }] }));
+      const quote = await firstValueFrom(this.checkout.quote({ items: [{ productId: p.id, quantity: have + 1 }] }));
       const warning = quote.warnings.find(w => w.productId === p.id);
       const line = quote.lines.find(l => l.productId === p.id);
       if (!line || warning?.code === 'out_of_stock' || warning?.code === 'product_unavailable') return this.fail('soldOut');

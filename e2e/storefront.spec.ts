@@ -909,6 +909,33 @@ test.describe('cart and checkout', () => {
     await expect(page.getByTestId('max-in-cart')).toBeVisible();
   });
 
+  test('the last piece, held by the own checkout, is not sold out on its page, nor after a reload', async ({ page, request }) => {
+    await mock(request, '/__test/config', { stock: { 100: 1 } });
+    await toPayment(page);
+    await expect(page.getByTestId('lightning')).toBeVisible();
+
+    const errors: string[] = [];
+    page.on('console', m => m.type() === 'error' && errors.push(m.text()));
+    await page.evaluate(() => Object.keys(localStorage).forEach(k => k.startsWith('l21:cart:') && localStorage.removeItem(k)));
+    for (let i = 0; i < 2; i++) {
+      await page.goto('/p/raw-honey');
+      await expect(page.getByTestId('add-to-cart')).toBeEnabled();
+      await expect(page.getByText('Sold out')).toHaveCount(0);
+    }
+    await page.getByTestId('add-to-cart').click();
+    await expect(page.getByTestId('cart-count')).toHaveText('1');
+    await expect(page.getByTestId('max-in-cart')).toBeVisible();
+    expect(errors).toEqual([]);
+
+    // Anybody else finds it sold out.
+    const other = await page.context().browser()!.newContext();
+    const theirs = await other.newPage();
+    await theirs.goto(new URL('/p/raw-honey', page.url()).href);
+    await theirs.waitForLoadState('networkidle');
+    await expect(theirs.getByTestId('add-to-cart')).toBeDisabled();
+    await other.close();
+  });
+
   test('a phone whose clock is 20 minutes ahead still gets its invoice', async ({ page }) => {
     await page.clock.install({ time: Date.now() + 20 * 60_000 });
     await toPayment(page);
