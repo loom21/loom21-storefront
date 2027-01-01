@@ -8,6 +8,7 @@ import { CatalogPages, Rendered } from './server/catalog-pages';
 import { DemoStores, demoRobotsTxt, withDemo } from './server/demo';
 import { edgeGuard, resolveRequestHost } from './server/edge';
 import { EnvError, StorefrontEnv, envWarnings, readEnv } from './server/env';
+import { forwardedGuard, isServerRendered, trustedForwardedHeaders } from './server/forwarded';
 import { HtmlCache, cacheQuery, isCacheable, isPreview } from './server/html-cache';
 import { BusyError, RenderQueue } from './server/page-renders';
 import { createReadiness } from './server/readiness';
@@ -67,7 +68,10 @@ export function createStoreServer({
   // Behind Caddy or another proxy: req.ip is the shopper's (X-Forwarded-For), which the API's per-IP limits count.
   app.set('trust proxy', env.trustProxy);
 
-  const angularApp = new AngularNodeAppEngine({ allowedHosts: allowedHosts(env), trustProxyHeaders: env.trustProxy !== false });
+  const angularApp = new AngularNodeAppEngine({
+    allowedHosts: allowedHosts(env),
+    trustProxyHeaders: trustedForwardedHeaders(env.trustProxy),
+  });
   const htmlCache = new HtmlCache(env.htmlCacheSeconds);
   const renders = new RenderQueue();
   const catalogPages = new CatalogPages(htmlCache);
@@ -83,6 +87,9 @@ export function createStoreServer({
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     next();
   });
+
+  // First, no X-Forwarded-… header that would make Angular skip rendering (server/forwarded.ts).
+  app.use(forwardedGuard(env));
 
   // Hosted mode: the edge's secret and the shop host's header (server/edge.ts), before anything else answers.
   if (env.mode === 'hosted') app.use(edgeGuard(env));
@@ -216,7 +223,7 @@ export function createStoreServer({
       headers = headers.filter(([name]) => name !== 'x-robots-tag');
       headers.push(['x-robots-tag', 'noindex, nofollow']);
     }
-    return { page: { status: response.status, headers, body, refused } };
+    return { page: { status: response.status, headers, body, refused, shell: !isServerRendered(text) } };
   };
 
   app.use(async (req, res, next) => {

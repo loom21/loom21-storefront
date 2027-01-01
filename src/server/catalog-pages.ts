@@ -4,6 +4,8 @@ import { BusyError, SharedRenders } from './page-renders';
 /** A page Angular made. `refused`: loom21 turned the whole store away (disabled, its key revoked), not just this request. */
 export interface RenderedPage extends CachedPage {
   refused?: boolean;
+  /** Angular gave its empty client-side page instead of rendering this one: never kept for others. */
+  shell?: boolean;
 }
 
 /** What a render gave; `page` is null when Angular has no answer for the request. */
@@ -23,7 +25,7 @@ export interface CatalogPageLimits {
 export const CATALOG_PAGE_LIMITS: CatalogPageLimits = { oldCopyAfterMs: 2_000, tries: 3, triesMs: 5_000 };
 
 /** The page, or its 404, or a redirect: good for everyone who asked, not only for the visitor it was made for. */
-const isAnswer = ({ page }: Rendered) => !page || !!page.refused || page.status < 400 || page.status === 404;
+const isAnswer = ({ page }: Rendered) => !page || !!page.refused || (!page.shell && (page.status < 400 || page.status === 404));
 
 /**
  * The cached pages: from the cache, else made once for everyone asking at the same time. When a new one can't be made

@@ -50,6 +50,14 @@ describe('CatalogPages', () => {
     expect(renders).toBe(2);
   });
 
+  it("never keeps Angular's empty client-side page, and shows an older copy instead of it", async () => {
+    const shell = async (): Promise<Rendered> => ({ page: { status: 200, headers: [], body: 'empty', shell: true } });
+    expect(await body(shell)).toEqual(['empty', null]);
+    expect(await body(async () => page('real'))).toEqual(['real', null]);
+    now = 31_000;
+    expect(await body(shell)).toEqual(['real', 'STALE']);
+  });
+
   it('gives up after three tries when every render fails', async () => {
     let renders = 0;
     const fails = async () => {
