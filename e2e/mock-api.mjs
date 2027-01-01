@@ -1260,7 +1260,8 @@ const server = createServer(async (req, res) => {
       return send(res, 204);
     }
     // The merchant's side of a cash-on-delivery order: { paymentStatus: 'paid' } (cash collected: the checkout is paid)
-    // or 'not_collected' (refused or returned: it stays confirmed), for every confirmed checkout.
+    // or 'not_collected' (refused or returned: it stays confirmed), for every confirmed checkout. null after 'paid': the
+    // merchant credited it in full (the real API then says paid, without a paymentStatus).
     if (path === '/__test/cod') {
       const paymentStatus = (await body(req))?.paymentStatus;
       for (const c of state.checkouts.values())

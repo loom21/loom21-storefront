@@ -147,6 +147,32 @@ describe('cash on delivery in the checkout store', () => {
     expect(store.completed()?.paymentStatus).toBe('paid');
   });
 
+  it.each([
+    ['credited in full after the cash was collected', { status: 'paid', paymentStatus: null }],
+    ['cancelled', { status: 'cancelled', paymentStatus: null, method: null, orderNumber: null }],
+  ] as const)('%s: cancelled, and still a cash-on-delivery order with its number', async (_, answer) => {
+    const { store, api } = setup();
+    await store.start(request);
+    await store.confirmCashOnDelivery();
+    api.status.mockReturnValue(of({ status: status({ ...answer, amountDueOnDelivery: null }), etag: null }));
+    expect(await store.refreshCompleted()).toMatchObject({
+      cancelled: true,
+      method: 'cash_on_delivery',
+      token: 'chk_1',
+      orderNumber: '0000000318',
+    });
+  });
+
+  it('confirmed, collected or not collected is never "cancelled"', async () => {
+    const { store, api } = setup();
+    await store.start(request);
+    await store.confirmCashOnDelivery();
+    for (const answer of [{}, { status: 'paid', paymentStatus: 'paid' }, { paymentStatus: 'not_collected' }] as const) {
+      api.status.mockReturnValue(of({ status: status(answer), etag: null }));
+      expect((await store.refreshCompleted())?.cancelled).toBe(false);
+    }
+  });
+
   it('empties the cart once per order: not again when the confirmation page is opened later, nor after asking again', async () => {
     const { store } = setup();
     expect(store.takeCartClear()).toBe(false);

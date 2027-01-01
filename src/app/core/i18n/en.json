@@ -241,6 +241,7 @@
   "complete.cod.paid": "Order {order} is paid. Thank you!",
   "complete.cod.notCollectedTitle": "Order cancelled",
   "complete.cod.notCollected": "Order {order} wasn't collected and is cancelled. Write to the store if this is a mistake.",
+  "complete.cod.cancelled": "Order {order} is cancelled. Write to the store if you have a question.",
   "complete.promo": "Promo code {code}: {amount} off",
   "complete.promoFreeDelivery": "Promo code {code}: free delivery",
   "footer.poweredBy": "Powered by Loom21",

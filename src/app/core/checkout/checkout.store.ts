@@ -55,6 +55,8 @@ export interface CompletedOrder {
   method?: CheckoutMethod | null;
   token?: string | null;
   paymentStatus?: CodPaymentStatus | null;
+  /** A cash-on-delivery order that is over without a sale: given back after the cash was collected, or cancelled. */
+  cancelled?: boolean;
   amountDueOnDelivery?: number | null;
   codFee?: number | null;
   instructions?: string | null;
@@ -446,14 +448,17 @@ export class CheckoutStore {
   }
 
   private toCompleted(status: CheckoutStatus, token: string, before: CompletedOrder | null): CompletedOrder {
-    const cod = status.method === 'cash_on_delivery';
+    // The API names the method of a confirmed or paid checkout only.
+    const cod = status.method === 'cash_on_delivery' || before?.method === 'cash_on_delivery';
     return {
-      orderNumber: status.orderNumber,
+      orderNumber: status.orderNumber ?? before?.orderNumber ?? null,
       buyerEmail: status.buyerEmail,
       receiptUrl: status.receiptUrl,
-      method: status.method,
+      method: cod ? 'cash_on_delivery' : status.method,
       token: cod ? token : null,
       paymentStatus: status.paymentStatus,
+      // Credited in full after the cash was collected, the API says paid without a paymentStatus (not collected has its own).
+      cancelled: cod && (status.status === 'cancelled' || (status.status === 'paid' && !status.paymentStatus)),
       amountDueOnDelivery: status.amountDueOnDelivery ?? before?.amountDueOnDelivery ?? null,
       codFee: before?.codFee ?? null,
       instructions: before?.instructions ?? null,

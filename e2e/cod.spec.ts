@@ -139,6 +139,18 @@ test.describe('cash on delivery, after the order', () => {
     await expect(page.getByTestId('cod-due')).toHaveCount(0);
   });
 
+  test('credited in full after the cash was collected: cancelled, with nothing to pay the courier', async ({ page, request }) => {
+    await place(page, request);
+    await expect(page.getByTestId('cod-due')).toBeVisible();
+    await mock(request, '/__test/cod', { paymentStatus: 'paid' });
+    await mock(request, '/__test/cod', { paymentStatus: null });
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Order cancelled' })).toBeVisible();
+    await expect(page.getByTestId('order-number')).toContainText('Order 0000000042 is cancelled.');
+    await expect(page.getByTestId('cod-due')).toHaveCount(0);
+    await expect(page.getByTestId('cod-instructions')).toHaveCount(0);
+  });
+
   test('a store with cash on delivery alone takes orders, and the pay page never offers it', async ({ page, request }) => {
     await mock(request, '/__test/config', { cod: { ...COD, alone: true } });
     await addToCart(page, BASE, 'raw-honey');

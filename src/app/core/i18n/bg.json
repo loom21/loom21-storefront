@@ -241,6 +241,7 @@
   "complete.cod.paid": "Поръчка {order} е платена. Благодарим ви!",
   "complete.cod.notCollectedTitle": "Поръчката е отказана",
   "complete.cod.notCollected": "Поръчка {order} не е получена и е отказана. Пишете на магазина, ако това е грешка.",
+  "complete.cod.cancelled": "Поръчка {order} е отказана. Ако имате въпрос, пишете на магазина.",
   "complete.promo": "Промо код {code}: отстъпка {amount}",
   "complete.promoFreeDelivery": "Промо код {code}: безплатна доставка",
   "footer.poweredBy": "Powered by Loom21",
