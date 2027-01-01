@@ -324,8 +324,19 @@ entry.use((req, res, next) => {
   storeServer(req, res, next);
 });
 
+/** The settings, or the end: a bad one stops the start with its message alone (the stack is the whole minified server). */
+function envOrExit(): StorefrontEnv {
+  try {
+    return readEnv();
+  } catch (e) {
+    if (!(e instanceof EnvError)) throw e;
+    console.error(`Loom21 storefront: ${e.message}`);
+    process.exit(1);
+  }
+}
+
 if (isMainModule(import.meta.url) || process.env['pm_id']) {
-  const env = readEnv(); // fail fast on a bad configuration when started for real
+  const env = envOrExit();
   storeServer = createStoreServer({ env });
   entry.listen(env.port, error => {
     if (error) throw error;

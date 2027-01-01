@@ -35,6 +35,17 @@ describe('readEnv', () => {
     expect(readEnv({ ...single, TRUST_PROXY: 'true' }).trustProxy).toBe(true);
     expect(readEnv({ ...single, TRUST_PROXY: '0' }).trustProxy).toBe(false);
     expect(readEnv({ ...single }).trustProxy).toBe(false);
+    for (const value of ['', '  ', 'false', ' FALSE ']) expect(readEnv({ ...single, TRUST_PROXY: value }).trustProxy).toBe(false);
+    expect(readEnv({ ...single, TRUST_PROXY: ' True ' }).trustProxy).toBe(true);
+  });
+
+  it('refuses a TRUST_PROXY or PORT it cannot read, never taking it for off or for 4000', () => {
+    for (const value of ['yes', 'ture', 'on', '-1', '1.5', '10.0.0.0/8'])
+      expect(() => readEnv({ ...single, TRUST_PROXY: value })).toThrow(/TRUST_PROXY must be .*got/);
+    for (const value of ['80a', '0', '-1', '70000', '40.5'])
+      expect(() => readEnv({ ...single, PORT: value })).toThrow(/PORT must be .*got/);
+    for (const value of [undefined, '', '  ']) expect(readEnv({ ...single, PORT: value }).port).toBe(4000);
+    expect(readEnv({ ...single, PORT: ' 8080 ' }).port).toBe(8080);
   });
 
   it('caches pages for 30 seconds unless told otherwise, and refuses a number it cannot read', () => {

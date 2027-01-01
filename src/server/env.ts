@@ -40,14 +40,26 @@ export interface StorefrontEnv {
 
 export const DEFAULT_DEMO_SIGNUP_URL = 'https://loom21.com/';
 
+export class EnvError extends Error {}
+
+/** A typo is refused: read as off, every shopper behind the proxy would count as one address in the API's limits. */
 function trustProxy(value: string | undefined): boolean | number {
   const text = (value ?? '').trim().toLowerCase();
   if (text === 'true') return true;
-  const hops = Number(text);
-  return text !== '' && Number.isInteger(hops) && hops > 0 ? hops : false;
+  if (text === '' || text === 'false') return false;
+  if (!/^\d{1,3}$/.test(text))
+    throw new EnvError(`TRUST_PROXY must be true, false or the number of proxies in front (e.g. 2), got "${value?.trim()}".`);
+  return Number(text) || false;
 }
 
-export class EnvError extends Error {}
+/** 4000 when not set (or left empty). */
+function portNumber(value: string | undefined): number {
+  const text = value?.trim();
+  if (!text) return 4000;
+  const port = Number(text);
+  if (!/^\d+$/.test(text) || port < 1 || port > 65535) throw new EnvError(`PORT must be a number from 1 to 65535, got "${text}".`);
+  return port;
+}
 
 const HEADER_NAME = /^[A-Za-z0-9-]{1,64}$/;
 /** Headers the edge settings can't name: the ones proxies, Express and the API already give a meaning to. */
@@ -125,7 +137,7 @@ export function readEnv(env: Record<string, string | undefined> = process.env): 
     edgeSecrets: edgeSecrets(env['EDGE_SECRET']),
     edgeSecretHeader: headerName('EDGE_SECRET_HEADER', env['EDGE_SECRET_HEADER']) ?? 'loom21-edge-secret',
     demoSignupUrl: linkUrl('DEMO_SIGNUP_URL', env['DEMO_SIGNUP_URL'], DEFAULT_DEMO_SIGNUP_URL),
-    port: Number(env['PORT']) || 4000,
+    port: portNumber(env['PORT']),
   };
 
   if (mode === 'single') {
