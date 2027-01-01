@@ -711,11 +711,16 @@ describe('messages', () => {
   });
 
   it("a 422's errors name the form's fields and questions", () => {
-    expect(fieldErrors({ errors: { Email: ['bad'], 'details.size': ['bad'], 'Details.Deadline': ['bad'], other: ['x'] } })).toEqual([
-      'email',
-      'details.size',
-      'details.deadline',
-    ]);
+    const errors = {
+      Email: ['bad'],
+      'details.size': ['bad'],
+      'Details.framesize': ['bad'],
+      'details.new': ['x'],
+      ProductId: ['x'],
+      other: ['x'],
+    };
+    expect(fieldErrors({ errors }, ['size', 'frameSize', 'budget'])).toEqual(['email', 'details.size', 'details.frameSize', 'productId']);
+    expect(fieldErrors({ errors })).toEqual(['email', 'productId']);
     expect(fieldErrors(null)).toEqual([]);
   });
 });

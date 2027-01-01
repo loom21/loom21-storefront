@@ -344,6 +344,8 @@
   "form.pastDate": "Choose today or a later date",
   "form.consentRequired": "Please agree, so the message can be kept and answered",
   "form.invalid": "Please check this",
+  "form.productGone": "{name} is no longer in the store. Take it off the message with × and send again.",
+  "form.changed": "This form has changed since you opened it. Copy your message, reload the page and send it again.",
   "form.notNumber": "Enter a number, like 120 or 12.5",
   "form.oneLine": "Write it on one line",
   "btc.how": "How?",
