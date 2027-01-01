@@ -6,6 +6,8 @@ export interface RenderedPage extends CachedPage {
   refused?: boolean;
   /** Angular gave its empty client-side page instead of rendering this one: never kept for others. */
   shell?: boolean;
+  /** Whether the store is a demo wasn't known (server/demo.ts): good for who asked, never kept for others. */
+  demoUnknown?: boolean;
 }
 
 /** What a render gave; `page` is null when Angular has no answer for the request. */
@@ -78,7 +80,9 @@ export class CatalogPages {
   private keep(store: string, url: string, made: Rendered): void {
     if (!made.page || !isAnswer(made)) return;
     if (made.page.refused) this.cache.forgetStore(store);
-    else if (made.page.status === 200) this.cache.set(store, url, made.page);
+    else if (made.page.status === 200) {
+      if (!made.page.demoUnknown) this.cache.set(store, url, made.page);
+    }
     // Gone, or moved: its old copy must not come back.
     else this.cache.forget(store, url);
   }

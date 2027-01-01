@@ -5,7 +5,7 @@ import { STORE_REFUSED_HEADER } from './app/core/http-status';
 import type { ServerRequestContext, ThemeStyles } from './app/core/tenant/tenant';
 import { readableAddress } from './server/address';
 import { CatalogPages, Rendered } from './server/catalog-pages';
-import { DemoStores, demoRobotsTxt, withDemo } from './server/demo';
+import { DemoStores, robotsAnswer, withDemo } from './server/demo';
 import { edgeGuard, resolveRequestHost } from './server/edge';
 import { EnvError, StorefrontEnv, envWarnings, readEnv } from './server/env';
 import { forwardedGuard, isServerRendered, trustedForwardedHeaders } from './server/forwarded';
@@ -14,7 +14,7 @@ import { BusyError, RenderQueue } from './server/page-renders';
 import { createReadiness } from './server/readiness';
 import { RssBuilder } from './server/rss';
 import { isScannerAddress } from './server/scanners';
-import { SitemapBuilder, notAStorePageHtml, robotsTxt, storeBusyHtml, storeUnavailableHtml } from './server/sitemap';
+import { SitemapBuilder, notAStorePageHtml, storeBusyHtml, storeUnavailableHtml } from './server/sitemap';
 import { staticFiles } from './server/static-files';
 import { withTenant } from './server/tenant-tag';
 import { readThemeStyles, withThemeStyles } from './server/theme-styles';
@@ -135,8 +135,8 @@ export function createStoreServer({
       const resolved = await tenantFor(req, res);
       if (!resolved) return;
       // A demo store (GET /store's isDemo, loom21 D2) is crawled nowhere.
-      const text = (await demos.isDemo(resolved)) ? demoRobotsTxt() : robotsTxt(resolved.tenant.baseUrl);
-      res.type('text/plain').setHeader('Cache-Control', 'public, max-age=3600').send(text);
+      const { text, cacheControl } = robotsAnswer(await demos.isDemo(resolved), resolved.tenant.baseUrl);
+      res.type('text/plain').setHeader('Cache-Control', cacheControl).send(text);
     } catch (e) {
       next(e);
     }
@@ -223,7 +223,11 @@ export function createStoreServer({
       headers = headers.filter(([name]) => name !== 'x-robots-tag');
       headers.push(['x-robots-tag', 'noindex, nofollow']);
     }
-    return { page: { status: response.status, headers, body, refused, shell: !isServerRendered(text) } };
+    const shell = !isServerRendered(text);
+    // Not known (the lookup failed): a rendered page says noindex itself when it is a demo's, a client-rendered one (the
+    // cart, checkout: no store's to index) can't. Neither is kept for others, without the demo's tag and header.
+    if (demo === null && shell && !preview) headers.push(['x-robots-tag', 'noindex']);
+    return { page: { status: response.status, headers, body, refused, shell, demoUnknown: demo === null } };
   };
 
   app.use(async (req, res, next) => {

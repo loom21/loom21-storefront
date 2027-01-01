@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DEMO_CACHE_MS, DemoStores, demoRobotsTxt, withDemo } from './demo';
+import { DEMO_CACHE_MS, DemoStores, demoRobotsTxt, robotsAnswer, withDemo } from './demo';
 import { EnvError, readEnv } from './env';
 import { HtmlCache, cacheQuery, cacheableQuery, isCacheable, isPreview } from './html-cache';
 import { createReadiness } from './readiness';
@@ -402,7 +402,7 @@ describe('demo stores (loom21 D2)', () => {
     expect(shop).toContain('<loc>https://shop/c/honey</loc>');
   });
 
-  it('asks GET /store once a minute per store, and counts a failed lookup as no demo without keeping it', async () => {
+  it('asks GET /store once a minute per store, and a failed lookup keeps the last answer, or is not known', async () => {
     let now = 0;
     const calls: string[] = [];
     const demos = new DemoStores(answering({ isDemo: true }, calls), () => now);
@@ -418,11 +418,23 @@ describe('demo stores (loom21 D2)', () => {
       fail
         ? new Response('{}', { status: 500 })
         : new Response(JSON.stringify({ isDemo: true }), { status: 200 })) as unknown as typeof fetch;
-    const retried = new DemoStores(flaky, () => 0);
-    expect(await retried.isDemo(resolved)).toBe(false);
+    let later = 0;
+    const retried = new DemoStores(flaky, () => later);
+    expect(await retried.isDemo(resolved)).toBeNull();
     fail = false;
     expect(await retried.isDemo(resolved)).toBe(true);
+    // An outage long after: still a demo store, for as long as it lasts.
+    fail = true;
+    later = 100 * DEMO_CACHE_MS;
+    expect(await retried.isDemo(resolved)).toBe(true);
+    expect(await retried.isDemo(resolved)).toBe(true);
     expect(await new DemoStores(answering({}), () => 0).isDemo(resolved)).toBe(false);
+  });
+
+  it('lets robots.txt be kept an hour only when it is known whether the store is a demo', () => {
+    expect(robotsAnswer(true, 'https://shop')).toEqual({ text: demoRobotsTxt(), cacheControl: 'public, max-age=3600' });
+    expect(robotsAnswer(false, 'https://shop')).toEqual({ text: robotsTxt('https://shop'), cacheControl: 'public, max-age=3600' });
+    expect(robotsAnswer(null, 'https://shop')).toEqual({ text: robotsTxt('https://shop'), cacheControl: 'no-store' });
   });
 
   it("writes the sign-up link into a demo store's page as JSON a script can't break out of", () => {
