@@ -74,6 +74,15 @@ describe('collection filters in the URL (M4)', () => {
     expect(read({ category: 'honey' }, true).category).toBe('honey');
   });
 
+  it('reads a field with any name the merchant can give it: no spaces, any alphabet, up to 100 characters', () => {
+    for (const name of ['цвят', 'größe', 'size.cm', 'a=b', 'ъ'.repeat(100)]) {
+      const f = { ...NO_FILTERS, fields: { [name]: ['Червен', 'Син'] } };
+      expect(read({ [`f.${name}`]: filterParams(f)[`f.${name}`] })).toEqual(f);
+      expect(filterQuery(f)).toEqual({ fields: { [name]: 'Червен,Син' } });
+    }
+    expect(read({ ['f.' + 'ъ'.repeat(101)]: 'x', 'f.цвят на рамката': 'x' }).fields).toEqual({});
+  });
+
   it('gives the API its parameters, and nothing for no filters', () => {
     expect(filterQuery(NO_FILTERS)).toEqual({});
     expect(filterQuery(read({ category: 'honey', priceMin: '5', available: '1', brand: 'a,b', 'f.size': 'S,M' }, true))).toEqual({

@@ -53,6 +53,26 @@ test.describe('filters sidebar', () => {
     );
   });
 
+  for (const name of ['цвят', 'цвят=рамка'])
+    test(`a field named ${name} filters the list, from a tick and from a link`, async ({ page, request }) => {
+      await config(request, { ...SETUP, colorField: name, filterableFields: ['size', name] });
+      await page.goto(`${STORE}/c/honey`);
+      await expect(count(page)).toHaveText('12 products');
+      await sidebar(page).getByRole('checkbox', { name: 'Amber' }).check();
+      await expect(chips(page)).toHaveText(['Colour: Amber ×']);
+      await expect(count(page)).toHaveText('3 products');
+      expect([...new URL(page.url()).searchParams]).toEqual([[`f.${name}`, 'Amber']]);
+
+      // The same address opened afresh, rendered on the server.
+      const html = await (await request.get(page.url())).text();
+      expect(html).toContain('Colour: Amber');
+      await page.reload();
+      await expect(count(page)).toHaveText('3 products');
+      await expect(sidebar(page).getByRole('checkbox', { name: 'Amber' })).toBeChecked();
+      await chips(page).first().click();
+      await expect(count(page)).toHaveText('12 products');
+    });
+
   test('chips with ×, and Clear all, take filters off', async ({ page }) => {
     await page.goto(`${STORE}/c/honey?brand=acme&f.size=S&priceMin=20&available=1`);
     await expect(chips(page)).toHaveText(['From €20.00 ×', 'In stock only ×', 'Acme ×', 'Size: S ×']);

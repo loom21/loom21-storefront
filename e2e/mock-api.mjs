@@ -45,6 +45,7 @@
 //                            categoryPictures ({ [slug]: url } for the bee shop's categories),
 //                            showBrands (the bee shop shows brands: brandSlug, brand=, the brands facet; ShowBrands),
 //                            filterableFields (the bee shop's public fields that are filters: 'size', 'color', 'material'),
+//                            colorField (the colour field's name in the extra products: 'цвят'),
 //                            variants (products with variants, loom21 docs/loom21-variants-plan.md: for the bee shop and
 //                            the market store a T-shirt in sizes and colours, M / Black sold out, Black with its own
 //                            photos, and boots in ten sizes; for the artist's store a print in three sizes; stock and
@@ -414,7 +415,11 @@ const extraProducts = () =>
     created: 10 + i,
     customFields: [
       { name: 'size', label: 'Size', value: (conf().sizes ?? ['S', 'M', 'L', 'XL'])[i % 4] },
-      { name: 'color', label: 'Colour', value: ['Amber', 'Black', 'Blue', 'Green', 'Grey', 'Red', 'White', 'Yellow'][i % 8] },
+      {
+        name: conf().colorField ?? 'color',
+        label: 'Colour',
+        value: ['Amber', 'Black', 'Blue', 'Green', 'Grey', 'Red', 'White', 'Yellow'][i % 8],
+      },
     ],
     priceTiers: [],
     images: 1,
@@ -547,7 +552,7 @@ const wholeCatalog = () =>
         categories: categories.map(c => ({ ...c, pictureUrl: conf().categoryPictures?.[c.slug] ?? c.pictureUrl })),
         products: [...baseProducts, ...extraProducts(), ...(state.config.variants ? variantProducts() : [])],
         pages: state.config.beeCommissionsPage ? [...pages, BEE_COMMISSIONS] : pages,
-        publicFields: ['material', 'size', 'color'],
+        publicFields: ['material', 'size', conf().colorField ?? 'color'],
       };
 const allProducts = [...baseProducts, ...galleryProducts];
 

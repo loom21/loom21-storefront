@@ -26,6 +26,8 @@ const OWN = ['category', 'priceMin', 'priceMax', 'available', 'brand', 'page'];
 export const isFilterParam = (key: string) => OWN.includes(key) || key.startsWith('f.');
 
 const MAX_VALUES = 20;
+/** A field's name as Loom21 takes it: anything without spaces, in any alphabet (цвят), up to 100 characters. */
+const FIELD_NAME = /^\S{1,100}$/;
 
 /**
  * A list filter's values as one parameter, in the page's address and for the API alike (loom21 docs/STOREFRONT_API.md,
@@ -67,7 +69,7 @@ export function readFilters(query: ParamMap, withCategory = false): CatalogFilte
   const fields: Record<string, string[]> = {};
   for (const key of query.keys) {
     const name = key.slice(2);
-    if (!key.startsWith('f.') || !/^[\w-]{1,64}$/.test(name)) continue;
+    if (!key.startsWith('f.') || !FIELD_NAME.test(name)) continue;
     const values = list(query.getAll(key));
     if (values.length) fields[name] = values;
   }
