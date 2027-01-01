@@ -20,6 +20,58 @@ test.beforeEach(async ({ request }) => {
   await request.post(`${MOCK}/__test/reset`, { data: {} });
 });
 
+test.describe('skip to content', () => {
+  for (const [name, base] of [
+    ['default', STORE],
+    ['gallery', GALLERY],
+    ['market', MARKET],
+  ]) {
+    test(`${name}: moves the focus to the content and stays on the page`, async ({ page }) => {
+      await page.goto(`${base}/search?q=a`);
+      await page.waitForLoadState('networkidle');
+      const address = page.url();
+      await page.keyboard.press('Tab');
+      await expect(page.locator('a.skip')).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(page.locator('main#main')).toBeFocused();
+      expect(page.url()).toBe(address);
+      // The next Tab goes on inside the content, not back to the header.
+      await page.keyboard.press('Tab');
+      await expect(page.locator('main#main :focus')).toHaveCount(1);
+    });
+  }
+
+  test('keeps what was typed in the checkout', async ({ page }) => {
+    await addToCart(page, STORE, 'raw-honey');
+    await page.goto(`${STORE}/checkout`);
+    const email = page.locator('input[type=email]').first();
+    await email.fill('buyer@example.com');
+    await page.locator('a.skip').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('main#main')).toBeFocused();
+    await expect(page).toHaveURL(`${STORE}/checkout`);
+    await expect(email).toHaveValue('buyer@example.com');
+  });
+
+  test('follows the page after a navigation in the app', async ({ page }) => {
+    await page.goto(`${STORE}/p/raw-honey`);
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('a.skip')).toHaveAttribute('href', '/p/raw-honey#main');
+    await page.getByTestId('cart-link').click();
+    await expect(page.locator('a.skip')).toHaveAttribute('href', '/cart#main');
+  });
+
+  test.describe('without JavaScript', () => {
+    test.use({ javaScriptEnabled: false });
+    test('stays on the same page', async ({ page }) => {
+      await page.goto(`${STORE}/search?q=honey`);
+      await page.locator('a.skip').focus();
+      await page.keyboard.press('Enter');
+      await expect(page).toHaveURL(`${STORE}/search?q=honey#main`);
+    });
+  });
+});
+
 test.describe('cart', () => {
   test('a quantity over the most that can be ordered comes down and says so, until the next change', async ({ page }) => {
     await addToCart(page, STORE, 'raw-honey');

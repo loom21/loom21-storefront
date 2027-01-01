@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
@@ -19,7 +20,7 @@ import { SearchHeaderComponent } from './search-header.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, RouterLinkActive, TPipe, PluralPipe, SearchHeaderComponent],
   template: `
-    <a class="skip" href="#main">{{ 'nav.skip' | t }}</a>
+    <a class="skip" [href]="skipHref()" (click)="skip($event)">{{ 'nav.skip' | t }}</a>
     @if (config.layout().header === 'centered') {
       <header class="gheader" data-testid="gallery-header">
         <div class="gheader__bar container">
@@ -167,6 +168,7 @@ export class HeaderComponent {
   readonly config = inject(StoreConfig);
   readonly cart = inject(CartStore);
   private readonly router = inject(Router);
+  private readonly document = inject(DOCUMENT);
   /** The cart lives in the browser: its count shows only after hydration, so the server's HTML never disagrees. */
   readonly ready = signal(false);
   readonly contentPages = computed(() => pagesIn(this.config.pages(), 'content'));
@@ -182,6 +184,9 @@ export class HeaderComponent {
   );
   /** "Shop" is the current item on the search page, a collection and a product. */
   readonly inShop = computed(() => /^\/(search|c\/|p\/)/.test(this.url()));
+
+  /** With the page's own address: index.html's <base href="/"> makes a bare "#main" the home page's. */
+  readonly skipHref = computed(() => this.url().split('#')[0] + '#main');
 
   constructor() {
     afterNextRender(() => this.ready.set(true));
@@ -199,6 +204,15 @@ export class HeaderComponent {
     if (!details?.open) return;
     details.open = false;
     if (focus) details.querySelector('summary')?.focus();
+  }
+
+  /** Moves the focus to the page's content, without a navigation. Before the script runs, the link's address does it. */
+  skip(event: MouseEvent): void {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const main = this.document.getElementById('main');
+    if (!main) return;
+    event.preventDefault();
+    main.focus();
   }
 
   search(event: Event): void {
