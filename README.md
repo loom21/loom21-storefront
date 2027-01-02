@@ -24,7 +24,7 @@ If your privacy page says what the store keeps, list both.
 3. Copy `docker-compose.example.yml` to `docker-compose.yml`, and put your domain in `deploy/single/Caddyfile`.
 4. Point your domain's DNS at the server and run `docker compose up -d`. Caddy gets the HTTPS certificate by itself.
 
-Or without Compose: `docker run --env-file .env -p 4000:4000 ghcr.io/loom21/loom21-storefront`, behind your own proxy.
+Or without Compose: `docker run --env-file .env -p 4000:4000 --stop-timeout 10 ghcr.io/loom21/loom21-storefront`, behind your own proxy. The stop timeout gives the store time to finish the pages in progress when it is stopped.
 
 ## Settings (environment variables)
 

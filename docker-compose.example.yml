@@ -8,6 +8,8 @@ services:
     environment:
       TRUST_PROXY: 'true'
       PORT: '4000'
+    # The store finishes the pages in progress before it stops (up to 9 s). Some Docker setups wait only about 3 s.
+    stop_grace_period: 10s
     restart: unless-stopped
 
   caddy:
