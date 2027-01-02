@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DEMO_CACHE_MS, DemoStores, demoRobotsTxt, withDemo } from './demo';
+import { DEMO_CACHE_MS, DemoStores, demoRobotsTxt, robotsAnswer, withDemo } from './demo';
 import { EnvError, readEnv } from './env';
 import { HtmlCache, cacheQuery, cacheableQuery, isCacheable, isPreview } from './html-cache';
 import { createReadiness } from './readiness';
@@ -35,6 +35,17 @@ describe('readEnv', () => {
     expect(readEnv({ ...single, TRUST_PROXY: 'true' }).trustProxy).toBe(true);
     expect(readEnv({ ...single, TRUST_PROXY: '0' }).trustProxy).toBe(false);
     expect(readEnv({ ...single }).trustProxy).toBe(false);
+    for (const value of ['', '  ', 'false', ' FALSE ']) expect(readEnv({ ...single, TRUST_PROXY: value }).trustProxy).toBe(false);
+    expect(readEnv({ ...single, TRUST_PROXY: ' True ' }).trustProxy).toBe(true);
+  });
+
+  it('refuses a TRUST_PROXY or PORT it cannot read, never taking it for off or for 4000', () => {
+    for (const value of ['yes', 'ture', 'on', '-1', '1.5', '10.0.0.0/8'])
+      expect(() => readEnv({ ...single, TRUST_PROXY: value })).toThrow(/TRUST_PROXY must be .*got/);
+    for (const value of ['80a', '0', '-1', '70000', '40.5'])
+      expect(() => readEnv({ ...single, PORT: value })).toThrow(/PORT must be .*got/);
+    for (const value of [undefined, '', '  ']) expect(readEnv({ ...single, PORT: value }).port).toBe(4000);
+    expect(readEnv({ ...single, PORT: ' 8080 ' }).port).toBe(8080);
   });
 
   it('caches pages for 30 seconds unless told otherwise, and refuses a number it cannot read', () => {
@@ -402,7 +413,7 @@ describe('demo stores (loom21 D2)', () => {
     expect(shop).toContain('<loc>https://shop/c/honey</loc>');
   });
 
-  it('asks GET /store once a minute per store, and counts a failed lookup as no demo without keeping it', async () => {
+  it('asks GET /store once a minute per store, and a failed lookup keeps the last answer, or is not known', async () => {
     let now = 0;
     const calls: string[] = [];
     const demos = new DemoStores(answering({ isDemo: true }, calls), () => now);
@@ -418,11 +429,23 @@ describe('demo stores (loom21 D2)', () => {
       fail
         ? new Response('{}', { status: 500 })
         : new Response(JSON.stringify({ isDemo: true }), { status: 200 })) as unknown as typeof fetch;
-    const retried = new DemoStores(flaky, () => 0);
-    expect(await retried.isDemo(resolved)).toBe(false);
+    let later = 0;
+    const retried = new DemoStores(flaky, () => later);
+    expect(await retried.isDemo(resolved)).toBeNull();
     fail = false;
     expect(await retried.isDemo(resolved)).toBe(true);
+    // An outage long after: still a demo store, for as long as it lasts.
+    fail = true;
+    later = 100 * DEMO_CACHE_MS;
+    expect(await retried.isDemo(resolved)).toBe(true);
+    expect(await retried.isDemo(resolved)).toBe(true);
     expect(await new DemoStores(answering({}), () => 0).isDemo(resolved)).toBe(false);
+  });
+
+  it('lets robots.txt be kept an hour only when it is known whether the store is a demo', () => {
+    expect(robotsAnswer(true, 'https://shop')).toEqual({ text: demoRobotsTxt(), cacheControl: 'public, max-age=3600' });
+    expect(robotsAnswer(false, 'https://shop')).toEqual({ text: robotsTxt('https://shop'), cacheControl: 'public, max-age=3600' });
+    expect(robotsAnswer(null, 'https://shop')).toEqual({ text: robotsTxt('https://shop'), cacheControl: 'no-store' });
   });
 
   it("writes the sign-up link into a demo store's page as JSON a script can't break out of", () => {
@@ -508,6 +531,32 @@ describe('the journal RSS feed', () => {
     now = 11 * 60_000;
     await feeds.build(resolved);
     expect(calls.length).toBe(4);
+  });
+
+  it('gives the last feed and sitemap in an outage, and neither once loom21 refuses the store', async () => {
+    let status = 200;
+    const fetchFn = (async (url: string) => {
+      const body = url.endsWith('/store')
+        ? { name: 'Rosha', language: 'en', seoDescription: null }
+        : url.endsWith('/sitemap')
+          ? { categories: [{ slug: 'honey' }], products: [] }
+          : url.endsWith('/pages')
+            ? []
+            : { items: [] };
+      return new Response(JSON.stringify(body), { status });
+    }) as unknown as typeof fetch;
+    let now = 0;
+    for (const builder of [new RssBuilder(fetchFn, () => now), new SitemapBuilder(fetchFn, () => now)]) {
+      now = 0;
+      status = 200;
+      const first = await builder.build(resolved);
+      status = 500;
+      now = 15 * 60_000;
+      expect(await builder.build(resolved)).toBe(first);
+      status = 403;
+      now = 20 * 60_000;
+      await expect(builder.build(resolved)).rejects.toThrow('403');
+    }
   });
 });
 

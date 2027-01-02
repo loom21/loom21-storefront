@@ -34,6 +34,8 @@ export interface SavedCheckout {
   token: string;
   expiresAt: string;
   total: number;
+  /** The quote's total in sats, for a store that shows only those; null when the order's total isn't the quote's. */
+  totalSats?: number | null;
   currency: string;
   paymentMethods: PaymentMethodName[];
   payment?: Payment;
@@ -55,6 +57,8 @@ export interface CompletedOrder {
   method?: CheckoutMethod | null;
   token?: string | null;
   paymentStatus?: CodPaymentStatus | null;
+  /** A cash-on-delivery order that is over without a sale: given back after the cash was collected, or cancelled. */
+  cancelled?: boolean;
   amountDueOnDelivery?: number | null;
   codFee?: number | null;
   instructions?: string | null;
@@ -115,6 +119,8 @@ export class CheckoutStore {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private etag: string | null = null;
   private polling = false;
+  /** Which polling this is: an answer asked for by an earlier one is late, and says nothing of the checkout open now. */
+  private round = 0;
   /** When the poll may next ask whether a payment of an expired checkout is on its way (see mayStillBePaid). */
   private askAt = 0;
   private readonly onVisibility = () => {
@@ -155,9 +161,14 @@ export class CheckoutStore {
    * Holds the stock and creates the order. Retrying the same request reuses its Idempotency-Key. A checkout still open
    * from before (the buyer went back and changed something) is let go first, so its stock isn't held twice; when it
    * turns out to be an order already, this throws OrderAlreadyPlaced instead of making a second one; when its Bitcoin
-   * payment waits for confirmation, PaymentInProgress (letting it go wouldn't stop that payment).
+   * payment waits for confirmation, PaymentInProgress (letting it go wouldn't stop that payment). `quoted`: the total on
+   * screen, for its sats (the API gives the order's in the store's currency only).
    */
-  async start(request: CheckoutRequest, promo: OrderPromo | null = null): Promise<SavedCheckout> {
+  async start(
+    request: CheckoutRequest,
+    promo: OrderPromo | null = null,
+    quoted: Pick<Quote, 'total' | 'totalSats'> | null = null,
+  ): Promise<SavedCheckout> {
     const body = JSON.stringify(request);
     if (this.checkout()?.processing) throw new PaymentInProgress();
     if (this.checkout()) await this.release();
@@ -168,6 +179,7 @@ export class CheckoutStore {
       token: created.checkoutToken,
       expiresAt: created.expiresAt,
       total: created.total,
+      totalSats: quoted?.total === created.total ? quoted.totalSats : null,
       currency: created.currency,
       paymentMethods: created.paymentMethods,
       promo,
@@ -176,6 +188,11 @@ export class CheckoutStore {
     this.save(saved);
     this.status.set(null);
     return saved;
+  }
+
+  /** Whether this very request was sent and got no order back: the API may have made it, its stock and code's use held. */
+  unanswered(request: CheckoutRequest): boolean {
+    return this.attempt?.body === JSON.stringify(request);
   }
 
   /**
@@ -207,7 +224,7 @@ export class CheckoutStore {
       items: current.items,
     };
     this.saveDone(order);
-    this.forget();
+    this.drop(current);
     return order;
   }
 
@@ -272,7 +289,7 @@ export class CheckoutStore {
    * confirmed just before is kept as the finished order (OrderAlreadyPlaced), never "cancelled"; still awaiting payment,
    * or no answer at all, keeps the checkout (its invoice may still be paid, so the pay page goes on watching it) and
    * throws; a Bitcoin payment waiting for confirmation keeps it too (PaymentInProgress); expired, cancelled or unknown to
-   * the API lets it go and throws, so the page can say why.
+   * the API lets it go and throws, so the page can say why (`status` has which, but for an unknown one).
    */
   async cancel(): Promise<void> {
     await this.letGo(true);
@@ -296,8 +313,9 @@ export class CheckoutStore {
     if (!current) return;
     this.stopPolling();
     try {
-      this.status.set(await firstValueFrom(this.api.cancel(current.token)));
-      this.forget();
+      const cancelled = await firstValueFrom(this.api.cancel(current.token));
+      if (this.checkout()?.token === current.token) this.status.set(cancelled);
+      this.drop(current);
       return;
     } catch (e) {
       if (this.markProcessing(e, current)) throw new PaymentInProgress();
@@ -307,7 +325,7 @@ export class CheckoutStore {
         status = (await firstValueFrom(this.api.status(current.token))).status;
       } catch (s) {
         if (ApiError.from(s).code !== 'not_found') throw refused;
-        this.forget();
+        this.drop(current);
         if (sayWhy) throw refused;
         return;
       }
@@ -316,7 +334,8 @@ export class CheckoutStore {
         throw new OrderAlreadyPlaced();
       }
       if (!status || status.status === 'awaiting_payment') throw refused;
-      this.forget();
+      if (this.checkout()?.token === current.token) this.status.set(status);
+      this.drop(current);
       if (sayWhy) throw refused;
     }
   }
@@ -325,6 +344,7 @@ export class CheckoutStore {
   startPolling(onEnd: (status: CheckoutStatus) => void): void {
     if (!this.isBrowser || this.polling || !this.checkout()) return;
     this.polling = true;
+    this.round++;
     this.etag = null;
     this.askAt = 0;
     this.onEnd = onEnd;
@@ -372,15 +392,17 @@ export class CheckoutStore {
   private async tick(): Promise<void> {
     const current = this.checkout();
     if (!this.polling || !current) return;
+    const round = this.round;
+    const over = () => !this.polling || this.round !== round;
     let wait = POLL_MS;
     try {
       const poll = await firstValueFrom(this.api.status(current.token, this.etag));
-      if (!this.polling) return;
+      if (over()) return;
       this.etag = poll.etag;
       if (poll.status) {
         this.status.set(poll.status);
         const kept = poll.status.status === 'expired' && (await this.mayStillBePaid(current));
-        if (!this.polling) return;
+        if (over()) return;
         if (kept) {
           // Without the ETag, so the next answer isn't "not changed" and it is asked about again in time.
           this.etag = null;
@@ -396,7 +418,7 @@ export class CheckoutStore {
         }
       }
     } catch (e) {
-      if (!this.polling) return;
+      if (over()) return;
       const error = ApiError.from(e);
       // The API no longer knows this checkout: it is over, and polling it again would never end.
       if (error.code === 'not_found') {
@@ -430,7 +452,7 @@ export class CheckoutStore {
 
   private complete(status: CheckoutStatus, checkout: SavedCheckout): void {
     this.saveDone({ ...this.toCompleted(status, checkout.token, null), promo: checkout.promo ?? null, items: checkout.items });
-    this.forget();
+    this.drop(checkout);
   }
 
   /** In memory too: with the browser's storage blocked, the confirmation page still shows the order. */
@@ -440,14 +462,17 @@ export class CheckoutStore {
   }
 
   private toCompleted(status: CheckoutStatus, token: string, before: CompletedOrder | null): CompletedOrder {
-    const cod = status.method === 'cash_on_delivery';
+    // The API names the method of a confirmed or paid checkout only.
+    const cod = status.method === 'cash_on_delivery' || before?.method === 'cash_on_delivery';
     return {
-      orderNumber: status.orderNumber,
+      orderNumber: status.orderNumber ?? before?.orderNumber ?? null,
       buyerEmail: status.buyerEmail,
       receiptUrl: status.receiptUrl,
-      method: status.method,
+      method: cod ? 'cash_on_delivery' : status.method,
       token: cod ? token : null,
       paymentStatus: status.paymentStatus,
+      // Credited in full after the cash was collected, the API says paid without a paymentStatus (not collected has its own).
+      cancelled: cod && (status.status === 'cancelled' || (status.status === 'paid' && !status.paymentStatus)),
       amountDueOnDelivery: status.amountDueOnDelivery ?? before?.amountDueOnDelivery ?? null,
       codFee: before?.codFee ?? null,
       instructions: before?.instructions ?? null,
@@ -455,6 +480,11 @@ export class CheckoutStore {
       items: before?.items,
       cartCleared: before?.cartCleared ?? false,
     };
+  }
+
+  /** Forgets this checkout, and never one opened since: a slow answer about the old one may come after that. */
+  private drop(checkout: SavedCheckout): void {
+    if (this.checkout()?.token === checkout.token) this.forget();
   }
 
   forget(): void {

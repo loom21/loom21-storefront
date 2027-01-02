@@ -1,7 +1,8 @@
 import type { Paged, PostSummary, Store } from '../app/core/api/types';
 import bg from '../app/core/i18n/bg.json';
 import en from '../app/core/i18n/en.json';
-import { CACHE_MS, Fetch, apiGetter, xmlEscape } from './sitemap';
+import { KeptAnswers } from './kept-answers';
+import { Fetch, XML_RULES, apiGetter, storeRefused, xmlEscape } from './sitemap';
 import type { ResolvedTenant } from './tenant-resolver';
 
 /** How many posts the feed carries. */
@@ -67,24 +68,23 @@ function imageType(url: string): string {
 
 /** /journal/rss.xml per store, from GET /store and GET /posts, cached for 10 minutes like the sitemap. */
 export class RssBuilder {
-  private readonly cache = new Map<string, { xml: string; until: number }>();
+  private readonly kept: KeptAnswers<string>;
 
   constructor(
     private readonly fetchFn: Fetch = fetch,
-    private readonly now: () => number = Date.now,
-  ) {}
+    now: () => number = Date.now,
+  ) {
+    this.kept = new KeptAnswers<string>(XML_RULES, now, storeRefused);
+  }
 
-  async build(resolved: ResolvedTenant): Promise<string> {
-    const { tenant } = resolved;
-    // Per store and address: one storefront on two hosts (its subdomain and a custom domain) lists each host's own URLs.
-    const key = `${tenant.id}|${tenant.baseUrl}`;
-    const hit = this.cache.get(key);
-    if (hit && hit.until > this.now()) return hit.xml;
+  /** Per store and address, as the sitemap. */
+  build(resolved: ResolvedTenant): Promise<string> {
+    return this.kept.get(`${resolved.tenant.id}|${resolved.tenant.baseUrl}`, () => this.make(resolved));
+  }
 
+  private async make(resolved: ResolvedTenant): Promise<string> {
     const get = apiGetter(resolved, this.fetchFn);
     const [store, posts] = await Promise.all([get<FeedStore>('/store'), get<Paged<PostSummary>>(`/posts?pageSize=${RSS_ITEMS}`)]);
-    const xml = rssXml(tenant.baseUrl, store, posts.items.slice(0, RSS_ITEMS));
-    this.cache.set(key, { xml, until: this.now() + CACHE_MS });
-    return xml;
+    return rssXml(resolved.tenant.baseUrl, store, posts.items.slice(0, RSS_ITEMS));
   }
 }

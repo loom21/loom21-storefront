@@ -1,4 +1,4 @@
-import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams, HttpUrlEncodingCodec } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, map, of, throwError } from 'rxjs';
 import { TENANT } from '../tenant/tenant';
@@ -51,8 +51,15 @@ export interface ProductQuery {
   pageSize?: number;
 }
 
+/** Angular leaves "=" as it is, also in a parameter's name, where it would end the name: a merchant's field may have one. */
+class ParamEncoder extends HttpUrlEncodingCodec {
+  override encodeKey(key: string): string {
+    return encodeURIComponent(key);
+  }
+}
+
 function productParams(query: ProductQuery): HttpParams {
-  let params = new HttpParams();
+  let params = new HttpParams({ encoder: new ParamEncoder() });
   const set = (name: string, value: unknown) => {
     if (value !== null && value !== undefined && value !== '' && value !== false) params = params.set(name, String(value));
   };

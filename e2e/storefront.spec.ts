@@ -909,6 +909,72 @@ test.describe('cart and checkout', () => {
     await expect(page.getByTestId('max-in-cart')).toBeVisible();
   });
 
+  test('a late status of the checkout before leaves the new one on the pay page', async ({ page }) => {
+    let first: string | null = null;
+    let letGo = () => {};
+    const held = new Promise<void>(resolve => (letGo = resolve));
+    await page.route(/\/storefront\/v1\/checkouts\/[^/]+$/, async route => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      first ??= route.request().url();
+      if (route.request().url() === first) await held;
+      await route.fallback();
+    });
+    await toPayment(page);
+    await expect.poll(() => first).not.toBeNull();
+    await page.goBack();
+    await page.getByTestId('email').fill('maria@example.com');
+    await page.getByTestId('shipping-1').check();
+    const next = page.waitForResponse(r => /\/checkouts\/[^/]+$/.test(r.url()) && r.request().method() === 'GET' && r.url() !== first);
+    await page.getByTestId('pay').click();
+    await expect(page.getByTestId('lightning')).toBeVisible();
+    await next;
+
+    // The API says the first one is cancelled, only now.
+    const late = page.waitForResponse(r => r.url() === first && r.request().method() === 'GET');
+    letGo();
+    expect((await (await late).json()).status).toBe('cancelled');
+    await page.waitForResponse(r => /\/checkouts\/[^/]+$/.test(r.url()) && r.request().method() === 'GET' && r.url() !== first);
+    await expect(page.getByTestId('lightning')).toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId('lightning')).toBeVisible();
+  });
+
+  test('the last piece, held by the own checkout, is not sold out on its page, nor after a reload', async ({ page, request }) => {
+    await mock(request, '/__test/config', { stock: { 100: 1 } });
+    await toPayment(page);
+    await expect(page.getByTestId('lightning')).toBeVisible();
+
+    const errors: string[] = [];
+    page.on('console', m => m.type() === 'error' && errors.push(m.text()));
+    await page.evaluate(() => Object.keys(localStorage).forEach(k => k.startsWith('l21:cart:') && localStorage.removeItem(k)));
+    for (let i = 0; i < 2; i++) {
+      await page.goto('/p/raw-honey');
+      await expect(page.getByTestId('add-to-cart')).toBeEnabled();
+      await expect(page.getByText('Sold out')).toHaveCount(0);
+    }
+    await page.getByTestId('add-to-cart').click();
+    await expect(page.getByTestId('cart-count')).toHaveText('1');
+    await expect(page.getByTestId('max-in-cart')).toBeVisible();
+    expect(errors).toEqual([]);
+
+    // Anybody else finds it sold out.
+    const other = await page.context().browser()!.newContext();
+    const theirs = await other.newPage();
+    await theirs.goto(new URL('/p/raw-honey', page.url()).href);
+    await theirs.waitForLoadState('networkidle');
+    await expect(theirs.getByTestId('add-to-cart')).toBeDisabled();
+    await other.close();
+  });
+
+  test('exact stock: the last piece, held by the own checkout, is "1 left" on its page, never "0 left"', async ({ page, request }) => {
+    await mock(request, '/__test/config', { stock: { 100: 1 }, exactStock: true });
+    await toPayment(page);
+    await expect(page.getByTestId('lightning')).toBeVisible();
+    await page.goto('/p/raw-honey');
+    await expect(page.locator('app-availability .badge').first()).toHaveText('1 left');
+    await expect(page.getByText('0 left')).toHaveCount(0);
+  });
+
   test('a phone whose clock is 20 minutes ahead still gets its invoice', async ({ page }) => {
     await page.clock.install({ time: Date.now() + 20 * 60_000 });
     await toPayment(page);
@@ -960,6 +1026,59 @@ test.describe('cart and checkout', () => {
     await page.getByTestId('cancel').click();
     await page.getByTestId('cancel-yes').click();
     await expect(page.getByTestId('pay-ended')).toContainText('Order cancelled');
+  });
+
+  test('cancelling an order that had already run out says it expired', async ({ page, request }) => {
+    await toPayment(page);
+    await expect(page.getByTestId('lightning')).toBeVisible();
+    // The page's own polls don't find it out first.
+    await page.route(/\/checkouts\/[^/]+$/, route => route.abort());
+    await mock(request, '/__test/expire');
+    await page.getByTestId('cancel').click();
+    await page.getByTestId('cancel-yes').click();
+    await expect(page.getByTestId('pay-ended')).toContainText('This checkout expired');
+    await expect(page.getByTestId('pay-ended')).not.toContainText('Order cancelled');
+    expect(await posts(request, /\/cancel$/)).toBe(1);
+  });
+
+  test('a store that shows only sats: the Pay button and the pay page say the total in sats', async ({ page, request }) => {
+    await mock(request, '/__test/config', { bitcoinOnly: true });
+    await addToCart(page, 'raw-honey');
+    await page.goto('/checkout');
+    await page.getByTestId('email').fill('maria@example.com');
+    await page.getByTestId('shipping-1').check();
+    await page.getByTestId('method-lightning').check();
+    const total = page.getByTestId('checkout-total');
+    await expect(total).toHaveText(/^[\d,]+\ssats$/);
+    const sats = (await total.textContent())!.trim();
+    await expect(page.getByTestId('pay')).toContainText(sats);
+    await expect(page.getByTestId('pay')).not.toContainText('€');
+    await page.getByTestId('pay').click();
+    await expect(page.locator('.pay__amount')).toHaveText(new RegExp(`^Amount\\s*${sats}$`));
+    // Before another payment is opened, the quote's.
+    await page.getByTestId('other-way').click();
+    await expect(page.getByTestId('pay-total')).toHaveText(sats);
+  });
+
+  test('a store that takes no orders: the dimmed checkout link opens nothing, from the keyboard either', async ({ page, request }) => {
+    await addToCart(page, 'raw-honey');
+    await mock(request, '/__test/config', { checkoutAvailable: false });
+    await page.goto('/cart');
+    const link = page.getByRole('link', { name: 'Check out' });
+    await expect(link).toHaveAttribute('aria-disabled', 'true');
+    await expect(link).not.toHaveAttribute('href');
+    await link.dispatchEvent('click');
+    await expect(page).toHaveURL(/\/cart$/);
+
+    await mock(request, '/__test/config', { checkoutAvailable: true });
+    await page.reload();
+    await expect(link).toHaveAttribute('href', '/checkout');
+  });
+
+  test('a search page past the last one shows the last', async ({ page }) => {
+    await page.goto('/search?page=9');
+    await expect(page.getByTestId('list-empty')).toHaveCount(0);
+    await expect(page.locator('.card').first()).toBeVisible();
   });
 
   async function toPayment(page: Page): Promise<void> {

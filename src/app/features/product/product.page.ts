@@ -4,6 +4,7 @@ import {
   DestroyRef,
   ElementRef,
   TransferState,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -19,6 +20,7 @@ import { ApiError, loadFailure } from '../../core/api/api-error';
 import { ProductQuery, StorefrontApi } from '../../core/api/storefront-api';
 import type { Product, ProductImage, ProductSummary } from '../../core/api/types';
 import { CartStore } from '../../core/cart/cart.store';
+import { productWithHeld } from '../../core/cart/held';
 import { CheckoutStore } from '../../core/checkout/checkout.store';
 import { clampQuantity, formatSats, withVat } from '../../core/format';
 import {
@@ -704,9 +706,16 @@ export class ProductPage {
   );
 
   /** The product as the API gave it: with variants, the group. */
-  private readonly base = computed(() => {
+  private readonly loaded = computed(() => {
     const s = this.state();
     return s.kind === 'ready' ? s.product : null;
+  });
+  /** The first render is the server's, which knows nothing of the buyer's checkout: what that holds counts only after it. */
+  private readonly rendered = signal(false);
+  /** The same, with what the buyer's own open checkout holds counted as theirs to order, as in the cart's quote (withHeld). */
+  private readonly base = computed(() => {
+    const p = this.loaded();
+    return p && this.rendered() ? productWithHeld(p, id => this.checkout.heldOf(id)) : p;
   });
 
   /** ?v=: the picked variant's id. */
@@ -718,7 +727,7 @@ export class ProductPage {
    * picks made here stay.
    */
   private readonly selection = linkedSignal<{ product: Product | null; v: number | null }, VariantSelection>({
-    source: () => ({ product: this.base(), v: this.variantParam() }),
+    source: () => ({ product: this.loaded(), v: this.variantParam() }),
     computation: ({ product, v }, previous) => {
       if (!product) return [];
       if (previous?.source.product !== product) return initialSelection(product, v);
@@ -964,6 +973,7 @@ export class ProductPage {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.forgetAdded());
+    afterNextRender(() => this.rendered.set(true));
     // G13: in the browser only (no IntersectionObserver on the server); follows the button as products change.
     effect(onCleanup => {
       const button = this.addButton()?.nativeElement;
@@ -1080,15 +1090,8 @@ export class ProductPage {
       : { path: ['/search'], text: this.i18n.t('home.all') };
   });
 
-  /**
-   * The most of it one line may have. What the buyer's own open checkout holds is still theirs to order, as in the cart's
-   * quote (withHeld); a service has no stock to hold.
-   */
-  readonly most = computed(() => {
-    const p = this.product();
-    if (!p) return 0;
-    return p.availability.maxQuantity + (p.isService ? 0 : this.checkout.heldOf(p.id));
-  });
+  /** The most of it one line may have. */
+  readonly most = computed(() => this.product()?.availability.maxQuantity ?? 0);
 
   /** What this line may still take: the most it may have less what the cart already has. */
   readonly max = computed(() => {
@@ -1207,7 +1210,7 @@ export class ProductPage {
     const onSale = (p.variants ?? []).filter(v => v.price > 0);
     this.seo.set({
       title: `${p.name} | ${store?.name ?? ''}`,
-      description: p.publicDescription ?? store?.seoDescription,
+      description: p.publicDescription?.trim() || store?.seoDescription,
       path,
       image,
       type: 'product',

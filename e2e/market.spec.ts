@@ -87,6 +87,20 @@ test.describe('market store', () => {
     // Rendered on the server too; any other size is 24.
     const html = await (await page.request.get(`${STORE}/c/honey?pageSize=48`)).text();
     expect(html.match(/data-testid="bordered-card"/g)?.length).toBe(48);
+    // Page 2 at 48 names as its canonical the page at 24 that starts with the same product.
+    const at = async (query: string) => {
+      const text = await (await page.request.get(`${STORE}/c/honey${query}`)).text();
+      return {
+        canonical: /<link rel="canonical" href="([^"]+)">/.exec(text)?.[1],
+        first: /data-testid="bordered-card"[^]*?href="(\/p\/[^"]+)"/.exec(text)?.[1],
+      };
+    };
+    const second = await at('?pageSize=48&page=2');
+    expect(second.canonical).toBe(`${STORE}/c/honey?page=3`);
+    expect(second.first).toBeTruthy();
+    expect(await at('?page=3')).toEqual(second);
+    expect((await at('?pageSize=48')).canonical).toBe(`${STORE}/c/honey`);
+    expect((await at('?page=2')).canonical).toBe(`${STORE}/c/honey?page=2`);
     const odd = await (await page.request.get(`${STORE}/c/honey?pageSize=100`)).text();
     expect(odd.match(/data-testid="bordered-card"/g)?.length).toBe(24);
   });

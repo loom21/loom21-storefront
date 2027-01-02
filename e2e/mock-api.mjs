@@ -12,6 +12,7 @@
 //   GET  /__test/log       every API request seen, with the headers that matter
 //   POST /__test/reset     forget requests, checkouts and overrides
 //   POST /__test/config    { storeDisabled, checkoutAvailable, language, bitcoinOnly, hidePrices, stock: { [id]: n },
+//                            exactStock (the bee shop shows how many are left: availability.quantity),
 //                            unpublished: [ids] (products gone off sale: 404, left out of lists, quotes and checkouts),
 //                            price: { [id]: before VAT } (0 = price on request),
 //                            theme (the bee shop's; the artist's store is "gallery" or "rosha" by its key),
@@ -45,6 +46,7 @@
 //                            categoryPictures ({ [slug]: url } for the bee shop's categories),
 //                            showBrands (the bee shop shows brands: brandSlug, brand=, the brands facet; ShowBrands),
 //                            filterableFields (the bee shop's public fields that are filters: 'size', 'color', 'material'),
+//                            colorField (the colour field's name in the extra products: 'цвят'),
 //                            variants (products with variants, loom21 docs/loom21-variants-plan.md: for the bee shop and
 //                            the market store a T-shirt in sizes and colours, M / Black sold out, Black with its own
 //                            photos, and boots in ten sizes; for the artist's store a print in three sizes; stock and
@@ -52,7 +54,7 @@
 //                            cod (cash on delivery for every store: { fee, minOrderTotal, maxOrderTotal, requiresPhone,
 //                            instructions, shipping: ids that allow it (the courier when not set), alone: no online methods }),
 //                            promoCodes (replaces PROMO_CODES below: { code, type, value, minSubtotal, ended, usedUp,
-//                            usedBy: emails }), promoRateLimited (every code answers promo_rate_limited, as after 10
+//                            usedBy: emails, maxUses (open checkouts count, as the API's) }), promoRateLimited (every code answers promo_rate_limited, as after 10
 //                            unknown codes, which the mock also counts until reset),
 //                            remindersOffered (every store's GET /store says so: the checkout shows the reminder box),
 //                            cartLinks ({ [token]: [{ productId, quantity }] }: GET /cart-restore/{token} answers them;
@@ -414,7 +416,11 @@ const extraProducts = () =>
     created: 10 + i,
     customFields: [
       { name: 'size', label: 'Size', value: (conf().sizes ?? ['S', 'M', 'L', 'XL'])[i % 4] },
-      { name: 'color', label: 'Colour', value: ['Amber', 'Black', 'Blue', 'Green', 'Grey', 'Red', 'White', 'Yellow'][i % 8] },
+      {
+        name: conf().colorField ?? 'color',
+        label: 'Colour',
+        value: ['Amber', 'Black', 'Blue', 'Green', 'Grey', 'Red', 'White', 'Yellow'][i % 8],
+      },
     ],
     priceTiers: [],
     images: 1,
@@ -547,7 +553,7 @@ const wholeCatalog = () =>
         categories: categories.map(c => ({ ...c, pictureUrl: conf().categoryPictures?.[c.slug] ?? c.pictureUrl })),
         products: [...baseProducts, ...extraProducts(), ...(state.config.variants ? variantProducts() : [])],
         pages: state.config.beeCommissionsPage ? [...pages, BEE_COMMISSIONS] : pages,
-        publicFields: ['material', 'size', 'color'],
+        publicFields: ['material', 'size', conf().colorField ?? 'color'],
       };
 const allProducts = [...baseProducts, ...galleryProducts];
 
@@ -659,7 +665,8 @@ function promoOf(input, subtotal, shipping, email = null) {
   }
   if (found.ended) return refused('promo_expired', found.code, found.type);
   if (found.minSubtotal && subtotal < found.minSubtotal) return refused('promo_min_subtotal', found.code, found.type, found.minSubtotal);
-  if (found.usedUp || (email && found.usedBy?.includes(email.trim().toLowerCase())))
+  const uses = [...state.checkouts.values()].filter(c => c.promoCode === found.code && !['cancelled', 'expired'].includes(c.status)).length;
+  if (found.usedUp || (found.maxUses && uses >= found.maxUses) || (email && found.usedBy?.includes(email.trim().toLowerCase())))
     return refused('promo_used_up', found.code, found.type);
   const freeDelivery = found.type === 'free_delivery';
   const discount =
@@ -730,10 +737,11 @@ const MAX_LINE = 10;
 function availability(p) {
   if (p.isService) return { status: 'in_stock', quantity: null, maxQuantity: MAX_LINE };
   const s = stockOf(p);
-  if (s <= 0) return { status: 'out_of_stock', quantity: null, maxQuantity: 0 };
+  const quantity = state.config.exactStock && !p.art ? Math.max(0, s) : null;
+  if (s <= 0) return { status: 'out_of_stock', quantity, maxQuantity: 0 };
   // The artist's store shows stock as "hidden": available or sold, never a count.
   if (p.art) return { status: 'available', quantity: null, maxQuantity: Math.min(s, MAX_LINE) };
-  return { status: s <= 2 ? 'low_stock' : 'in_stock', quantity: null, maxQuantity: Math.min(s, MAX_LINE) };
+  return { status: s <= 2 ? 'low_stock' : 'in_stock', quantity, maxQuantity: Math.min(s, MAX_LINE) };
 }
 
 function unitPrice(p, quantity) {
@@ -1260,7 +1268,8 @@ const server = createServer(async (req, res) => {
       return send(res, 204);
     }
     // The merchant's side of a cash-on-delivery order: { paymentStatus: 'paid' } (cash collected: the checkout is paid)
-    // or 'not_collected' (refused or returned: it stays confirmed), for every confirmed checkout.
+    // or 'not_collected' (refused or returned: it stays confirmed), for every confirmed checkout. null after 'paid': the
+    // merchant credited it in full (the real API then says paid, without a paymentStatus).
     if (path === '/__test/cod') {
       const paymentStatus = (await body(req))?.paymentStatus;
       for (const c of state.checkouts.values())
@@ -1580,10 +1589,14 @@ const server = createServer(async (req, res) => {
         if (inFlight(c)) return problem(res, 409, 'payment_processing');
         if (c.status === 'expired') return problem(res, 409, 'checkout_expired');
         if (c.status !== 'awaiting_payment') return problem(res, 409, 'checkout_not_awaiting');
-        const q = quote(c.items, c.shippingMethodId, null, c.promoCode);
+        // Its own use of the code doesn't count against it (promoOf counts the checkouts with the code).
+        const code = c.promoCode;
+        c.promoCode = null;
+        const q = quote(c.items, c.shippingMethodId, null, code);
+        const priced = quote(c.items, c.shippingMethodId, 'cash_on_delivery', code);
+        c.promoCode = code;
         const reason = codReason(q.total, c.shippingMethodId, c.phone);
         if (reason) return problem(res, 422, 'cod_not_available', { reason });
-        const priced = quote(c.items, c.shippingMethodId, 'cash_on_delivery', c.promoCode);
         const response = {
           paymentId: 'cod_' + c.id,
           method,

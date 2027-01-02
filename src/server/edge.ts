@@ -52,7 +52,7 @@ export function edgeSecretMatches(sent: string | string[] | undefined, secrets: 
 }
 
 /** Takes a header out of a Node request entirely, so nothing later (Angular's Request, a log) can see it. */
-function dropHeader(req: Request, name: string): void {
+export function dropHeader(req: Request, name: string): void {
   delete req.headers[name];
   const raw = req.rawHeaders;
   for (let i = raw.length - 2; i >= 0; i -= 2) if (raw[i].toLowerCase() === name) raw.splice(i, 2);

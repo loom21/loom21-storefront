@@ -1,6 +1,7 @@
 name: Release
 
-# A version tag (v1.2.3) builds the Docker image and pushes it to ghcr.io/<owner>/loom21-storefront.
+# A version tag (v1.2.3) runs CI's checks, then builds the Docker image and pushes it to ghcr.io/<owner>/loom21-storefront.
+# Only the highest full version becomes `latest`: not a pre-release (v2.0.0-beta.1), nor a patch of an older version.
 on:
   push:
     tags: ['v*.*.*']
@@ -10,10 +11,24 @@ permissions:
   packages: write
 
 jobs:
+  checks:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
   image:
+    needs: checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Every tag, to tell the highest version.
+          fetch-depth: 0
+      - id: version
+        name: Is this the highest full version?
+        run: |
+          highest=$(git tag --list 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)
+          if [ "$GITHUB_REF_NAME" = "$highest" ]; then echo "latest=true"; else echo "latest=false"; fi >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
         with:
@@ -24,10 +39,11 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository_owner }}/loom21-storefront
+          flavor: latest=false
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest
+            type=raw,value=latest,enable=${{ steps.version.outputs.latest }}
       - uses: docker/build-push-action@v7
         with:
           context: .

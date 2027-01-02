@@ -44,6 +44,19 @@ test.beforeEach(async ({ request }) => {
 });
 
 test.describe('message forms', () => {
+  test('a refused message box has the red border in the default theme too', async ({ page, request }) => {
+    await config(request, { forms: { contact: true, commission: false } });
+    await page.goto(`${DEFAULT}/pages/contact`);
+    await ready(page);
+    await fill(page, 'Hi');
+    await page.getByTestId('form-email').fill('maria');
+    await page.getByTestId('form-send').click();
+    const border = (id: string) => page.getByTestId(id).evaluate(e => getComputedStyle(e).borderTopColor);
+    await expect(page.getByTestId('form-message')).toHaveAttribute('aria-invalid', 'true');
+    expect(await border('form-message')).toBe(await border('form-email'));
+    expect(await border('form-message')).not.toBe(await border('form-name'));
+  });
+
   test('forms that are off: no form on the pages and no links on the products', async ({ page, request }) => {
     await page.goto(`${GALLERY}/pages/contact`);
     await expect(page.getByTestId('page-body')).toContainText('Write to me.');
@@ -267,6 +280,53 @@ test.describe('message forms', () => {
     await page.getByTestId('form-email').fill('maria.petrova@example.com');
     await expect(page.getByTestId('form-email')).toHaveAttribute('aria-invalid', 'false');
     await expect(page.getByTestId('form-error')).toHaveCount(0);
+  });
+
+  test('a refused answer is marked under its question, whatever the case of its key', async ({ page, request }) => {
+    const question = { key: 'frameSize', label: 'Frame size', type: 'select', required: false, help: null };
+    await config(request, { forms: { commission: true }, commissionQuestions: [{ ...question, options: ['A4', 'A3'] }] });
+    await page.goto(`${GALLERY}/pages/commissions`);
+    await ready(page);
+    await fill(page, 'A frame for our wedding invitation.');
+    await page.getByTestId('form-q-frameSize').selectOption('A3');
+    // The merchant takes the answer off while the form is open.
+    await config(request, { commissionQuestions: [{ ...question, options: ['A4', 'A5'] }] });
+    await page.getByTestId('form-send').click();
+    await expect(page.getByTestId('form-error')).toHaveText('Please check the highlighted fields.');
+    await expect(page.getByTestId('form-q-frameSize')).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByTestId('form-q-frameSize')).toHaveAccessibleDescription('Please check this');
+    await page.getByTestId('form-q-frameSize').selectOption('A4');
+    await expect(page.getByTestId('form-error')).toHaveCount(0);
+    await page.getByTestId('form-send').click();
+    await expect(page.getByTestId('form-sent')).toBeVisible();
+  });
+
+  test('a piece no longer in the store: the form says so, and sends without it', async ({ page, request }) => {
+    await config(request, { forms: { contact: true } });
+    await page.goto(`${DEFAULT}/pages/contact?product=raw-honey`);
+    await ready(page);
+    await fill(page);
+    await config(request, { unpublished: [100] });
+    await page.getByTestId('form-send').click();
+    await expect(page.getByTestId('form-error')).toContainText('is no longer in the store. Take it off the message with ×');
+    await page.getByTestId('form-remove-product').click();
+    await expect(page.getByTestId('form-error')).toHaveCount(0);
+    await expect(page.getByTestId('form-message')).toHaveValue('Is this one still available in May?');
+    await page.getByTestId('form-send').click();
+    await expect(page.getByTestId('form-sent')).toBeVisible();
+    expect((await stored(request))[0].body['productId']).toBeNull();
+  });
+
+  test('a question added after the form was opened: nothing to highlight, so it asks for a reload', async ({ page, request }) => {
+    await config(request, { forms: { commission: true }, commissionQuestions: [] });
+    await page.goto(`${GALLERY}/pages/commissions`);
+    await ready(page);
+    await fill(page, 'A frame for our wedding invitation.');
+    const added = { key: 'event', label: 'Date of the event', type: 'date', required: true, help: null, options: [] };
+    await config(request, { commissionQuestions: [added] });
+    await page.getByTestId('form-send').click();
+    await expect(page.getByTestId('form-error')).toContainText('This form has changed since you opened it.');
+    await expect(page.locator('[data-testid=message-form] [aria-invalid=true]')).toHaveCount(0);
   });
 
   test("no questions written: the default set in the store's language (budget, wanted by)", async ({ page, request }) => {

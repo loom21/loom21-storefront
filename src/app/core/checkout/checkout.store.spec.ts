@@ -147,6 +147,32 @@ describe('cash on delivery in the checkout store', () => {
     expect(store.completed()?.paymentStatus).toBe('paid');
   });
 
+  it.each([
+    ['credited in full after the cash was collected', { status: 'paid', paymentStatus: null }],
+    ['cancelled', { status: 'cancelled', paymentStatus: null, method: null, orderNumber: null }],
+  ] as const)('%s: cancelled, and still a cash-on-delivery order with its number', async (_, answer) => {
+    const { store, api } = setup();
+    await store.start(request);
+    await store.confirmCashOnDelivery();
+    api.status.mockReturnValue(of({ status: status({ ...answer, amountDueOnDelivery: null }), etag: null }));
+    expect(await store.refreshCompleted()).toMatchObject({
+      cancelled: true,
+      method: 'cash_on_delivery',
+      token: 'chk_1',
+      orderNumber: '0000000318',
+    });
+  });
+
+  it('confirmed, collected or not collected is never "cancelled"', async () => {
+    const { store, api } = setup();
+    await store.start(request);
+    await store.confirmCashOnDelivery();
+    for (const answer of [{}, { status: 'paid', paymentStatus: 'paid' }, { paymentStatus: 'not_collected' }] as const) {
+      api.status.mockReturnValue(of({ status: status(answer), etag: null }));
+      expect((await store.refreshCompleted())?.cancelled).toBe(false);
+    }
+  });
+
   it('empties the cart once per order: not again when the confirmation page is opened later, nor after asking again', async () => {
     const { store } = setup();
     expect(store.takeCartClear()).toBe(false);
@@ -208,6 +234,66 @@ describe('a new checkout while one is kept from before', () => {
     await store.start(request);
     expect(api.cancel).toHaveBeenCalledWith('chk_1');
     expect(api.createCheckout).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('a late answer about a checkout that was replaced', () => {
+  const awaiting = status({ status: 'awaiting_payment', method: null, paymentStatus: null });
+
+  /** Checkout A polled with its answer on the way, then B opened and polled; `answer` is A's. */
+  async function replaced() {
+    const { store, api } = setup(awaiting);
+    const answer = new Subject<{ status: CheckoutStatus | null; etag: string | null }>();
+    await store.start(request);
+    api.status.mockReturnValueOnce(answer as never);
+    const endA = vi.fn();
+    store.startPolling(endA);
+    api.createCheckout.mockReturnValueOnce(of({ ...created, checkoutToken: 'chk_2' }));
+    await store.start({ ...request, items: [{ productId: 1, quantity: 2 }] });
+    const endB = vi.fn();
+    store.startPolling(endB);
+    await vi.waitFor(() => expect(store.status()?.status).toBe('awaiting_payment'));
+    return { store, api, answer, endA, endB };
+  }
+
+  afterEach(() => TestBed.inject(CheckoutStore).stopPolling());
+
+  it.each(['cancelled', 'expired', 'paid'] as const)('%s: the new one stays open and watched', async ending => {
+    const { store, api, answer, endA, endB } = await replaced();
+    const cancels = api.cancel.mock.calls.length;
+    answer.next({ status: status({ status: ending }), etag: 'old' });
+    await new Promise(r => setTimeout(r));
+    expect(store.checkout()?.token).toBe('chk_2');
+    expect(store.status()?.status).toBe('awaiting_payment');
+    expect(store.completed()).toBeNull();
+    expect(api.cancel).toHaveBeenCalledTimes(cancels);
+    expect(endA).not.toHaveBeenCalled();
+    expect(endB).not.toHaveBeenCalled();
+
+    store.recheck();
+    expect(api.status).toHaveBeenLastCalledWith('chk_2', null);
+  });
+
+  it('unknown to the API: the new one stays open', async () => {
+    const { store, answer, endB } = await replaced();
+    answer.error(new HttpErrorResponse({ status: 404, error: { code: 'not_found' } }));
+    await new Promise(r => setTimeout(r));
+    expect(store.checkout()?.token).toBe('chk_2');
+    expect(endB).not.toHaveBeenCalled();
+  });
+
+  it('a slow cancel: the new one stays open', async () => {
+    const { store, api } = setup(status({ status: 'cancelled' }));
+    await store.start(request);
+    const answer = new Subject<CheckoutStatus>();
+    api.cancel.mockReturnValueOnce(answer as never);
+    const slow = store.cancel();
+    api.createCheckout.mockReturnValueOnce(of({ ...created, checkoutToken: 'chk_2' }));
+    await store.start({ ...request, items: [{ productId: 1, quantity: 2 }] });
+    answer.next(status({ status: 'cancelled' }));
+    await slow;
+    expect(store.checkout()?.token).toBe('chk_2');
+    expect(store.status()).toBeNull();
   });
 });
 
@@ -410,6 +496,15 @@ describe('the buyer cancels on the pay page', () => {
     await expect(store.cancel()).rejects.toMatchObject({ status: 409 });
     expect(store.checkout()).toBeNull();
     expect(store.completed()).toBeNull();
+    // For the pay page, which says it expired rather than that it was cancelled.
+    expect(store.status()?.status).toBe('expired');
+  });
+
+  it("keeps the quote's total in sats with the checkout, unless the order's total is another", async () => {
+    const { store } = setup();
+    expect((await store.start(request, null, { total: created.total, totalSats: 52_000 })).totalSats).toBe(52_000);
+    expect((await store.start(request, null, { total: created.total + 1, totalSats: 53_000 })).totalSats).toBeNull();
+    expect((await store.start(request)).totalSats).toBeNull();
   });
 
   it('no answer to the cancel, or still awaiting payment: kept (its invoice may still be paid), and says why', async () => {

@@ -361,7 +361,7 @@
             } @else if (isCod()) {
               {{ 'checkout.cod.place' | t }}
             } @else {
-              {{ 'checkout.pay' | t: { amount: quote() ? config.amount(quote()!.total) : '' } }}
+              {{ 'checkout.pay' | t: { amount: quote() ? config.due(quote()!.total, quote()!.totalSats) : '' } }}
             }
           </button>
           <a routerLink="/cart" class="back-link">← {{ 'checkout.backToCart' | t }}</a>

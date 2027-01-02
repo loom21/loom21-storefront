@@ -106,7 +106,7 @@ const deadline: ValidatorFn = control => {
             <button
               type="button"
               class="mform__remove"
-              (click)="removeProduct.emit()"
+              (click)="takeOffProduct()"
               [attr.aria-label]="'form.removeProduct' | t: { name: p.name }"
               data-testid="form-remove-product"
             >
@@ -271,7 +271,9 @@ const deadline: ValidatorFn = control => {
           }
 
           <div class="hp" aria-hidden="true">
-            <label>Website <input type="text" name="website" formControlName="website" tabindex="-1" autocomplete="off" /></label>
+            <label
+              >{{ 'form.website' | t }} <input type="text" name="website" formControlName="website" tabindex="-1" autocomplete="off"
+            /></label>
           </div>
 
           <label class="choice mform__consent">
@@ -350,7 +352,7 @@ export class MessageFormComponent {
   /** On once the page is live in the browser (never on the server). */
   readonly ready = signal(false);
   private readonly submitted = signal(false);
-  /** Fields the API's 422 named. */
+  /** What the API's 422 named of this form (fieldErrors): fields, and the piece as productId. */
   private readonly serverErrors = signal<string[]>([]);
 
   readonly form = inject(FormBuilder).nonNullable.group({
@@ -385,6 +387,15 @@ export class MessageFormComponent {
       if (this.form.invalid || (this.kind() === 'commission' && this.answers.invalid) || this.serverErrors().length) return;
       this.state.set({ kind: 'idle' });
     });
+  }
+
+  /** × on the piece: what the API said of it goes too. */
+  takeOffProduct(): void {
+    this.removeProduct.emit();
+    if (!this.serverErrors().includes('productId')) return;
+    this.serverErrors.update(list => list.filter(f => f !== 'productId'));
+    if (this.state().kind !== 'error') return;
+    this.state.set(this.serverErrors().length ? { kind: 'error', text: this.i18n.t('error.validation_failed') } : { kind: 'idle' });
   }
 
   /** The help line and the error, for the field's aria-describedby; null when it has neither. */
@@ -459,7 +470,10 @@ export class MessageFormComponent {
       this.state.set({ kind: 'sent', email: body.email });
     } catch (e) {
       const error = ApiError.from(e);
-      if (error.status === 422) this.serverErrors.set(fieldErrors(error.problem));
+      if (error.status === 422) {
+        const keys = commission ? this.questions().map(q => q.key) : [];
+        this.serverErrors.set(fieldErrors(error.problem, keys));
+      }
       this.state.set({ kind: 'error', text: this.describe(error) });
       if (error.status === 422) this.focusInvalid();
     }
@@ -470,7 +484,12 @@ export class MessageFormComponent {
       const email = this.supportEmail();
       return email ? this.i18n.t('form.rateLimited', { email }) : this.i18n.t('error.rate_limited');
     }
-    if (error.status === 422) return this.i18n.t('error.validation_failed');
+    if (error.status === 422) {
+      const name = this.product()?.name;
+      if (name && this.serverErrors().includes('productId')) return this.i18n.t('form.productGone', { name });
+      // Nothing here is highlighted: the merchant changed the form's questions after the page was opened.
+      return this.i18n.t(this.serverErrors().length ? 'error.validation_failed' : 'form.changed');
+    }
     return this.i18n.error(error);
   }
 }

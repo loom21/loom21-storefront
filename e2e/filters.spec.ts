@@ -53,6 +53,26 @@ test.describe('filters sidebar', () => {
     );
   });
 
+  for (const name of ['цвят', 'цвят=рамка'])
+    test(`a field named ${name} filters the list, from a tick and from a link`, async ({ page, request }) => {
+      await config(request, { ...SETUP, colorField: name, filterableFields: ['size', name] });
+      await page.goto(`${STORE}/c/honey`);
+      await expect(count(page)).toHaveText('12 products');
+      await sidebar(page).getByRole('checkbox', { name: 'Amber' }).check();
+      await expect(chips(page)).toHaveText(['Colour: Amber ×']);
+      await expect(count(page)).toHaveText('3 products');
+      expect([...new URL(page.url()).searchParams]).toEqual([[`f.${name}`, 'Amber']]);
+
+      // The same address opened afresh, rendered on the server.
+      const html = await (await request.get(page.url())).text();
+      expect(html).toContain('Colour: Amber');
+      await page.reload();
+      await expect(count(page)).toHaveText('3 products');
+      await expect(sidebar(page).getByRole('checkbox', { name: 'Amber' })).toBeChecked();
+      await chips(page).first().click();
+      await expect(count(page)).toHaveText('12 products');
+    });
+
   test('chips with ×, and Clear all, take filters off', async ({ page }) => {
     await page.goto(`${STORE}/c/honey?brand=acme&f.size=S&priceMin=20&available=1`);
     await expect(chips(page)).toHaveText(['From €20.00 ×', 'In stock only ×', 'Acme ×', 'Size: S ×']);
@@ -338,6 +358,28 @@ test.describe('quick-add', () => {
     await expect(page.getByTestId('toast')).toContainText('Sorry, this product has just sold out.');
     await expect(page.getByTestId('toast-link')).toHaveAttribute('href', '/p/extra-15');
     await expect(page.getByTestId('cart-count')).toHaveText('2');
+  });
+
+  test("counts what the buyer's own open checkout holds as theirs", async ({ page, request }) => {
+    await config(request, { ...SETUP, stock: { 216: 3 } });
+    await page.goto(`${STORE}/c/honey`);
+    await add(page, 17).click();
+    await expect(page.getByTestId('cart-count')).toHaveText('1');
+    await add(page, 17).click();
+    await expect(page.getByTestId('cart-count')).toHaveText('2');
+    await page.goto(`${STORE}/checkout`);
+    await page.getByTestId('email').fill('maria@example.com');
+    await page.getByTestId('shipping-1').check();
+    await page.getByTestId('pay').click();
+    await expect(page.getByTestId('lightning')).toBeVisible();
+
+    // The API says 1 is left (2 are held by this buyer): the third can be added, a fourth can't.
+    await page.goto(`${STORE}/c/honey`);
+    await add(page, 17).click();
+    await expect(page.getByTestId('cart-count')).toHaveText('3');
+    await add(page, 17).click();
+    await expect(page.getByTestId('toast')).toContainText('Your cart already holds all that are available.');
+    await expect(page.getByTestId('cart-count')).toHaveText('3');
   });
 
   test('in Bulgarian', async ({ page }) => {

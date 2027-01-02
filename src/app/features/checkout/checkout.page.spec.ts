@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
 import en from '../../core/i18n/en.json';
@@ -88,6 +88,9 @@ function quoteOf(request: QuoteRequest): Quote {
   return quote!;
 }
 
+/** The page setup() made last, for fill(). */
+let shown: ComponentFixture<CheckoutPage>;
+
 function setup(options: { cod?: StoreCashOnDelivery | null; total?: number; methods?: Store['paymentMethods']; reminders?: boolean } = {}) {
   sessionStorage.clear();
   localStorage.clear();
@@ -129,6 +132,7 @@ function setup(options: { cod?: StoreCashOnDelivery | null; total?: number; meth
   });
   TestBed.inject(CartStore).add(1, 1);
   const fixture = TestBed.createComponent(CheckoutPage);
+  shown = fixture;
   fixture.detectChanges();
   const page = fixture.componentInstance;
   const el = fixture.nativeElement as HTMLElement;
@@ -141,8 +145,11 @@ function setup(options: { cod?: StoreCashOnDelivery | null; total?: number; meth
   return { fixture, page, el, q, api, render };
 }
 
-const fill = (page: CheckoutPage, phone = '') =>
+/** Fills the form in, and lets the page ask for its total, as it has before any buyer can click. */
+const fill = (page: CheckoutPage, phone = '') => {
   page.form.patchValue({ email: 'buyer@example.com', name: 'Maria Petrova', phone, shippingMethodId: 2, method: 'cash_on_delivery' });
+  shown.detectChanges();
+};
 
 describe('cash on delivery on the checkout page', () => {
   it('is not offered when the store has none', async () => {
@@ -225,6 +232,59 @@ describe('cash on delivery on the checkout page', () => {
     expect(api.pay).toHaveBeenCalledWith('chk_1', 'cash_on_delivery');
     expect(navigate).toHaveBeenCalledWith(['/checkout/complete'], { replaceUrl: true });
     expect(TestBed.inject(CheckoutStore).completed()?.orderNumber).toBe('0000000318');
+  });
+
+  it('the total changed while the page was open: nothing is placed until the buyer has seen the new one', async () => {
+    const { page, q, api, render } = setup();
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    fill(page, '0888');
+    await render();
+    expect(q('checkout-total')?.textContent).toContain('37.50');
+
+    api.quote.mockImplementation(quoteFor(50));
+    await page.submit();
+    await render();
+    expect(api.createCheckout).not.toHaveBeenCalled();
+    expect(page.error()).toBe(en['checkout.cod.totalChanged']);
+    expect(q('checkout-total')?.textContent).toContain('51.50');
+
+    await page.submit();
+    expect(api.createCheckout).toHaveBeenCalledTimes(1);
+    expect(api.pay).toHaveBeenCalledWith('chk_1', 'cash_on_delivery');
+  });
+
+  it('the total could not be asked for again: nothing is placed', async () => {
+    const { page, api, render } = setup();
+    fill(page, '0888');
+    await render();
+    api.quote.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })) as never);
+    await page.submit();
+    expect(api.createCheckout).not.toHaveBeenCalled();
+    expect(page.error()).toBe(en['error.network']);
+  });
+
+  it('no answer to the order: asked for again with its key and let go before the total is, and a new price is still seen first', async () => {
+    const { page, api } = setup();
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    fill(page, '0888');
+    api.createCheckout.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })) as never);
+    await page.submit();
+    expect(page.error()).toBe(en['error.network']);
+
+    // The price went up meanwhile.
+    api.quote.mockImplementation(quoteFor(50));
+    api.quote.mockClear();
+    await page.submit();
+    const keys = (api.createCheckout.mock.calls as unknown as [CheckoutRequest, string][]).map(c => c[1]);
+    expect(keys.length).toBe(2);
+    expect(keys[1]).toBe(keys[0]);
+    expect(api.cancel).toHaveBeenCalledWith('chk_1');
+    expect(api.cancel.mock.invocationCallOrder[0]).toBeLessThan(api.quote.mock.invocationCallOrder[0]);
+    expect(page.error()).toBe(en['checkout.cod.totalChanged']);
+    expect(api.pay).not.toHaveBeenCalled();
+
+    await page.submit();
+    expect(api.pay).toHaveBeenCalledTimes(1);
   });
 
   it("refused (no phone): the order is cancelled, so its stock isn't held, and the buyer reads why", async () => {

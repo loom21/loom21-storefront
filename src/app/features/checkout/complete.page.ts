@@ -11,7 +11,9 @@ import { StoreConfig } from '../../core/store/store-config';
  *
  * A cash-on-delivery order (loom21 docs/loom21-cash-on-delivery-plan.md §7) is placed, not paid: its number, what to
  * pay the courier and the merchant's instructions, no receipt until it is paid. Opened again later, the page asks
- * GET /checkouts/{token} how it stands: still awaiting the cash, paid (with the receipt), or not collected.
+ * GET /checkouts/{token} how it stands: still awaiting the cash, paid (with the receipt), not collected, or cancelled.
+ *
+ * Opened with no finished order in this tab, it says so: a "Thank you!" would read as an order placed.
  */
 @Component({
   selector: 'app-complete-page',
@@ -21,7 +23,11 @@ import { StoreConfig } from '../../core/store/store-config';
     <div class="container section complete" data-testid="complete">
       @if (order(); as o) {
         @if (o.method === 'cash_on_delivery') {
-          @switch (o.paymentStatus) {
+          @switch (o.cancelled ? 'cancelled' : o.paymentStatus) {
+            @case ('cancelled') {
+              <h1>{{ 'complete.cod.notCollectedTitle' | t }}</h1>
+              <p data-testid="order-number">{{ 'complete.cod.cancelled' | t: { order: o.orderNumber } }}</p>
+            }
             @case ('paid') {
               <h1>{{ 'complete.title' | t }}</h1>
               <p data-testid="order-number">{{ 'complete.cod.paid' | t: { order: o.orderNumber } }}</p>
@@ -64,7 +70,7 @@ import { StoreConfig } from '../../core/store/store-config';
           }
         }
         <!-- The discount as the buyer saved it, with VAT (the totals showed it before VAT, beside the subtotal). -->
-        @if (o.paymentStatus !== 'not_collected' ? o.promo : null; as p) {
+        @if (o.cancelled || o.paymentStatus === 'not_collected' ? null : o.promo; as p) {
           <p class="complete__promo" data-testid="complete-promo">
             @if (p.type === 'free_delivery') {
               {{ 'complete.promoFreeDelivery' | t: { code: p.code } }}
@@ -77,7 +83,8 @@ import { StoreConfig } from '../../core/store/store-config';
           </p>
         }
       } @else {
-        <h1>{{ 'complete.title' | t }}</h1>
+        <h1>{{ 'complete.noneTitle' | t }}</h1>
+        <p class="muted" data-testid="complete-none">{{ 'complete.none' | t }}</p>
       }
       <a class="button button--primary" routerLink="/">{{ 'complete.continue' | t }}</a>
     </div>
@@ -100,7 +107,10 @@ export class CompletePage {
       else cart.clear();
     }
     const i18n = inject(I18n);
-    inject(SeoService).set({ title: `${i18n.t('complete.title')} | ${this.config.store()?.name ?? ''}`, noindex: true });
+    inject(SeoService).set({
+      title: `${i18n.t(this.order() ? 'complete.title' : 'complete.noneTitle')} | ${this.config.store()?.name ?? ''}`,
+      noindex: true,
+    });
     void this.checkoutStore.refreshCompleted().then(fresh => fresh && this.order.set(fresh));
   }
 }

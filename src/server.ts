@@ -5,15 +5,17 @@ import { STORE_REFUSED_HEADER } from './app/core/http-status';
 import type { ServerRequestContext, ThemeStyles } from './app/core/tenant/tenant';
 import { readableAddress } from './server/address';
 import { CatalogPages, Rendered } from './server/catalog-pages';
-import { DemoStores, demoRobotsTxt, withDemo } from './server/demo';
+import { DemoStores, robotsAnswer, withDemo } from './server/demo';
 import { edgeGuard, resolveRequestHost } from './server/edge';
 import { EnvError, StorefrontEnv, envWarnings, readEnv } from './server/env';
+import { forwardedGuard, isServerRendered, trustedForwardedHeaders } from './server/forwarded';
 import { HtmlCache, cacheQuery, isCacheable, isPreview } from './server/html-cache';
 import { BusyError, RenderQueue } from './server/page-renders';
 import { createReadiness } from './server/readiness';
 import { RssBuilder } from './server/rss';
 import { isScannerAddress } from './server/scanners';
-import { SitemapBuilder, notAStorePageHtml, robotsTxt, storeBusyHtml, storeUnavailableHtml } from './server/sitemap';
+import { stopOnSignal } from './server/shutdown';
+import { SitemapBuilder, notAStorePageHtml, storeBusyHtml, storeUnavailableHtml } from './server/sitemap';
 import { staticFiles } from './server/static-files';
 import { withTenant } from './server/tenant-tag';
 import { readThemeStyles, withThemeStyles } from './server/theme-styles';
@@ -67,7 +69,10 @@ export function createStoreServer({
   // Behind Caddy or another proxy: req.ip is the shopper's (X-Forwarded-For), which the API's per-IP limits count.
   app.set('trust proxy', env.trustProxy);
 
-  const angularApp = new AngularNodeAppEngine({ allowedHosts: allowedHosts(env), trustProxyHeaders: env.trustProxy !== false });
+  const angularApp = new AngularNodeAppEngine({
+    allowedHosts: allowedHosts(env),
+    trustProxyHeaders: trustedForwardedHeaders(env.trustProxy),
+  });
   const htmlCache = new HtmlCache(env.htmlCacheSeconds);
   const renders = new RenderQueue();
   const catalogPages = new CatalogPages(htmlCache);
@@ -83,6 +88,9 @@ export function createStoreServer({
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     next();
   });
+
+  // First, no X-Forwarded-… header that would make Angular skip rendering (server/forwarded.ts).
+  app.use(forwardedGuard(env));
 
   // Hosted mode: the edge's secret and the shop host's header (server/edge.ts), before anything else answers.
   if (env.mode === 'hosted') app.use(edgeGuard(env));
@@ -128,8 +136,8 @@ export function createStoreServer({
       const resolved = await tenantFor(req, res);
       if (!resolved) return;
       // A demo store (GET /store's isDemo, loom21 D2) is crawled nowhere.
-      const text = (await demos.isDemo(resolved)) ? demoRobotsTxt() : robotsTxt(resolved.tenant.baseUrl);
-      res.type('text/plain').setHeader('Cache-Control', 'public, max-age=3600').send(text);
+      const { text, cacheControl } = robotsAnswer(await demos.isDemo(resolved), resolved.tenant.baseUrl);
+      res.type('text/plain').setHeader('Cache-Control', cacheControl).send(text);
     } catch (e) {
       next(e);
     }
@@ -216,7 +224,11 @@ export function createStoreServer({
       headers = headers.filter(([name]) => name !== 'x-robots-tag');
       headers.push(['x-robots-tag', 'noindex, nofollow']);
     }
-    return { page: { status: response.status, headers, body, refused } };
+    const shell = !isServerRendered(text);
+    // Not known (the lookup failed): a rendered page says noindex itself when it is a demo's, a client-rendered one (the
+    // cart, checkout: no store's to index) can't. Neither is kept for others, without the demo's tag and header.
+    if (demo === null && shell && !preview) headers.push(['x-robots-tag', 'noindex']);
+    return { page: { status: response.status, headers, body, refused, shell, demoUnknown: demo === null } };
   };
 
   app.use(async (req, res, next) => {
@@ -313,13 +325,25 @@ entry.use((req, res, next) => {
   storeServer(req, res, next);
 });
 
+/** The settings, or the end: a bad one stops the start with its message alone (the stack is the whole minified server). */
+function envOrExit(): StorefrontEnv {
+  try {
+    return readEnv();
+  } catch (e) {
+    if (!(e instanceof EnvError)) throw e;
+    console.error(`Loom21 storefront: ${e.message}`);
+    process.exit(1);
+  }
+}
+
 if (isMainModule(import.meta.url) || process.env['pm_id']) {
-  const env = readEnv(); // fail fast on a bad configuration when started for real
+  const env = envOrExit();
   storeServer = createStoreServer({ env });
-  entry.listen(env.port, error => {
+  const server = entry.listen(env.port, error => {
     if (error) throw error;
     console.log(`Loom21 storefront (${env.mode} mode) listening on http://localhost:${env.port}`);
   });
+  stopOnSignal(server);
 }
 
 /** Request handler used by the Angular CLI (dev server and build). */

@@ -81,6 +81,35 @@ test("one storefront on two hosts: the page cache keeps each host's own canonica
   expect(await again.text()).toContain('href="https://bees.localhost/p/raw-honey"');
 });
 
+test('an X-Forwarded header Angular refuses still gets the rendered page, and no empty one is cached', async ({ request }) => {
+  // Addresses no other test here asks for, so the first request makes the page.
+  for (const [header, value, sort] of [
+    ['X-Forwarded-Server', 'x', 'name'],
+    ['X-Forwarded-Prefix', '/shop', 'price_asc'],
+  ]) {
+    const url = `${EDGE}/c/honey?sort=${sort}`;
+    const first = await request.get(url, { headers: viaEdge('bees.localhost', SECRET, { [header]: value }) });
+    expect(first.headers()['x-cache'], header).toBeUndefined();
+    expect(await first.text(), header).toContain('Raw Honey 500g</');
+    const plain = await request.get(url, { headers: viaEdge('bees.localhost') });
+    expect(plain.headers()['x-cache'], header).toBe('HIT');
+    expect(await plain.text(), header).toContain('Raw Honey 500g</');
+  }
+  const headers = viaEdge('bees.localhost', SECRET, { 'X-Forwarded-Server': 'x' });
+  expect((await request.get(`${EDGE}/p/no-such-jar`, { headers })).status()).toBe(404);
+});
+
+test('without a trusted proxy, X-Forwarded-For gets the rendered page too', async ({ request }) => {
+  // The Bulgarian store: TRUST_PROXY not set, with the page cache.
+  const url = 'http://localhost:4101/c/honey?sort=name&available=1';
+  const first = await request.get(url, { headers: { 'X-Forwarded-For': '203.0.113.7', 'X-Forwarded-Proto': 'https' } });
+  expect(first.headers()['x-cache']).toBeUndefined();
+  expect(await first.text()).toContain('Raw Honey 500g</');
+  const plain = await request.get(url);
+  expect(plain.headers()['x-cache']).toBe('HIT');
+  expect(await plain.text()).toContain('Raw Honey 500g</');
+});
+
 test('the probes need no edge secret, and never show it', async ({ request }) => {
   const health = await request.get(`${EDGE}/healthz`);
   expect(health.status()).toBe(200);

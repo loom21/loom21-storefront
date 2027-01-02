@@ -803,6 +803,7 @@ legend {
   width: 100%;
 }
 .field input[aria-invalid='true'],
+.field textarea[aria-invalid='true'],
 .field select[aria-invalid='true'] {
   border-color: var(--danger);
 }

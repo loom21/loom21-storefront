@@ -17,8 +17,8 @@
   } @else if (checkout(); as c) {
     <p class="pay__amount">
       <span class="muted">{{ 'pay.amount' | t }}</span>
-      <strong data-testid="pay-total">{{ config.amount(c.total) }}</strong>
-      @if (sats()) {
+      <strong data-testid="pay-total">{{ config.due(c.total, dueSats()) }}</strong>
+      @if (sats() && config.display() !== 'sats') {
         <span class="muted">· {{ sats() }}</span>
       }
     </p>

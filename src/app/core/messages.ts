@@ -111,15 +111,19 @@ const FIELDS = ['name', 'email', 'message', 'consent'] as const;
 export type MessageField = (typeof FIELDS)[number];
 
 /**
- * The form fields a 422's `errors` names: the fixed ones ("Email", "consent") by name, a question's as
- * "details.<key>" ("details.size", "Details.Deadline"); others are left out.
+ * What a 422's `errors` names that the form shows, in any case: the fixed fields ("Email", "consent") by name, a
+ * question's as "details.<key>" with the key as the question has it, and the piece it is about as "productId". Others
+ * are left out, also a question this form doesn't have (the merchant wrote it after the page was opened).
  */
-export function fieldErrors(problem: Problem | null | undefined): string[] {
+export function fieldErrors(problem: Problem | null | undefined, questionKeys: readonly string[] = []): string[] {
   const found = new Set<string>();
   for (const key of Object.keys(problem?.errors ?? {})) {
     const name = key.replace(/^\$?\.?/, '');
     const answer = name.match(/^details\.(.+)$/i);
-    if (answer) found.add(`details.${answer[1].toLowerCase()}`);
+    if (answer) {
+      const question = questionKeys.find(k => k.toLowerCase() === answer[1].toLowerCase());
+      if (question) found.add(`details.${question}`);
+    } else if (name.toLowerCase() === 'productid') found.add('productId');
     else if ((FIELDS as readonly string[]).includes(name.toLowerCase())) found.add(name.toLowerCase());
   }
   return [...found];
