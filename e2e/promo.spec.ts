@@ -27,14 +27,27 @@ async function failures(request: APIRequestContext): Promise<number> {
   return ((await (await request.get(`${MOCK}/__test/promo`)).json()) as { failures: number }).failures;
 }
 
-/** One of the product into the cart, through its page (any theme's Add to cart). */
+/** The carts as the browser keeps them. */
+function savedCarts(page: Page): Promise<string> {
+  return page.evaluate(() =>
+    Object.keys(localStorage)
+      .filter(k => k.startsWith('l21:cart:'))
+      .map(k => localStorage.getItem(k))
+      .filter(cart => cart !== '[]')
+      .join(),
+  );
+}
+
+/**
+ * One of the product into the cart, through its page (any theme's Add to cart). Done once the saved cart has changed, not
+ * just once it has something in it: with a product there already, the page would be left before this one is saved.
+ */
 async function addToCart(page: Page, base: string, slug: string): Promise<void> {
   await page.goto(`${base}/p/${slug}`);
   await page.waitForLoadState('networkidle');
+  const before = await savedCarts(page);
   await page.getByTestId('add-to-cart').click();
-  await expect
-    .poll(() => page.evaluate(() => Object.keys(localStorage).some(k => k.includes('cart') && (localStorage.getItem(k) ?? '[]') !== '[]')))
-    .toBe(true);
+  await expect.poll(() => savedCarts(page)).not.toBe(before);
 }
 
 /** Types a code into the cart's or checkout's field and applies it. */
