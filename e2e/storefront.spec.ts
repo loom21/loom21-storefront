@@ -966,6 +966,15 @@ test.describe('cart and checkout', () => {
     await other.close();
   });
 
+  test('exact stock: the last piece, held by the own checkout, is "1 left" on its page, never "0 left"', async ({ page, request }) => {
+    await mock(request, '/__test/config', { stock: { 100: 1 }, exactStock: true });
+    await toPayment(page);
+    await expect(page.getByTestId('lightning')).toBeVisible();
+    await page.goto('/p/raw-honey');
+    await expect(page.locator('app-availability .badge').first()).toHaveText('1 left');
+    await expect(page.getByText('0 left')).toHaveCount(0);
+  });
+
   test('a phone whose clock is 20 minutes ahead still gets its invoice', async ({ page }) => {
     await page.clock.install({ time: Date.now() + 20 * 60_000 });
     await toPayment(page);

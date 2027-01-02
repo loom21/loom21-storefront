@@ -218,6 +218,33 @@ test.describe('cash on delivery, after the order', () => {
     expect((await log(request)).filter(c => c.method === 'POST' && c.path === '/checkouts').length).toBe(1);
   });
 
+  test("the answer to the order is lost: trying again keeps the code's last use and its discount", async ({ page, request }) => {
+    await mock(request, '/__test/config', { cod: COD, promoCodes: [{ code: 'LAST', type: 'percentage', value: 10, maxUses: 1 }] });
+    await addToCart(page, BASE, 'raw-honey');
+    await page.goto(`${BASE}/checkout`);
+    await details(page);
+    await page.getByTestId('method-cash_on_delivery').check();
+    await page.getByTestId('phone').fill('0888 123 456');
+    await page.getByTestId('promo-have').click();
+    await page.getByTestId('promo-input').fill('LAST');
+    await page.getByTestId('promo-apply').click();
+    await expect(page.getByTestId('promo-applied')).toBeVisible();
+    const total = (await page.getByTestId('checkout-total').textContent())!.trim();
+    // The order is made (it holds the code's only use), and its answer never reaches the browser.
+    await page.route(/\/storefront\/v1\/checkouts$/, async route => {
+      if (route.request().method() === 'POST') await route.fetch();
+      await route.abort('failed');
+    });
+    await page.getByTestId('pay').click();
+    await expect(page.getByTestId('checkout-error')).toBeVisible();
+    await page.unroute(/\/storefront\/v1\/checkouts$/);
+
+    await page.getByTestId('pay').click();
+    await expect(page).toHaveURL(/\/checkout\/complete$/);
+    await expect(page.getByTestId('cod-due')).toContainText(total.match(/€[\d.]+/)![0]);
+    await expect(page.getByText('LAST')).toBeVisible();
+  });
+
   test('refused because a Bitcoin payment of the order waits for confirmation: to the pay page, never cancelled or ordered twice', async ({
     page,
     request,

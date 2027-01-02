@@ -44,11 +44,19 @@ export function productWithHeld(product: Product, heldOf: (productId: number) =>
   // A group is as its best-stocked variant.
   if (back) {
     const most = Math.max(availability.maxQuantity, ...variants.map(v => v.availability.maxQuantity));
-    availability = plus(availability, most - availability.maxQuantity);
+    // Its count is that variant's too, apart from maxQuantity, which stops at the most per line.
+    const quantity =
+      availability.quantity == null ? null : Math.max(availability.quantity, ...variants.map(v => v.availability.quantity ?? 0));
+    availability = { ...plus(availability, most - availability.maxQuantity), quantity };
   }
   return { ...product, availability, ...(back ? { variants } : {}) };
 }
 
+/** `quantity` (the "3 left" of a store that shows exact stock) goes up with the rest; null stays null. */
 function plus(a: Availability, n: number): Availability {
-  return { ...a, maxQuantity: a.maxQuantity + n, status: a.status === 'out_of_stock' && n > 0 ? 'low_stock' : a.status };
+  return {
+    status: a.status === 'out_of_stock' && n > 0 ? 'low_stock' : a.status,
+    quantity: a.quantity == null ? null : a.quantity + n,
+    maxQuantity: a.maxQuantity + n,
+  };
 }

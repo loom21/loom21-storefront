@@ -63,6 +63,28 @@ describe("a product while the buyer's own checkout holds stock", () => {
     expect(mine.variants.map(v => v.availability.status)).toEqual(['low_stock', 'out_of_stock']);
   });
 
+  it('exact stock: the count has what the buyer holds in it, never "0 left"', () => {
+    const exact = (quantity: number, maxQuantity = quantity) => ({ ...stock(maxQuantity), quantity });
+    expect(productWithHeld(product({ availability: exact(0) }), held({ 1: 1 })).availability).toEqual({
+      status: 'low_stock',
+      quantity: 1,
+      maxQuantity: 1,
+    });
+    expect(productWithHeld(product({ availability: exact(1) }), held({ 1: 2 })).availability.quantity).toBe(3);
+
+    // A group counts its best-stocked variant, also when more is in stock than one line may order.
+    const group = product({
+      availability: exact(20, 10),
+      variants: [
+        { id: 11, availability: exact(20, 10) },
+        { id: 12, availability: exact(15, 10) },
+      ],
+    });
+    const mine = productWithHeld(group, held({ 12: 3 }));
+    expect(mine.availability.quantity).toBe(20);
+    expect(mine.variants.map(v => v.availability.quantity)).toEqual([20, 18]);
+  });
+
   it('nothing of it held, or a service: the very same product', () => {
     const p = product({ availability: stock(0) });
     expect(productWithHeld(p, held({ 2: 1 }))).toBe(p);

@@ -498,10 +498,12 @@ export class CheckoutPage {
    * Whether the order costs something else now than the total on screen (a price or the fee changed while the page was
    * open): no pay page shows a cash-on-delivery order's total before it is final. A checkout kept from before is let go
    * first, as `start` does: it may be an order already, and what it holds (a code's last use) would change the quote.
+   * So is one whose answer was lost: asked for again first (the same Idempotency-Key gives the same checkout).
    */
   private async codTotalChanged(request: CheckoutRequest): Promise<boolean> {
     const seen = this.quote()?.total;
     if (this.checkoutStore.checkout()?.processing) throw new PaymentInProgress();
+    if (this.checkoutStore.unanswered(request)) await this.checkoutStore.start(request, this.orderPromo());
     await this.checkoutStore.release();
     const now = await firstValueFrom(
       this.checkoutStore.quote({

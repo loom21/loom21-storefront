@@ -190,6 +190,11 @@ export class CheckoutStore {
     return saved;
   }
 
+  /** Whether this very request was sent and got no order back: the API may have made it, its stock and code's use held. */
+  unanswered(request: CheckoutRequest): boolean {
+    return this.attempt?.body === JSON.stringify(request);
+  }
+
   /**
    * Cash on delivery: confirms the open checkout as an order the courier collects for (a repeat is safe: the API answers
    * the same). Nothing to poll: the order is finished, and kept for the confirmation page. While a Bitcoin payment of it

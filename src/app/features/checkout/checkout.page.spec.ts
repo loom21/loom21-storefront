@@ -263,6 +263,30 @@ describe('cash on delivery on the checkout page', () => {
     expect(page.error()).toBe(en['error.network']);
   });
 
+  it('no answer to the order: asked for again with its key and let go before the total is, and a new price is still seen first', async () => {
+    const { page, api } = setup();
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    fill(page, '0888');
+    api.createCheckout.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })) as never);
+    await page.submit();
+    expect(page.error()).toBe(en['error.network']);
+
+    // The price went up meanwhile.
+    api.quote.mockImplementation(quoteFor(50));
+    api.quote.mockClear();
+    await page.submit();
+    const keys = (api.createCheckout.mock.calls as unknown as [CheckoutRequest, string][]).map(c => c[1]);
+    expect(keys.length).toBe(2);
+    expect(keys[1]).toBe(keys[0]);
+    expect(api.cancel).toHaveBeenCalledWith('chk_1');
+    expect(api.cancel.mock.invocationCallOrder[0]).toBeLessThan(api.quote.mock.invocationCallOrder[0]);
+    expect(page.error()).toBe(en['checkout.cod.totalChanged']);
+    expect(api.pay).not.toHaveBeenCalled();
+
+    await page.submit();
+    expect(api.pay).toHaveBeenCalledTimes(1);
+  });
+
   it("refused (no phone): the order is cancelled, so its stock isn't held, and the buyer reads why", async () => {
     const { page, api } = setup({ cod: { ...COD, requiresPhone: false } });
     api.pay.mockReturnValue(
