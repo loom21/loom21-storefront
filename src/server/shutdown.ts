@@ -1,6 +1,9 @@
 import type { Server } from 'node:http';
 
-/** Docker kills a container 10 seconds after asking it to stop: done before that. */
+/**
+ * Done before Docker kills the container, 10 seconds after asking it to stop. That wait is set where the container is run
+ * (`stop_grace_period`, `--stop-timeout`): the default can be shorter, about 3 seconds on some setups.
+ */
 const STOP_MS = 9000;
 /** How often connections whose request is done are closed while the last ones finish. */
 const IDLE_MS = 100;
